@@ -95,7 +95,10 @@ EMSCRIPTEN_KEEPALIVE void uri_init() {
     renderLcd();
 }
 
-EMSCRIPTEN_KEEPALIVE void uri_set_power(int on) { g_console->setPower(on != 0); }
+EMSCRIPTEN_KEEPALIVE void uri_set_power(int on) {
+    g_console->setPower(on != 0);
+    renderLcd();  // 電源 OFF ですぐ真っ暗にする
+}
 EMSCRIPTEN_KEEPALIVE int uri_is_powered() { return g_console->powered() ? 1 : 0; }
 EMSCRIPTEN_KEEPALIVE void uri_set_buttons(int mask) { g_console->setButtons(static_cast<uint16_t>(mask)); }
 
