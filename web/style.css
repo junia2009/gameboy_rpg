@@ -29,7 +29,9 @@ html, body {
 }
 
 #stage {
-  position: fixed; inset: 0; width: 100vw; height: 100dvh;
+  position: fixed; inset: 0;
+  /* ステータスバーやホームバーの下に本体が潜らないように */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   display: flex; align-items: center; justify-content: center;
 }
 

@@ -23,8 +23,14 @@
   // 実際に画面いっぱいに広がっている #stage の大きさを測り、変化するたびに合わせ直す。
   const stage = document.getElementById('stage');
   function fit() {
+    // 測り方によって値がずれることがあるので、見えている範囲として一番小さい値を使う
     const r = stage.getBoundingClientRect();
-    const vw = r.width || window.innerWidth, vh = r.height || window.innerHeight;
+    const vv = window.visualViewport;
+    const pick = (...xs) => Math.min(...xs.filter((x) => x > 0));
+    const cs = getComputedStyle(stage);
+    const insetY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const vw = pick(r.width, window.innerWidth, vv ? vv.width : 0, document.documentElement.clientWidth);
+    const vh = pick(r.height, window.innerHeight, vv ? vv.height : 0, document.documentElement.clientHeight) - insetY;
     // 上画面 (449) + 下画面 (最低 190) が入る大きさにし、余った高さは下画面を伸ばして使う
     const LID = 449, BASE_MIN = 190, BASE_MAX = 300;
     const s = Math.min(vw / 360, vh / (LID + BASE_MIN)) * 0.98;
@@ -167,6 +173,8 @@
   }
 
   controls.addEventListener('pointerdown', (e) => {
+    // 電源スイッチとライトは普通のボタンとして扱う (ゲームの入力にしない)
+    if (e.target.closest('#power, #light')) return;
     e.preventDefault();
     initAudio();
     pointerMasks.set(e.pointerId, maskAt(e.clientX, e.clientY));
@@ -211,6 +219,30 @@
     pushInput();
   });
 
+  // iPhone でも確実に反応するよう、指を離した瞬間に実行する (click は使わない。マウス/キーボード用に残す)
+  function tapButton(el, action) {
+    let downId = null;
+    let lastTap = 0;
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      downId = e.pointerId;
+      try { el.setPointerCapture(e.pointerId); } catch (err) { /* 古いブラウザ */ }
+      el.classList.add('pressed');
+    });
+    el.addEventListener('pointerup', (e) => {
+      el.classList.remove('pressed');
+      if (downId !== e.pointerId) return;
+      downId = null;
+      lastTap = performance.now();
+      action();
+    });
+    el.addEventListener('pointercancel', () => { downId = null; el.classList.remove('pressed'); });
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (performance.now() - lastTap > 500) action();
+    });
+  }
+
   // ---------------------------------------------------------------- 電源
   let powered = false;
   function setPower(on) {
@@ -236,11 +268,8 @@
     draw();
     if (navigator.vibrate) navigator.vibrate(10);
   }
-  lightBtn.addEventListener('click', (e) => { e.preventDefault(); toggleLight(); });
-  lightBtn.addEventListener('pointerdown', () => lightBtn.classList.add('pressed'));
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) =>
-    lightBtn.addEventListener(t, () => lightBtn.classList.remove('pressed')));
-  powerBtn.addEventListener('click', (e) => { e.preventDefault(); togglePower(); });
+  tapButton(lightBtn, toggleLight);
+  tapButton(powerBtn, togglePower);
 
   // ---------------------------------------------------------------- 描画ループ
   let image = null;
