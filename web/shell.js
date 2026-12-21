@@ -19,14 +19,23 @@
   const lightBtn = document.getElementById('light');
 
   // ---------------------------------------------------------------- 画面サイズ
+  // iOS のホーム画面アプリ (PWA) は起動直後に innerWidth/innerHeight が正しくないことがあるので、
+  // 実際に画面いっぱいに広がっている #stage の大きさを測り、変化するたびに合わせ直す。
+  const stage = document.getElementById('stage');
   function fit() {
-    const vw = window.innerWidth, vh = window.innerHeight;
+    const r = stage.getBoundingClientRect();
+    const vw = r.width || window.innerWidth, vh = r.height || window.innerHeight;
     const s = Math.min(vw / 360, vh / 610) * 0.98;
     document.documentElement.style.setProperty('--s', s.toFixed(4));
   }
   window.addEventListener('resize', fit);
-  window.addEventListener('orientationchange', fit);
+  window.addEventListener('orientationchange', () => setTimeout(fit, 300));
+  window.addEventListener('pageshow', fit);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(stage);
   fit();
+  setTimeout(fit, 100);
+  setTimeout(fit, 600);
 
   // ---------------------------------------------------------------- 音 (WebAudio)
   let audio = null;

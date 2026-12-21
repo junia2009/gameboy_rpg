@@ -13,9 +13,14 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
+html {
+  background-color: #141824;
+}
+
 html, body {
   margin: 0;
   height: 100%;
+  min-height: 100dvh;
   overflow: hidden;
   background: radial-gradient(ellipse at 50% 35%, #2e3550 0%, #141824 72%);
   font-family: "Trebuchet MS", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", sans-serif;
@@ -26,7 +31,7 @@ html, body {
   overscroll-behavior: none;
 }
 
-#stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+#stage { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: flex; align-items: center; justify-content: center; }
 
 #device {
   position: relative;
