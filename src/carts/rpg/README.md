@@ -22,7 +22,8 @@ music.*            BGM (MML。むら・こみち・いえ・やしろ・タイ�
 *_scene.cpp        タイトル / オープニング(なまえ入力) / フィールド(なかま画面・バッグ・だんごや・ねる・回復)
 rpg_test.cpp       ヘッドレスの 動作テスト (ネイティブ だけ)
 assets/            ちびがみの ドット絵原稿
-tools/             gen_chibigami.py (原稿 → .inc)
+tools/             gen_chibigami.py (原稿 → .inc)・chibigami_plan.py (図鑑こうそう → docs/)
+docs/              chibigami_zukan.md (200しゅの ちびがみ 図鑑こうそう)
 ```
 
 ちびがみの 絵を かえたら:
@@ -30,3 +31,6 @@ tools/             gen_chibigami.py (原稿 → .inc)
 ```sh
 python3 src/carts/rpg/tools/gen_chibigami.py --preview /tmp/chibi.png
 ```
+
+ちびがみ 200しゅの こうそうは [docs/chibigami_zukan.md](docs/chibigami_zukan.md)。
+なおすときは `tools/chibigami_plan.py` を なおして `python3 src/carts/rpg/tools/chibigami_plan.py`。
