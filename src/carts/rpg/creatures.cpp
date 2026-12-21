@@ -65,21 +65,21 @@ int effectiveness(Type a, Type d) {
 const MoveDef& moveDef(MoveId m) {
     using E = MoveEffect;
     static const MoveDef moves[] = {
-        {"たいあたり", Type::Normal, 40, 100, E::Damage},
-        {"なきごえ", Type::Normal, 0, 100, E::LowerAtk},
-        {"にらみつける", Type::Normal, 0, 100, E::LowerDef},
-        {"ひのこ", Type::Fire, 40, 100, E::Damage},
-        {"みずでっぽう", Type::Water, 40, 100, E::Damage},
-        {"はっぱカッター", Type::Grass, 45, 95, E::Damage},
-        {"つつく", Type::Wind, 35, 100, E::Damage},
-        {"かぜおこし", Type::Wind, 40, 100, E::Damage},
-        {"どろかけ", Type::Earth, 30, 100, E::Damage},
-        {"ひっかく", Type::Normal, 40, 100, E::Damage},
-        {"まるくなる", Type::Normal, 0, 100, E::RaiseDef},
-        {"ころがる", Type::Earth, 35, 90, E::Damage},
-        {"ひのたま", Type::Fire, 60, 95, E::Damage},
-        {"みずのはどう", Type::Water, 60, 100, E::Damage},
-        {"つるのムチ", Type::Grass, 55, 100, E::Damage},
+        {"ごっつん", Type::Normal, 40, 100, E::Damage},
+        {"なだめうた", Type::Normal, 0, 100, E::LowerAtk},
+        {"あっかんべー", Type::Normal, 0, 100, E::LowerDef},
+        {"いろりび", Type::Fire, 40, 100, E::Damage},
+        {"あまつぶ", Type::Water, 40, 100, E::Damage},
+        {"ささのは", Type::Grass, 45, 95, E::Damage},
+        {"ちょんちょん", Type::Wind, 35, 100, E::Damage},
+        {"つむじかぜ", Type::Wind, 40, 100, E::Damage},
+        {"どろだんご", Type::Earth, 30, 100, E::Damage},
+        {"つめあと", Type::Normal, 40, 100, E::Damage},
+        {"かくれんぼ", Type::Normal, 0, 100, E::RaiseDef},
+        {"でんぐりがえし", Type::Earth, 35, 90, E::Damage},
+        {"かがりび", Type::Fire, 60, 95, E::Damage},
+        {"せせらぎ", Type::Water, 60, 100, E::Damage},
+        {"ふじづる", Type::Grass, 55, 100, E::Damage},
     };
     return moves[static_cast<int>(m)];
 }
@@ -88,11 +88,11 @@ const MoveDef& moveDef(MoveId m) {
 const SpeciesDef& speciesDef(SpeciesId s) {
     using M = MoveId;
     static const SpeciesDef defs[] = {
-        {"ほのこ", Type::Fire, 39, 52, 43, 65, 62, "しっぽの ほのおで みんなを\nあたためる げんきな ちびがみ。",
+        {"ほのこ", Type::Fire, 41, 55, 40, 62, 62, "しっぽの ほのおで みんなを\nあたためる げんきな ちびがみ。",
          {{1, M::Scratch}, {1, M::Growl}, {5, M::Ember}, {10, M::Fireball}}},
-        {"しずまる", Type::Water, 44, 48, 65, 43, 62, "あさつゆから うまれた ちびがみ。\nおっとりして がまんづよい。",
+        {"しずまる", Type::Water, 48, 45, 60, 40, 62, "あさつゆから うまれた ちびがみ。\nおっとりして がまんづよい。",
          {{1, M::Tackle}, {1, M::Curl}, {5, M::WaterGun}, {10, M::WaterPulse}}},
-        {"めぶき", Type::Grass, 45, 49, 49, 45, 62, "あたまの ふたばで おひさまを\nあびるのが だいすき。",
+        {"めぶき", Type::Grass, 46, 51, 50, 44, 62, "あたまの ふたばで おひさまを\nあびるのが だいすき。",
          {{1, M::Tackle}, {1, M::Growl}, {5, M::LeafCutter}, {10, M::VineWhip}}},
         {"ころもち", Type::Normal, 50, 40, 45, 35, 45, "おもちに やどった ちびがみ。\nさわると もちもち している。",
          {{1, M::Tackle}, {1, M::Curl}, {6, M::Roll}}},

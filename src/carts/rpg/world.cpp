@@ -61,7 +61,7 @@ Talk talkMinamo(GameState& g) {
     if (g.has(kFlagGotStarter)) {
         if (g.has(kFlagBeatRival))
             return {"つぎは ぜったい まけないからね！", "こみちで ちびがみを\nいっぱい みつけようね！"};
-        return {"えへへ、さいしょの しょうぶは\nわたしの かち！", "こみちで ちびがみを\nいっぱい みつけようね！"};
+        return {"えへへ、さいしょの うでくらべは\nわたしの かち！", "こみちで ちびがみを\nいっぱい みつけようね！"};
     }
     if (!g.has(kFlagMetMinamo)) {
         g.set(kFlagMetMinamo);
@@ -320,7 +320,7 @@ Lines northGateLines(GameState& g) {
     if (!g.has(kFlagMetObaba)) {
         return {
             "おっと、まった！\nこの さきは『ささやきの こみち』だ。",
-            "くさむらには やせいの ちびがみが\nでるから あぶないぞ。",
+            "くさむらには のやまの ちびがみが\nでるから あぶないぞ。",
             "まずは やしろの おばばさまに\nあいさつ してきな。",
         };
     }
@@ -343,7 +343,7 @@ Lines starterChosenLines(SpeciesId mine) {
     return {
         "ミナモ「じゃあ わたしは\nこの こに する！」",
         "ミナモは " + rival + "を\nなかまに した！",
-        "ミナモ「ねえ {N}！\nさっそく しょうぶしよう！」",
+        "ミナモ「ねえ {N}！\nさっそく うでくらべ しよう！」",
     };
 }
 
@@ -353,7 +353,7 @@ Lines afterRivalLines(bool won) {
     else l.push_back("ミナモ「やったー！ わたしの かち！」");
     l.push_back("おばば「ふたりとも みごとだったよ。\nどれ、やすませてあげよう。」");
     l.push_back("おばば「ちびがみは たたかうほど\nつよく なっていく。」");
-    l.push_back("おばば「きたの『ささやきの こみち』には\nやせいの ちびがみが すんでいる。」");
+    l.push_back("おばば「きたの『ささやきの こみち』には\nのやまの ちびがみが すんでいる。」");
     l.push_back("おばば「じぶんの めで\nせかいを みておいで！」");
     return l;
 }

@@ -176,7 +176,7 @@ private:
 
     std::string foeLabel() const {
         const std::string n(foes_[static_cast<size_t>(foe_)].name());
-        return (setup_.trainer ? "あいての " : "やせいの ") + n;
+        return std::string("あいての ") + n;
     }
     std::string label(int side) const {
         if (side == kFoe) return foeLabel();
@@ -194,16 +194,16 @@ private:
         if (introT_ < 40) return;
         // あいさつ
         if (setup_.trainer) {
-            msg(setup_.trainerName + "が\nしょうぶを しかけてきた！");
+            msg(setup_.trainerName + "が\nうでくらべを もうしこんできた！");
             call([this] { trainerOut_ = true; });
             push(Ev::Wait, 0, 20);
             call([this] { showFoe(); disp_[kFoe].appear = 1; });
             push(Ev::Send, kFoe);
-            msg(setup_.trainerName + "は\n" + std::string(foe().name()) + "を くりだした！");
+            msg(setup_.trainerName + "は\n" + std::string(foe().name()) + "を よびだした！");
         } else {
-            msg("あっ！ やせいの\n" + std::string(foe().name()) + "が とびだしてきた！");
+            msg("がさがさっ！\n" + std::string(foe().name()) + "が あらわれた！");
         }
-        msg("いけっ！ " + std::string(me().name()) + "！");
+        msg("たのんだよ、" + std::string(me().name()) + "！");
         call([this] { syncDisp(kMe); disp_[kMe].visible = true; disp_[kMe].appear = 1; });
         push(Ev::Send, kMe);
         startEvents(Phase::Command);
@@ -373,7 +373,7 @@ private:
 
     void tryRun(Console& c) {
         if (setup_.trainer) {
-            msg("だめだ！ しょうぶの さいちゅうに\nせなかを みせられない！");
+            msg("うでくらべの さいちゅうに\nにげだすなんて できない！");
             startEvents(Phase::Command);
             return;
         }
@@ -381,12 +381,12 @@ private:
         const bool ok = me().spd() >= foe().spd() || static_cast<int>(rand() % 100) < 40 + runTries_ * 20;
         if (ok) {
             c.audio().play(bsfx::run());
-            msg("うまく にげきれた！");
+            msg("そっと その ばを はなれた。");
             result_ = Result::Ran;
             push(Ev::End, 0);
             startEvents(Phase::Done);
         } else {
-            msg("にげられない！");
+            msg("まわりこまれて しまった！");
             act(kFoe, chooseFoeMove());
             startEvents(Phase::Command);
         }
@@ -437,7 +437,7 @@ private:
         msg(label(side) + "の\n" + std::string(m.name) + "！");
 
         if (static_cast<int>(rand() % 100) >= m.accuracy) {
-            msg("しかし こうげきは\nはずれた！");
+            msg("でも あたらなかった！");
             return;
         }
         switch (m.effect) {
@@ -484,14 +484,14 @@ private:
         call([this, hit] { sfxQueue_ = hit; });
         push(Ev::Flash, other);
         push(Ev::Hp, other, d.hp);
-        if (crit) msg("きゅうしょに あたった！");
-        if (eff > 100) msg("こうかは ばつぐんだ！");
-        else if (eff < 100) msg("こうかは いまひとつの ようだ…");
+        if (crit) msg("いいところに はいった！");
+        if (eff > 100) msg("とても よく きいている！");
+        else if (eff < 100) msg("あまり きいていない…");
 
         if (d.fainted()) {
             faintedThisTurn_ = true;
             push(Ev::Faint, other);
-            msg(label(other) + "は\nたおれた！");
+            msg(label(other) + "は\nめを まわした！");
             if (other == kFoe) onFoeFainted();
             else onMeFainted();
         }
@@ -548,7 +548,7 @@ private:
                 disp_[kFoe].appear = 1;
             });
             push(Ev::Send, kFoe);
-            msg(setup_.trainerName + "は\n" + std::string(foes_[i].name()) + "を くりだした！");
+            msg(setup_.trainerName + "は\n" + std::string(foes_[i].name()) + "を よびだした！");
             atkStage_[kFoe] = defStage_[kFoe] = 0;
             foe_ = next;  // けいさん上は すぐ いれかえる
             return;
@@ -558,7 +558,7 @@ private:
         result_ = Result::Won;
         if (setup_.trainer) {
             call([this] { sfxQueue_ = &bsfx::win(); trainerOut_ = false; trainerBack_ = true; });
-            msg(setup_.trainerName + "との\nしょうぶに かった！");
+            msg(setup_.trainerName + "との\nうでくらべに かった！");
         }
         push(Ev::End, 0);
     }
@@ -574,7 +574,7 @@ private:
                 disp_[kMe].drop = 0;
                 disp_[kMe].appear = 1;
             });
-            msg("いけっ！ " + std::string(g_.party[i].name()) + "！");
+            msg("たのんだよ、" + std::string(g_.party[i].name()) + "！");
             push(Ev::Send, kMe);
             atkStage_[kMe] = defStage_[kMe] = 0;
             me_ = next;
@@ -584,10 +584,10 @@ private:
         result_ = Result::Lost;
         if (setup_.rival) {
             call([this] { trainerOut_ = false; trainerBack_ = true; });
-            msg(setup_.trainerName + "との\nしょうぶに まけた…");
+            msg(setup_.trainerName + "との\nうでくらべに まけた…");
         } else {
-            msg("{N}の てもとには\nたたかえる ちびがみが いない！");
-            msg("{N}は\nめのまえが まっくらに なった！");
+            msg("{N}の ちびがみは\nみんな めを まわしてしまった！");
+            msg("{N}は あわてて\nやしろへ かけもどった…");
         }
         push(Ev::End, 0);
     }
@@ -712,7 +712,7 @@ private:
             s.text(16, y + 16, std::string(me().name()) + "は\nどうする？", ui::kText, ui::kTextShadow, 18);
             const int bx = 124, bw = kScreenW - 4 - bx;
             ui::window(s, bx, y, bw, h);
-            const char* items[] = {"たたかう", "なかま", "どうぐ", "にげる"};
+            const char* items[] = {"わざ", "なかま", "どうぐ", "にげる"};
             for (int i = 0; i < 4; ++i) {
                 const int cx = bx + 20 + (i % 2) * 52;
                 const int cy = y + 20 + (i / 2) * 28;
