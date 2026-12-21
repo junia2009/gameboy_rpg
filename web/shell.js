@@ -114,6 +114,7 @@
 
   // ---------------------------------------------------------------- 入力
   const pointerMasks = new Map(); // pointerId -> そのタッチで押しているボタン
+  const dpadPointers = new Map(); // pointerId -> 十字キーの上で触り始めたか
   let keyMask = 0;
   let lastMask = 0;
   let tapLatch = 0; // 一瞬のタップでも最低 1 フレームは押された扱いにする
@@ -134,15 +135,22 @@
     return table[oct] || 0;
   }
 
-  function maskAt(x, y) {
+  // 十字キーの「十字」の上か (四隅の空いたところは含めない)
+  function onDpadCross(x, y) {
+    const r = dpad.getBoundingClientRect();
+    const dx = Math.abs(x - (r.left + r.width / 2)), dy = Math.abs(y - (r.top + r.height / 2));
+    const half = r.width / 2, arm = r.width * 0.2;  // 腕の太さの半分 (+少し余裕)
+    return (dx <= half && dy <= arm) || (dy <= half && dx <= arm);
+  }
+
+  // onDpad: このタッチが十字キーの上で始まったか。
+  // 十字キーは「十字の上で触り始めたとき」だけ反応し、そのあと指が少しはみ出しても方向を取り続ける。
+  function maskAt(x, y, onDpad) {
+    if (onDpad) return dpadMaskAt(x, y);
     const el = document.elementFromPoint(x, y);
     if (!el) return 0;
-    if (el.closest('[data-dpad]')) return dpadMaskAt(x, y);
     const b = el.closest('[data-btn]');
-    if (b) return Number(b.dataset.btn);
-    // D パッドは少しはみ出しても反応させる
-    const m = dpadMaskAt(x, y);
-    return m;
+    return b ? Number(b.dataset.btn) : 0;
   }
 
   function currentMask() {
@@ -177,16 +185,19 @@
     if (e.target.closest('#power, #light')) return;
     e.preventDefault();
     initAudio();
-    pointerMasks.set(e.pointerId, maskAt(e.clientX, e.clientY));
+    const startedOnDpad = onDpadCross(e.clientX, e.clientY);
+    dpadPointers.set(e.pointerId, startedOnDpad);
+    pointerMasks.set(e.pointerId, maskAt(e.clientX, e.clientY, startedOnDpad));
     pushInput();
   });
   window.addEventListener('pointermove', (e) => {
     if (!pointerMasks.has(e.pointerId)) return;
     // 指をすべらせて B→A のように押しかえられる
-    pointerMasks.set(e.pointerId, maskAt(e.clientX, e.clientY));
+    pointerMasks.set(e.pointerId, maskAt(e.clientX, e.clientY, dpadPointers.get(e.pointerId)));
     pushInput();
   }, { passive: true });
   const release = (e) => {
+    dpadPointers.delete(e.pointerId);
     if (pointerMasks.delete(e.pointerId)) pushInput();
   };
   window.addEventListener('pointerup', release);
@@ -331,5 +342,5 @@
   }
 
   // テストから操作できるように
-  window.uriboy = { setPower, toggleLight, BTN, get powered() { return powered; } };
+  window.uriboy = { setPower, toggleLight, BTN, get mask() { return lastMask; }, get powered() { return powered; } };
 })();
