@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../../carts/rpg/rpg_cart.h"
+#include "../../carts/rpg/scenes.h"
 #include "../../core/console.h"
 
 namespace {
@@ -85,7 +86,7 @@ int main(int argc, char** argv) {
         {L, 2, 8, nullptr}, {A, 2, 20, "24_name_typed"},                          // リ
         {S, 2, 8, nullptr}, {A, 2, 90, "25_name_done"},
         {A, 2, 90, nullptr}, {A, 2, 120, "26_home"},
-        {D, 33, 10, nullptr},                                                     // (8,4) へ
+        {D, 16, 10, nullptr},                                                     // (8,4) へ
         {L, 23, 10, "27_near_mom"},                                               // (7,4) へ
         {A, 2, 80, "28_talk_mom"}, {A, 2, 80, nullptr}, {A, 2, 80, nullptr}, {A, 2, 20, nullptr},
         {D, 23, 10, nullptr},                                                     // (7,5)
@@ -110,6 +111,71 @@ int main(int argc, char** argv) {
         }
         if (st.shot) savePpm(console, out + "/" + st.shot + ".ppm");
     }
+    auto play = [&](const std::vector<Step>& steps) {
+        for (const auto& st : steps) {
+            for (int i = 0; i < st.hold + st.wait; ++i, ++frame) {
+                console.setButtons(i < st.hold ? st.buttons : 0);
+                console.step();
+            }
+            if (st.shot) savePpm(console, out + "/" + st.shot + ".ppm");
+        }
+    };
+    auto spamA = [](int n, int wait, const char* lastShot = nullptr) {
+        std::vector<Step> v;
+        for (int i = 0; i < n; ++i) v.push_back({kA, 2, wait, i == n - 1 ? lastShot : nullptr});
+        return v;
+    };
+
+    // --- ぎしきの ひ: やしろで おばばに はなしかける -----------------------------
+    {
+        rpg::GameState g;
+        g.name = "ウリ";
+        g.flags = rpg::kFlagTalkedMom | rpg::kFlagMetObaba | rpg::kFlagDay2;
+        g.map = rpg::MapId::Shrine;
+        g.x = 4;
+        g.y = 3;
+        g.dir = rpg::Dir::Up;
+        console.goTo(rpg::makeField(g, false), 1);
+        play({{0, 0, 60, "40_shrine_day2"}});
+        play(spamA(5, 70, "41_choose"));
+        play({{R, 2, 20, "42_choose_right"}, {A, 2, 70, "43_confirm"}, {A, 2, 80, "44_got_starter"}});
+        play(spamA(4, 80, "45_rival_lines"));
+        play({{0, 0, 100, "46_battle_intro"}});
+        play(spamA(4, 80, "47_battle_command"));
+        play({{A, 2, 20, "48_moves"}});
+        // あとは A を おしつづけて しょうぶを すすめる
+        for (int i = 0; i < 40; ++i) play({{A, 2, 60, i == 3 ? "49_battle_mid" : nullptr}});
+        play({{0, 0, 60, "50_after_rival"}});
+        play(spamA(16, 80, "51_after_rival_end"));
+        play({{S, 2, 20, nullptr}, {A, 2, 30, "52_party"}, {kB, 2, 20, nullptr}, {kB, 2, 20, nullptr}});
+    }
+    // --- こみちの くさむらで やせいの ちびがみ ----------------------------------
+    {
+        rpg::GameState g;
+        g.name = "ウリ";
+        g.flags = rpg::kFlagTalkedMom | rpg::kFlagMetObaba | rpg::kFlagDay2 | rpg::kFlagGotStarter;
+        g.party = {rpg::makeChibi(rpg::SpeciesId::Mebuki, 6)};
+        g.map = rpg::MapId::Route1;
+        g.x = 4;
+        g.y = 16;
+        g.dir = rpg::Dir::Down;
+        console.goTo(rpg::makeField(g, true), 1);
+        play({{0, 0, 60, "60_route"}});
+        // くさむらを いったり きたり して であうまで
+        bool met = false;
+        for (int i = 0; i < 40 && !met; ++i) {
+            play({{(i % 2) ? U : D, 18, 4, nullptr}});
+            // バトル画面 (上が空色) に なったか 画素で しらべる
+            const uint8_t* px = console.rgba();
+            met = px[2] > 200 && px[1] > 180 && px[0] < 200;
+        }
+        std::printf("wild encounter: %s\n", met ? "yes" : "no");
+        play({{0, 0, 90, "61_wild_intro"}});
+        play(spamA(2, 80, "62_wild_command"));
+        for (int i = 0; i < 30; ++i) play({{A, 2, 60, i == 2 ? "63_wild_mid" : nullptr}});
+        play({{0, 0, 60, "64_after_wild"}});
+    }
+
     const std::string save = storage.count("yaoyorozu.save") ? storage["yaoyorozu.save"] : "";
     std::printf("save: %s\n", save.c_str());
     std::printf("ok: %d tones played\n", tones);

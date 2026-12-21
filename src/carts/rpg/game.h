@@ -3,7 +3,9 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
+#include "creatures.h"
 #include "gfx.h"
 
 namespace uri {
@@ -18,9 +20,12 @@ enum Flag : uint32_t {
     kFlagMetObaba = 1u << 1,     // おばばに あった
     kFlagMetMinamo = 1u << 2,    // ミナモと はなした
     kFlagReadMailbox = 1u << 3,  // ゆうびんうけを みた
+    kFlagDay2 = 1u << 4,         // ひとばん ねた (ぎしきの ひ)
+    kFlagGotStarter = 1u << 5,   // さいしょの ちびがみを もらった
+    kFlagBeatRival = 1u << 6,    // さいしょの しょうぶで ミナモに かった
 };
 
-enum class MapId : int { Town = 0, Home, Neighbor, Shrine, Count };
+enum class MapId : int { Town = 0, Home, Neighbor, Shrine, Route1, Count };
 
 struct GameState {
     std::string name = "ウリ";
@@ -30,9 +35,18 @@ struct GameState {
     Dir dir = Dir::Down;
     uint32_t flags = 0;
     uint32_t playFrames = 0;  // プレイじかん (フレーム)
+    std::vector<Chibi> party; // なかまの ちびがみ (さいだい 6)
 
     bool has(Flag f) const { return (flags & f) != 0; }
     void set(Flag f) { flags |= f; }
+    void healParty() {
+        for (auto& c : party) c.heal();
+    }
+    bool partyAlive() const {
+        for (const auto& c : party)
+            if (!c.fainted()) return true;
+        return false;
+    }
 
     std::string serialize() const;
     bool deserialize(const std::string& s);

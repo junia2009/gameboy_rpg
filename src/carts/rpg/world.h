@@ -1,6 +1,7 @@
-// やおよろず: マップ (町・家の中) のデータ
+// やおよろず: マップ (町・家の中・みち) と 会話・イベント
 #pragma once
 
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -12,7 +13,25 @@ namespace uri::rpg {
 
 // 会話。'\n' で 2 行目、ページは配列で分ける。{N} は主人公の名前になる。
 using Lines = std::vector<std::string>;
-using TalkFn = Lines (*)(GameState&);
+
+// 会話のあとに おこること
+enum class Action : int {
+    None = 0,
+    Sleep,          // ふとんで ねる (はい/いいえ)
+    Heal,           // ちびがみを やすませる
+    ChooseStarter,  // ぎしき: さいしょの ちびがみを えらぶ
+};
+
+struct Talk {
+    Lines lines;
+    Action action = Action::None;
+    bool ask = false;  // さいごに はい/いいえ を きく (はい のときだけ action)
+    Talk() = default;
+    Talk(std::initializer_list<std::string> l) : lines(l) {}
+    Talk(Lines l, Action a, bool q = false) : lines(std::move(l)), action(a), ask(q) {}
+};
+using TalkFn = Talk (*)(GameState&);
+using ShowFn = bool (*)(const GameState&);
 
 struct NpcDef {
     int x, y;
@@ -20,6 +39,7 @@ struct NpcDef {
     Look look;
     bool wander;  // うろうろ あるく
     TalkFn talk;
+    ShowFn show = nullptr;  // nullptr = いつも いる
 };
 
 enum class PropKind { Sign, Mailbox, Hidden };  // Hidden = 絵はなく しらべられるだけ
@@ -48,10 +68,25 @@ struct ExitDef {
     int toX, toY;
 };
 
+// ふむと べつの マップへ (みちの つなぎめ)
+struct WarpDef {
+    int x, y;
+    MapId to;
+    int toX, toY;
+    Dir face;
+};
+
 // ふむと イベントが おこるマス
 struct TriggerDef {
     int x, y, w, h;
     int id;
+};
+
+// くさむらに でる やせいの ちびがみ
+struct Encounter {
+    SpeciesId species;
+    int minLevel, maxLevel;
+    int weight;
 };
 
 struct MapDef {
@@ -64,7 +99,9 @@ struct MapDef {
     std::vector<NpcDef> npcs;
     std::vector<PropDef> props;
     std::vector<ExitDef> exits;
+    std::vector<WarpDef> warps;
     std::vector<TriggerDef> triggers;
+    std::vector<Encounter> encounters;
 
     int w() const { return static_cast<int>(rows.empty() ? 0 : rows[0].size()); }
     int h() const { return static_cast<int>(rows.size()); }
@@ -78,11 +115,21 @@ const MapDef& mapDef(MapId id);
 
 // トリガーの ばんごう
 enum TriggerId : int { kTriggerNorthGate = 1 };
+bool northGateOpen(const GameState& g);
 Lines northGateLines(GameState& g);
+
+// ぎしき まわりの セリフ
+Lines starterChosenLines(SpeciesId mine);
+SpeciesId rivalStarterFor(SpeciesId mine);
+Lines afterRivalLines(bool won);
 
 // はじめから の スタート位置
 constexpr MapId kStartMap = MapId::Home;
 constexpr int kStartX = 8;
-constexpr int kStartY = 2;
+constexpr int kStartY = 3;
+// まけたときに もどる ばしょ (やしろの おばばの まえ)
+constexpr MapId kRecoverMap = MapId::Shrine;
+constexpr int kRecoverX = 4;
+constexpr int kRecoverY = 3;
 
 }  // namespace uri::rpg

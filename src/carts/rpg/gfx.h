@@ -23,6 +23,8 @@ enum class Look : int {
 
 // 人物 (16x20) を描く。x,y は足元のマスの左上。step: 0=立ち 1,2=歩き
 void drawPerson(Screen& s, Look look, Dir dir, int step, int x, int y);
+// バトル用の 大きな人物 (back = うしろすがた)
+void drawPersonBig(Screen& s, Look look, int x, int y, int scale, bool back);
 // メニューや会話で使う大きな顔 (人物の上半分を拡大)
 void drawPortrait(Screen& s, Look look, int x, int y, int scale);
 
@@ -34,6 +36,8 @@ void drawPortrait(Screen& s, Look look, int x, int y, int scale);
 //   ' ' (マップ外)
 void drawTile(Screen& s, char tile, int x, int y, uint32_t frame);
 bool tileSolid(char tile);
+// くさむらの 下半分 (人物の 足もとに かさねる)
+void drawTallGrassFront(Screen& s, int x, int y);
 
 // 建物
 enum class BuildingStyle : int { House = 0, Farm, Shrine };

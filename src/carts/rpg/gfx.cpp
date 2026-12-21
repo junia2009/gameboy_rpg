@@ -746,6 +746,11 @@ void drawPerson(Screen& s, Look look, Dir dir, int step, int x, int y) {
     }
 }
 
+void drawPersonBig(Screen& s, Look look, int x, int y, int scale, bool back) {
+    const auto& sp = personSprites()[static_cast<size_t>(look)];
+    s.blit(back ? sp[2] : sp[0], x, y, {.scale = scale});
+}
+
 void drawPortrait(Screen& s, Look look, int x, int y, int scale) {
     const Sprite& sp = personSprites()[static_cast<size_t>(look)][0];
     for (int j = 0; j < 16; ++j)
@@ -760,7 +765,7 @@ void drawPortrait(Screen& s, Look look, int x, int y, int scale) {
 bool tileSolid(char t) {
     switch (t) {
         case 'T': case '~': case '=': case '#': case 'o': case '_':
-        case 'w': case 'W': case 'k': case 'b': case 'p': case 'h': case 'x': case ' ':
+        case 'w': case 'W': case 'k': case 'b': case 'p': case 'h': case 'u': case 'x': case ' ':
             return true;
         default:
             return false;
@@ -799,6 +804,16 @@ void drawTile(Screen& s, char t, int x, int y, uint32_t frame) {
             return;
     }
     s.blit(*sp, x, y, {.solid = kClear});
+}
+
+void drawTallGrassFront(Screen& s, int x, int y) {
+    const Sprite& sp = tiles().tallGrass;
+    for (int j = 9; j < kTile; ++j)
+        for (int i = 0; i < kTile; ++i) {
+            const Color c = sp.at(i, j);
+            if (c == col::G0) continue;  // じめんの いろは すかす
+            s.pset(x + i, y + j, c);
+        }
 }
 
 // ---------------------------------------------------------------- 建物

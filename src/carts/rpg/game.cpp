@@ -10,9 +10,9 @@ namespace uri::rpg {
 
 std::string GameState::serialize() const {
     char buf[160];
-    std::snprintf(buf, sizeof buf, "v=1;m=%d;x=%d;y=%d;d=%d;f=%u;t=%u;n=", static_cast<int>(map), x, y,
+    std::snprintf(buf, sizeof buf, "v=1;m=%d;x=%d;y=%d;d=%d;f=%u;t=%u", static_cast<int>(map), x, y,
                   static_cast<int>(dir), flags, playFrames);
-    return std::string(buf) + name;  // 名前は最後 (UTF-8 をそのまま入れる)
+    return std::string(buf) + ";p=" + serializeParty(party) + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
 }
 
 bool GameState::deserialize(const std::string& s) {
@@ -41,6 +41,7 @@ bool GameState::deserialize(const std::string& s) {
     flags = static_cast<uint32_t>(std::strtoul(kv["f"].c_str(), nullptr, 10));
     playFrames = static_cast<uint32_t>(std::strtoul(kv["t"].c_str(), nullptr, 10));
     name = kv["n"].empty() ? "ウリ" : kv["n"];
+    party = deserializeParty(kv["p"]);
     return true;
 }
 

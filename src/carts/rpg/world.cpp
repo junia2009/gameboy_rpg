@@ -5,7 +5,7 @@ namespace uri::rpg {
 namespace {
 
 // ---------------------------------------------------------------- 会話
-Lines talkMom(GameState& g) {
+Talk talkMom(GameState& g) {
     if (!g.has(kFlagTalkedMom)) {
         g.set(kFlagTalkedMom);
         return {
@@ -14,11 +14,16 @@ Lines talkMom(GameState& g) {
             "やしろは むらの ひだりうえ。\nあかい とりいが めじるしよ。",
         };
     }
-    if (!g.has(kFlagMetObaba)) return {"おばばさまの やしろは\nむらの ひだりうえよ。"};
-    return {"ちびがみさまの ぎしき？\nまあ、たのしみね！", "きょうは はやく ねなさいね。"};
+    if (g.has(kFlagGotStarter))
+        return Talk({"{N}、おかえり！", "ちびがみと いっしょに\nすこし やすんでいきなさい。"}, Action::Heal);
+    if (g.has(kFlagDay2))
+        return {"おはよう！ きょうは ぎしきの ひね。", "おばばさまが やしろで まってるわ。\nいってらっしゃい！"};
+    if (g.has(kFlagMetObaba))
+        return {"あしたは いよいよ ぎしきね！", "きょうは はやく ねなさい。\n{N}の ふとんは まどの したよ。"};
+    return {"おばばさまの やしろは\nむらの ひだりうえよ。"};
 }
 
-Lines talkObaba(GameState& g) {
+Talk talkObaba(GameState& g) {
     if (!g.has(kFlagMetObaba)) {
         g.set(kFlagMetObaba);
         return {
@@ -27,24 +32,35 @@ Lines talkObaba(GameState& g) {
             "ひとと ちびがみは むかしから\nちからを あわせて くらしてきた。",
             "{N}も もう 10さい。\nじぶんの ちびがみと であう としだ。",
             "あした、やしろで『であいの ぎしき』を\nひらくとしよう。",
-            "きょうは むらを ゆっくり\nみてまわると いい。",
+            "きょうは むらを ゆっくり みて\nはやめに ねるんだよ。",
         };
+    }
+    if (g.has(kFlagGotStarter)) return Talk({"おや、つかれているね。\nやすんでいきな。"}, Action::Heal);
+    if (g.has(kFlagDay2)) {
+        return Talk({"おはよう {N}。\nミナモも きているね。", "では『であいの ぎしき』を\nはじめるとしよう。",
+                     "さいだんの みっつの たまには\nちびがみが ねむっている。", "{N}、ひとつ えらびなさい。"},
+                    Action::ChooseStarter);
     }
     return {"あしたの ぎしき、\nわすれるでないよ。"};
 }
 
-Lines talkGuard(GameState& g) { return northGateLines(g); }
+Talk talkGuard(GameState& g) { return Talk(northGateLines(g), Action::None); }
 
-Lines talkKid(GameState&) {
+Talk talkKid(GameState&) {
     return {"ねえねえ、しってる？\nいけの ほとりで ちびがみを みたよ！",
             "ひかる たま みたいで\nすっごく きれいだったんだ！"};
 }
 
-Lines talkFarmer(GameState&) {
+Talk talkFarmer(GameState&) {
     return {"ことしも いい こめが\nとれそうだ。", "たんぼの ちびがみさまの\nおかげだなあ。"};
 }
 
-Lines talkMinamo(GameState& g) {
+Talk talkMinamo(GameState& g) {
+    if (g.has(kFlagGotStarter)) {
+        if (g.has(kFlagBeatRival))
+            return {"つぎは ぜったい まけないからね！", "こみちで ちびがみを\nいっぱい みつけようね！"};
+        return {"えへへ、さいしょの しょうぶは\nわたしの かち！", "こみちで ちびがみを\nいっぱい みつけようね！"};
+    }
     if (!g.has(kFlagMetMinamo)) {
         g.set(kFlagMetMinamo);
         return {
@@ -56,21 +72,44 @@ Lines talkMinamo(GameState& g) {
     return {"あしたは どっちが はやく\nやしろに つくか きょうそうね！"};
 }
 
-Lines readTownSign(GameState&) { return {"ここは ねっこむら\nーやまと たんぼの ちいさな さとー"}; }
-Lines readShrineSign(GameState&) { return {"ねっこやしろ\nちびがみさまを まつる やしろ"}; }
-Lines readHomeSign(GameState&) { return {"{N}の いえ"}; }
-Lines readFarmSign(GameState&) { return {"ミナモの いえ\nとれたて やさい あります"}; }
-Lines readMailbox(GameState& g) {
+Talk talkMinamoShrine(GameState&) { return {"{N}、おそいよ！\nわたし ずっと まってたんだから。"}; }
+
+Talk talkHiker(GameState&) {
+    return {"くさむらに はいると\nちびがみが とびだしてくるよ！",
+            "よわってきたら むらに もどって\nおばばに みてもらうと いい。"};
+}
+
+bool minamoAtHome(const GameState& g) { return !(g.has(kFlagDay2) && !g.has(kFlagGotStarter)); }
+bool minamoAtShrine(const GameState& g) { return g.has(kFlagDay2) && !g.has(kFlagGotStarter); }
+
+Talk readTownSign(GameState&) { return {"ここは ねっこむら\nーやまと たんぼの ちいさな さとー"}; }
+Talk readShrineSign(GameState&) { return {"ねっこやしろ\nちびがみさまを まつる やしろ"}; }
+Talk readHomeSign(GameState&) { return {"{N}の いえ"}; }
+Talk readFarmSign(GameState&) { return {"ミナモの いえ\nとれたて やさい あります"}; }
+Talk readMailbox(GameState& g) {
     if (!g.has(kFlagReadMailbox)) {
         g.set(kFlagReadMailbox);
         return {"ゆうびんうけを のぞいた。", "…からっぽだ。"};
     }
     return {"ゆうびんうけは からっぽだ。"};
 }
-Lines readHearth(GameState&) { return {"いろりの ひが\nぱちぱち もえている。"}; }
-Lines readChest(GameState&) { return {"たんすの なかは\nきれいに たたまれた ふくで いっぱい。"}; }
-Lines readAltar(GameState&) { return {"ちびがみさまへの おそなえものが\nならんでいる。"}; }
-Lines readWindow(GameState&) { return {"まどの そとに\nあおい そらが みえる。"}; }
+Talk readHearth(GameState&) { return {"いろりの ひが\nぱちぱち もえている。"}; }
+Talk readChest(GameState&) { return {"たんすの なかは\nきれいに たたまれた ふくで いっぱい。"}; }
+Talk readAltar(GameState& g) {
+    if (g.has(kFlagGotStarter)) return {"ちびがみさまへの おそなえものが\nならんでいる。"};
+    return {"みっつの ひかる たまが\nならんでいる。"};
+}
+Talk readWindow(GameState&) { return {"まどの そとに\nあおい そらが みえる。"}; }
+Talk readFuton(GameState& g) {
+    if (g.has(kFlagMetObaba) && !g.has(kFlagDay2))
+        return Talk({"ふかふかの ふとん。", "ねむりますか？"}, Action::Sleep, true);
+    if (!g.has(kFlagMetObaba)) return {"ふかふかの ふとん。\nまだ ねむくない。"};
+    return {"ふかふかの ふとん。"};
+}
+Talk readRouteSign(GameState&) { return {"ささやきの こみち\n↑ ちびがみの もり  ↓ ねっこむら"}; }
+Talk readRockSign(GameState&) {
+    return {"この さき『ちびがみの もり』", "…がけくずれで いまは\nとおれないようだ。"};
+}
 
 // ---------------------------------------------------------------- マップ
 MapDef makeTown() {
@@ -79,8 +118,8 @@ MapDef makeTown() {
     m.indoor = false;
     m.border = 'T';
     m.rows = {
-        "TTTTTTTTTTTT\"\"TTTTTTTTTTTT",
-        "TTTTTTTTTTT\"\"\"\"TTTTTTTTTTT",
+        "TTTTTTTTTTTT::TTTTTTTTTTTT",
+        "TTTTTTTTTTTT::TTTTTTTTTTTT",
         "TTTTTTTTTTTT::TTTTTTTTTTTT",
         "TT.,........::......,...TT",
         "TT.*........::..........TT",
@@ -124,6 +163,10 @@ MapDef makeTown() {
         {20, 7, PropKind::Mailbox, readMailbox},
         {15, 17, PropKind::Sign, readFarmSign},
     };
+    m.warps = {
+        {12, 0, MapId::Route1, 9, 32, Dir::Up},
+        {13, 0, MapId::Route1, 10, 32, Dir::Up},
+    };
     m.triggers = {{12, 2, 2, 1, kTriggerNorthGate}};
     return m;
 }
@@ -147,6 +190,7 @@ MapDef makeHome() {
         {0, 1, PropKind::Hidden, readChest},
         {2, 0, PropKind::Hidden, readWindow},
         {7, 0, PropKind::Hidden, readWindow},
+        {8, 2, PropKind::Hidden, readFuton},
     };
     m.exits = {{4, 5, MapId::Town, 18, 7}};
     return m;
@@ -165,7 +209,7 @@ MapDef makeNeighbor() {
         "fftttttfpf",
         "fffffmffff",
     };
-    m.npcs = {{3, 3, Dir::Right, Look::Girl, false, talkMinamo}};
+    m.npcs = {{3, 3, Dir::Right, Look::Girl, false, talkMinamo, minamoAtHome}};
     m.props = {
         {8, 1, PropKind::Hidden, readChest},
         {9, 1, PropKind::Hidden, readChest},
@@ -190,7 +234,10 @@ MapDef makeShrine() {
         "fffffffff",
         "ffffmffff",
     };
-    m.npcs = {{4, 2, Dir::Down, Look::Obaba, false, talkObaba}};
+    m.npcs = {
+        {4, 2, Dir::Down, Look::Obaba, false, talkObaba},
+        {6, 3, Dir::Left, Look::Girl, false, talkMinamoShrine, minamoAtShrine},
+    };
     m.props = {
         {3, 1, PropKind::Hidden, readAltar},
         {4, 1, PropKind::Hidden, readAltar},
@@ -200,9 +247,71 @@ MapDef makeShrine() {
     return m;
 }
 
+MapDef makeRoute1() {
+    MapDef m;
+    m.name = "ささやきの こみち";
+    m.indoor = false;
+    m.border = 'T';
+    m.rows = {
+        "TTTTTTTTTTTTTTTTTTTT",
+        "TTTTTTToooooTTTTTTTT",
+        "TTTTTT.::::.TTTTTTTT",
+        "TT\"\"\"\"\".:::.\"\"\"\"TTTT",
+        "TT\"\"\"\"\".::...\"\"\"\"TTT",
+        "TT\"\"\"\"\"..::..\"\"\"\"TTT",
+        "TT..*....::......*TT",
+        "TT.......::.......TT",
+        "TTTT.....::....TTTTT",
+        "TTTT\"\"\"\".::..\"\"\"\"TTT",
+        "TTTT\"\"\"\".::..\"\"\"\"TTT",
+        "TT..\"\"\"\".::..\"\"\"\"\".T",
+        "TT.......::........T",
+        "TT_______::______..T",
+        "TT.......::........T",
+        "TT\"\"\"\"...::.\"\"\"\"\".TT",
+        "TT\"\"\"\"...::.\"\"\"\"\".TT",
+        "TT\"\"\"\"...::.\"\"\"\"\".TT",
+        "TT.......::......*TT",
+        "TTTT.o...::...TTTTTT",
+        "TTTT.....::...TTTTTT",
+        "TT..*\"\"\"\"::\"\"\"..TTTT",
+        "TT...\"\"\"\"::\"\"\"....TT",
+        "TT...\"\"\"\"::\"\"\"....TT",
+        "TT.......::.......TT",
+        "TTTTTT...::...TTTTTT",
+        "TTTTTT...::...TTTTTT",
+        "TTTTTTT..::..TTTTTTT",
+        "TTTTTTTT.::.TTTTTTTT",
+        "TTTTTTTT.::.TTTTTTTT",
+        "TTTTTTTTT::TTTTTTTTT",
+        "TTTTTTTTT::TTTTTTTTT",
+        "TTTTTTTTT::TTTTTTTTT",
+        "TTTTTTTTT::TTTTTTTTT"
+    };
+    m.npcs = {{14, 12, Dir::Left, Look::Kid, false, talkHiker}};
+    m.props = {
+        {6, 2, PropKind::Sign, readRockSign},
+        {8, 28, PropKind::Sign, readRouteSign},
+    };
+    m.warps = {
+        {9, 33, MapId::Town, 12, 1, Dir::Down},
+        {10, 33, MapId::Town, 13, 1, Dir::Down},
+    };
+    m.encounters = {
+        {SpeciesId::Chunpi, 2, 4, 40},
+        {SpeciesId::Koromochi, 2, 4, 30},
+        {SpeciesId::Donguri, 3, 4, 20},
+        {SpeciesId::Moguchi, 3, 5, 10},
+    };
+    return m;
+}
+
 }  // namespace
 
+bool northGateOpen(const GameState& g) { return g.has(kFlagGotStarter); }
+
 Lines northGateLines(GameState& g) {
+    if (northGateOpen(g)) return {"ちびがみと いっしょなら あんしんだ。\nきをつけて いってきな！"};
     if (!g.has(kFlagMetObaba)) {
         return {
             "おっと、まった！\nこの さきは『ささやきの こみち』だ。",
@@ -216,8 +325,36 @@ Lines northGateLines(GameState& g) {
     };
 }
 
+SpeciesId rivalStarterFor(SpeciesId mine) {
+    switch (mine) {
+        case SpeciesId::Honoko: return SpeciesId::Shizumaru;
+        case SpeciesId::Shizumaru: return SpeciesId::Mebuki;
+        default: return SpeciesId::Honoko;
+    }
+}
+
+Lines starterChosenLines(SpeciesId mine) {
+    const std::string rival(speciesDef(rivalStarterFor(mine)).name);
+    return {
+        "ミナモ「じゃあ わたしは\nこの こに する！」",
+        "ミナモは " + rival + "を\nなかまに した！",
+        "ミナモ「ねえ {N}！\nさっそく しょうぶしよう！」",
+    };
+}
+
+Lines afterRivalLines(bool won) {
+    Lines l;
+    if (won) l.push_back("ミナモ「うう… まけちゃった。\nでも すっごく たのしかった！」");
+    else l.push_back("ミナモ「やったー！ わたしの かち！」");
+    l.push_back("おばば「ふたりとも みごとだったよ。\nどれ、やすませてあげよう。」");
+    l.push_back("おばば「ちびがみは たたかうほど\nつよく なっていく。」");
+    l.push_back("おばば「きたの『ささやきの こみち』には\nやせいの ちびがみが すんでいる。」");
+    l.push_back("おばば「じぶんの めで\nせかいを みておいで！」");
+    return l;
+}
+
 const MapDef& mapDef(MapId id) {
-    static const MapDef maps[] = {makeTown(), makeHome(), makeNeighbor(), makeShrine()};
+    static const MapDef maps[] = {makeTown(), makeHome(), makeNeighbor(), makeShrine(), makeRoute1()};
     return maps[static_cast<int>(id)];
 }
 
