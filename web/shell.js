@@ -21,7 +21,7 @@
   // ---------------------------------------------------------------- 画面サイズ
   function fit() {
     const vw = window.innerWidth, vh = window.innerHeight;
-    const s = Math.min(vw / 360, vh / 720) * 0.98;
+    const s = Math.min(vw / 360, vh / 610) * 0.98;
     document.documentElement.style.setProperty('--s', s.toFixed(4));
   }
   window.addEventListener('resize', fit);
