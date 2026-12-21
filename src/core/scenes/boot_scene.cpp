@@ -5,6 +5,7 @@
 
 #include "../art.h"
 #include "../console.h"
+#include "../theme.h"
 #include "scenes.h"
 
 namespace uri::scenes {
@@ -31,7 +32,7 @@ public:
         if (landed_ && t_ - landedAt_ >= kUriboDelay && uriboX_ < kScreenW + 4) {
             uriboX_ += 2;
             if ((uriboX_ & 15) == 0) c.audio().play(sfx::step());
-            if (uriboX_ >= 40 && !cried_) {
+            if (uriboX_ >= 80 && !cried_) {
                 cried_ = true;
                 c.audio().play(sfx::uriboCry());
             }
@@ -52,12 +53,12 @@ public:
     }
 
     void draw(Console&, Screen& s) override {
-        s.clear(0);
+        s.clear(kWhite);
         const auto& logo = art::logo();
         const int lx = (kScreenW - logo.w * kLogoScale) / 2;
         const int lw = logo.w * kLogoScale, lh = logo.h * kLogoScale;
         if (t_ >= kScrollStart) {
-            s.blit(logo, lx + 2, logoY_ + 2, {.scale = kLogoScale, .shade = 1});  // 影
+            s.blit(logo, lx + 2, logoY_ + 2, {.scale = kLogoScale, .solid = hex(0xC8D4EC)});  // 影
             s.blit(logo, lx, logoY_, {.scale = kLogoScale});
         }
 
@@ -81,7 +82,7 @@ public:
             const int sx = (kScreenW - Screen::textWidth(sub)) / 2;
             // 1文字ずつ表示
             const int shown = std::min<int>(static_cast<int>(sub.size()), k / 3 + 1);
-            s.text(sx, kLogoTargetY + lh + 8, sub.substr(0, static_cast<size_t>(shown)), 2);
+            s.text(sx, kLogoTargetY + lh + 8, sub.substr(0, static_cast<size_t>(shown)), hex(0x5A8CD8), kInkShadow);
         }
     }
 
@@ -91,9 +92,9 @@ private:
     };
     static constexpr int kScrollStart = 24;
     static constexpr int kLogoScale = 2;
-    static constexpr int kLogoTargetY = 34;
+    static constexpr int kLogoTargetY = 38;
     static constexpr int kUriboDelay = 40;
-    static constexpr int kUriboY = 96;
+    static constexpr int kUriboY = 108;
     static constexpr int kHoldAfterSubtitle = 75;
 
     int t_ = 0;

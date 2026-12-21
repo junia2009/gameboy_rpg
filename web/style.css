@@ -1,15 +1,14 @@
-/* うりぼーい 本体の外装。
-   本体は 360x640 の「設計サイズ」で組み、画面に合わせて --s 倍に拡大縮小する。 */
+/* うりぼーい SP (パールブルー) の外装。
+   本体は 360x720 の「設計サイズ」で組み、画面に合わせて --s 倍に拡大縮小する。 */
 :root {
   --s: 1;
-  --body: #d8d4cc;
-  --body-dark: #b9b4aa;
-  --bezel: #4f5366;
-  --accent1: #8b2a4d;
-  --accent2: #2f3f8f;
-  --btn: #a0225a;
-  --btn-dark: #6c1239;
-  --ink: #2d3270;
+  /* パールブルー */
+  --pearl: linear-gradient(140deg, #c4dbf6 0%, #8db3e8 22%, #a9c7f0 42%, #7ea5e0 64%, #9fc0ee 82%, #86abe4 100%);
+  --pearl-edge: #5f86c6;
+  --pearl-deep: #4a6fae;
+  --ink: #2a3f72;
+  --btn: #3c4460;
+  --btn-dark: #20263a;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -18,7 +17,7 @@ html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 30%, #3a3d4d 0%, #1b1d26 70%);
+  background: radial-gradient(ellipse at 50% 35%, #2e3550 0%, #141824 72%);
   font-family: "Trebuchet MS", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", sans-serif;
   -webkit-user-select: none;
   user-select: none;
@@ -27,174 +26,206 @@ html, body {
   overscroll-behavior: none;
 }
 
-#stage {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
+#stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
 
 #device {
   position: relative;
   width: 360px;
-  height: 640px;
+  height: 720px;
   flex: none;
   transform: scale(var(--s));
   transform-origin: center center;
-  background: linear-gradient(160deg, #e4e0d8 0%, var(--body) 45%, #cbc6bc 100%);
-  border-radius: 16px 16px 72px 16px;
-  box-shadow:
-    inset -4px -6px 0 rgba(0, 0, 0, 0.12),
-    inset 3px 3px 0 rgba(255, 255, 255, 0.6),
-    0 18px 40px rgba(0, 0, 0, 0.55);
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.55));
 }
 
-/* ---- 上の縁 ---- */
-.top-edge { position: absolute; left: 0; right: 0; top: 0; height: 30px; }
-.top-groove {
-  position: absolute; left: 14px; right: 14px; top: 26px; height: 2px;
-  background: var(--body-dark); box-shadow: 0 1px 0 rgba(255,255,255,.7);
+/* パールの光沢 (虹色っぽいハイライト) */
+.lid-sheen, .base-sheen {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background:
+    radial-gradient(ellipse 70% 45% at 22% 12%, rgba(255, 255, 255, 0.6), transparent 60%),
+    radial-gradient(ellipse 60% 40% at 85% 80%, rgba(236, 214, 255, 0.35), transparent 65%),
+    linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.22) 50%, transparent 60%);
+  mix-blend-mode: screen;
 }
-.power {
-  position: absolute; left: 22px; top: 4px;
-  display: flex; align-items: center; gap: 6px;
-  height: 20px; padding: 0 8px;
-  border: none; border-radius: 10px;
-  background: var(--body-dark);
-  box-shadow: inset 0 2px 3px rgba(0,0,0,.25);
-  font: 700 9px/1 "Trebuchet MS", sans-serif; color: #6f6a61; letter-spacing: 1px;
+
+/* ---- 上半分 (フタ) ---- */
+.lid {
+  position: absolute; left: 0; top: 0; width: 360px; height: 318px;
+  background: var(--pearl);
+  border-radius: 30px 30px 10px 10px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.75),
+    inset 0 -3px 0 rgba(40, 70, 130, 0.25),
+    inset 3px 0 0 rgba(255, 255, 255, 0.35);
+}
+.bezel {
+  position: absolute; left: 18px; top: 22px; width: 324px; height: 278px;
+  background: linear-gradient(180deg, #2a2f3f, #1c202c);
+  border-radius: 18px 18px 14px 14px;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.lcd-frame {
+  position: absolute; left: 14px; top: 20px; width: 296px; height: 200px;
+  background: #050608;
+  padding: 4px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #000, 0 0 0 1px #3a4054;
+}
+#lcd { display: block; width: 288px; height: 192px; image-rendering: auto; }
+.bezel-brand {
+  position: absolute; left: 0; right: 0; bottom: 18px; text-align: center;
+  font: italic 800 15px/1 "Trebuchet MS", sans-serif; letter-spacing: 2px; color: #aeb6cc;
+}
+.bezel-brand b { margin-left: 6px; font-size: 12px; color: #8fb3ea; }
+
+/* ---- ヒンジ ---- */
+.hinge {
+  position: absolute; left: 10px; top: 316px; width: 340px; height: 22px;
+  background: linear-gradient(180deg, #6f93d0 0%, #b7cff2 35%, #7d9fd8 70%, #4f74b4 100%);
+  border-radius: 11px;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35);
+  z-index: 2;
+}
+.knuckle {
+  position: absolute; top: 0; width: 64px; height: 22px; border-radius: 11px;
+  background: linear-gradient(180deg, #5d7fbd 0%, #a3bfea 35%, #6789c6 70%, #3f5f9c 100%);
+}
+.knuckle.left { left: 0; } .knuckle.right { right: 0; }
+
+/* ---- 下半分 ---- */
+.base {
+  position: absolute; left: 0; top: 326px; width: 360px; height: 394px;
+  background: var(--pearl);
+  border-radius: 10px 10px 34px 34px;
+  box-shadow:
+    inset 0 -4px 0 rgba(40, 70, 130, 0.3),
+    inset 0 3px 0 rgba(255, 255, 255, 0.55);
+}
+
+.shoulder {
+  position: absolute; top: 18px; width: 70px; height: 28px; border: none; padding: 0;
+  font: 800 13px/28px "Trebuchet MS", sans-serif; color: #e8f0ff; letter-spacing: 1px;
+  background: linear-gradient(180deg, #6a7aa2, #48557a);
+  box-shadow: 0 3px 0 #2c3552, inset 0 1px 0 rgba(255, 255, 255, 0.35);
   cursor: pointer;
 }
+.shoulder.l { left: 14px; border-radius: 16px 8px 8px 8px; }
+.shoulder.r { right: 14px; border-radius: 8px 16px 8px 8px; }
+.shoulder.pressed { transform: translateY(2px); box-shadow: 0 1px 0 #2c3552; }
+
+.power-area { position: absolute; left: 98px; top: 20px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.power {
+  width: 48px; height: 18px; border: none; padding: 0; border-radius: 9px;
+  background: #3e5689; box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.45);
+  cursor: pointer; position: relative;
+}
 .power-knob {
-  position: relative; width: 40px; height: 10px; border-radius: 5px;
-  background: #8e897f; box-shadow: inset 0 1px 2px rgba(0,0,0,.4);
+  position: absolute; top: 2px; left: 2px; width: 22px; height: 14px; border-radius: 7px;
+  background: linear-gradient(180deg, #e6eefc, #a8bde0);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  transition: left 0.12s ease-out;
 }
-.power-knob::after {
-  content: ""; position: absolute; top: -2px; left: -2px;
-  width: 18px; height: 14px; border-radius: 4px;
-  background: linear-gradient(#f0ece4, #bdb7ad);
-  box-shadow: 0 1px 2px rgba(0,0,0,.4);
-  transition: left .12s ease-out;
-}
-.power.on .power-knob::after { left: 24px; }
+.power.on .power-knob { left: 24px; }
+.power-text { font: 700 7px/1 sans-serif; color: var(--ink); letter-spacing: 1px; }
 
 .power-hint {
-  position: absolute; left: 18px; top: 32px;
+  position: absolute; left: 66px; top: 52px;
   padding: 3px 8px; border-radius: 6px;
-  background: #fff8; color: #4a4640;
+  background: rgba(255, 255, 255, 0.75); color: #2a3f72;
   font: 700 11px/1.2 sans-serif;
-  animation: hint 1.4s ease-in-out infinite;
+  animation: hint 1.2s ease-in-out infinite;
   pointer-events: none;
-  transition: opacity .3s;
+  transition: opacity 0.3s;
+  white-space: nowrap;
 }
 .power-hint.hidden { opacity: 0; animation: none; }
 @keyframes hint { 50% { transform: translateY(-3px); } }
 
-/* ---- 画面まわり ---- */
-.bezel {
-  position: absolute; left: 22px; top: 52px; width: 316px; height: 262px;
-  background: var(--bezel);
-  border-radius: 10px 10px 44px 10px;
-  box-shadow: inset 0 2px 4px rgba(0,0,0,.5), 0 1px 0 rgba(255,255,255,.6);
-}
-.bezel-title {
-  position: absolute; left: 14px; right: 14px; top: 10px; height: 8px;
-}
-.bezel-title .line { position: absolute; left: 0; right: 0; height: 2px; }
-.bezel-title .l1 { top: 1px; background: var(--accent1); }
-.bezel-title .l2 { top: 5px; background: var(--accent2); }
-.bezel-title .txt {
-  position: absolute; left: 50%; top: -3px; transform: translateX(-50%);
-  padding: 0 6px; background: var(--bezel);
-  font: italic 700 9px/14px "Trebuchet MS", sans-serif; color: #c9cad6; letter-spacing: 1px;
-  white-space: nowrap;
-}
-.led-wrap { position: absolute; left: 10px; top: 100px; width: 28px; text-align: center; }
+.leds { position: absolute; right: 100px; top: 24px; display: flex; gap: 10px; }
+.led-item { display: flex; align-items: center; gap: 4px; font: 700 7px/1 sans-serif; color: var(--ink); letter-spacing: .5px; }
 .led {
-  display: block; width: 9px; height: 9px; margin: 0 auto 4px; border-radius: 50%;
-  background: #3b1a1d; box-shadow: inset 0 1px 2px rgba(0,0,0,.6);
-  transition: background .2s, box-shadow .2s;
+  display: block; width: 7px; height: 7px; border-radius: 50%;
+  background: #24443a; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+  transition: background 0.2s, box-shadow 0.2s;
 }
-.led.on { background: #ff3b3b; box-shadow: 0 0 8px 2px rgba(255, 60, 60, .7), inset 0 -1px 2px rgba(0,0,0,.3); }
-.led-label { font: 700 6px/1 sans-serif; color: #c9cad6; letter-spacing: .5px; }
+.led.on { background: #5dff8a; box-shadow: 0 0 6px 2px rgba(80, 255, 140, 0.7); }
 
-.lcd-frame {
-  position: absolute; left: 46px; top: 28px; width: 224px; height: 202px;
-  background: #050806;
-  box-shadow: inset 0 0 0 2px #2c2f3c;
-  padding: 2px;
+.light-area {
+  position: absolute; left: 50%; top: 80px; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  font: 700 7px/1 sans-serif; color: var(--ink); letter-spacing: 1px;
 }
-#lcd {
-  display: block; width: 100%; height: 100%;
-  image-rendering: auto;
+.light {
+  width: 22px; height: 22px; border-radius: 50%; border: none; padding: 0;
+  background: radial-gradient(circle at 40% 35%, #f4f8ff, #b9c9e6 70%);
+  box-shadow: 0 2px 0 #6f86b4, inset 0 -1px 2px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
 }
+.light::after { content: "☀"; font-size: 12px; color: #7389b6; line-height: 22px; }
+.light.off::after { color: #a9b5cf; }
+.light.pressed { transform: translateY(2px); box-shadow: 0 0 0 #6f86b4; }
 
-/* ---- ロゴ ---- */
-.brand { position: absolute; left: 28px; top: 322px; display: flex; align-items: baseline; gap: 8px; }
-.brand-main {
-  font: italic 900 22px/1 "Trebuchet MS", "Arial Black", sans-serif; color: var(--ink);
-  letter-spacing: 1px;
+.dpad { position: absolute; left: 30px; top: 124px; width: 120px; height: 120px; }
+.dpad::before {
+  content: ""; position: absolute; inset: -10px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(60, 90, 150, 0.28), transparent 70%);
 }
-.brand-sub { font: 700 11px/1 sans-serif; color: var(--ink); opacity: .8; }
-
-/* ---- ボタン ---- */
-.controls { position: absolute; left: 0; top: 350px; width: 360px; height: 290px; }
-
-.dpad { position: absolute; left: 26px; top: 46px; width: 112px; height: 112px; }
 .dpad-h, .dpad-v {
-  position: absolute; background: #24252c; border-radius: 6px;
-  box-shadow: 0 3px 0 #0e0f13, inset 0 1px 0 rgba(255,255,255,.12);
+  position: absolute; background: linear-gradient(180deg, #4a5372, var(--btn));
+  border-radius: 7px;
+  box-shadow: 0 3px 0 var(--btn-dark), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
-.dpad-h { left: 0; top: 38px; width: 112px; height: 36px; }
-.dpad-v { left: 38px; top: 0; width: 36px; height: 112px; }
-.dpad-center { position: absolute; left: 47px; top: 47px; width: 18px; height: 18px; border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #34353d, #1b1c21); }
-.tri { position: absolute; width: 0; height: 0; border: 6px solid transparent; opacity: .35; }
-.tri.up { left: 50px; top: 6px; border-bottom-color: #9aa; }
-.tri.down { left: 50px; bottom: 6px; border-top-color: #9aa; }
-.tri.left { left: 6px; top: 50px; border-right-color: #9aa; }
-.tri.right { right: 6px; top: 50px; border-left-color: #9aa; }
-.dpad.p-up .dpad-v, .dpad.p-down .dpad-v, .dpad.p-left .dpad-h, .dpad.p-right .dpad-h { background: #1a1b20; }
-.dpad.p-up { transform: perspective(300px) rotateX(6deg); }
-.dpad.p-down { transform: perspective(300px) rotateX(-6deg); }
-.dpad.p-left { transform: perspective(300px) rotateY(-6deg); }
-.dpad.p-right { transform: perspective(300px) rotateY(6deg); }
+.dpad-h { left: 0; top: 40px; width: 120px; height: 40px; }
+.dpad-v { left: 40px; top: 0; width: 40px; height: 120px; }
+.dpad-center { position: absolute; left: 50px; top: 50px; width: 20px; height: 20px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #4a5372, #2c3248); }
+.tri { position: absolute; width: 0; height: 0; border: 6px solid transparent; opacity: 0.5; }
+.tri.up { left: 54px; top: 7px; border-bottom-color: #a9b6d8; }
+.tri.down { left: 54px; bottom: 7px; border-top-color: #a9b6d8; }
+.tri.left { left: 7px; top: 54px; border-right-color: #a9b6d8; }
+.tri.right { right: 7px; top: 54px; border-left-color: #a9b6d8; }
+.dpad.p-up { transform: perspective(300px) rotateX(7deg); }
+.dpad.p-down { transform: perspective(300px) rotateX(-7deg); }
+.dpad.p-left { transform: perspective(300px) rotateY(-7deg); }
+.dpad.p-right { transform: perspective(300px) rotateY(7deg); }
 
-.ab { position: absolute; right: 18px; top: 44px; width: 150px; height: 110px; transform: rotate(-25deg); }
-.btn-wrap { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.btn-wrap.b { left: 6px; top: 34px; }
-.btn-wrap.a { right: 6px; top: 34px; }
-.btn-wrap span, .pill-wrap span {
-  font: 700 12px/1 "Trebuchet MS", sans-serif; color: var(--ink); letter-spacing: 1px;
-}
+.ab { position: absolute; right: 18px; top: 120px; width: 150px; height: 130px; }
+.btn-wrap { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.btn-wrap.a { right: 6px; top: 8px; }
+.btn-wrap.b { left: 10px; top: 52px; }
+.btn-wrap span, .mini-wrap span { font: 800 12px/1 "Trebuchet MS", sans-serif; color: var(--ink); letter-spacing: 1px; }
 .round {
   width: 56px; height: 56px; border-radius: 50%; border: none; padding: 0;
-  background: radial-gradient(circle at 38% 32%, #c43a75, var(--btn) 55%, #85184a);
-  box-shadow: 0 4px 0 var(--btn-dark), 0 6px 8px rgba(0,0,0,.35);
+  background: radial-gradient(circle at 38% 30%, #5a6488, var(--btn) 60%, #2a3048);
+  box-shadow: 0 4px 0 var(--btn-dark), 0 6px 8px rgba(20, 30, 60, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
   cursor: pointer;
 }
+.round.pressed { transform: translateY(3px); box-shadow: 0 1px 0 var(--btn-dark), 0 2px 3px rgba(20, 30, 60, 0.35); }
 
-.ss { position: absolute; left: 96px; top: 196px; display: flex; gap: 20px; }
-.pill-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; transform: rotate(-25deg); }
-.pill {
-  width: 46px; height: 13px; border-radius: 7px; border: 2px solid #b4afa5; padding: 0;
-  background: #7c7f8c; box-shadow: 0 2px 0 #4c4e58;
+.ss { position: absolute; left: 188px; top: 268px; display: flex; gap: 22px; }
+.mini-wrap { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.mini-wrap span { font-size: 8px; }
+.mini {
+  width: 24px; height: 24px; border-radius: 50%; border: none; padding: 0;
+  background: radial-gradient(circle at 40% 35%, #eef3fc, #aebfdf 70%);
+  box-shadow: 0 2px 0 #6f86b4, inset 0 -1px 2px rgba(0, 0, 0, 0.2);
   cursor: pointer;
 }
-.pill-wrap span { font-size: 9px; }
+.mini.pressed { transform: translateY(2px); box-shadow: 0 0 0 #6f86b4; }
 
-.round.pressed { transform: translateY(3px); box-shadow: 0 1px 0 var(--btn-dark), 0 2px 3px rgba(0,0,0,.35); }
-.pill.pressed { transform: translateY(2px); box-shadow: 0 0 0 #4c4e58; }
-
-.speaker { position: absolute; right: 22px; bottom: 18px; width: 78px; height: 58px; transform: rotate(-28deg); }
-.speaker i {
-  position: absolute; top: 0; width: 7px; height: 58px; border-radius: 4px;
-  background: #a8a398; box-shadow: inset 0 2px 3px rgba(0,0,0,.35);
+.speaker {
+  position: absolute; left: 46px; top: 268px; width: 54px; height: 34px;
+  background-image: radial-gradient(circle, #3a4f80 1.8px, transparent 2.2px);
+  background-size: 9px 9px;
+  opacity: 0.75;
 }
-.speaker i:nth-child(1) { left: 0; } .speaker i:nth-child(2) { left: 13px; }
-.speaker i:nth-child(3) { left: 26px; } .speaker i:nth-child(4) { left: 39px; }
-.speaker i:nth-child(5) { left: 52px; } .speaker i:nth-child(6) { left: 65px; }
+
+.base-brand {
+  position: absolute; left: 0; right: 0; bottom: 26px; text-align: center;
+  font: italic 900 20px/1 "Trebuchet MS", "Arial Black", sans-serif; color: var(--ink);
+  letter-spacing: 2px; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.base-brand b { margin-left: 6px; font-size: 14px; color: #3b5fa8; }
 
 .loading {
   position: fixed; left: 0; right: 0; bottom: 12px; margin: 0; text-align: center;

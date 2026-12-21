@@ -1,28 +1,33 @@
 #include "rpg_cart.h"
 
+#include <cmath>
+
 #include "../../core/art.h"
 #include "../../core/console.h"
+#include "../../core/theme.h"
 
 namespace uri::rpg {
 
 namespace {
 
 const Sprite& labelArt() {
-    // ラベル絵: 山と太陽と草原
+    // ラベル絵: 青空と太陽、雪をかぶった山、草原
     static const Sprite s = Sprite::fromArt({
-        "............11....",
-        "...........1111...",
-        "............11....",
-        "......3...........",
-        ".....323..........",
-        "....32223....3....",
-        "...3222223..323...",
-        "..322222223322223.",
-        ".32222222222222223",
-        "111111111111111111",
-        "121212121212121212",
-        "111111111111111111",
-    });
+        "00000000000000000001100000",
+        "00000000000000000011110000",
+        "00000000000000000011110000",
+        "00000006000000000001100000",
+        "00000066600000000000000000",
+        "00000362220000000000000000",
+        "00003222222000000020000000",
+        "00032222222200000222000000",
+        "00322222222220002222200000",
+        "03222222222222222222222000",
+        "44444444444444444444444444",
+        "45454545454545454545454545",
+        "44444444444444444444444444",
+    }, {hex(0x98D0FF), hex(0xFFD840), hex(0x4C9A5C), hex(0x2E6A40), hex(0x78C850), hex(0x58A838),
+        hex(0xFFFFFF)});
     return s;
 }
 
@@ -41,21 +46,39 @@ public:
     }
 
     void draw(Console&, Screen& s) override {
-        s.clear(0);
-        // ラベル絵を 4 倍にして背景に
-        const auto& art = labelArt();
-        s.blit(art, (kScreenW - art.w * 4) / 2 - 4, 8, {.scale = 4});
-        s.fillRect(0, 8 + 9 * 4, kScreenW, 12, 1);
-        s.blit(uri::art::uribo((t_ / 6) & 1), uriboX_, 8 + 9 * 4 - 8);
+        // 空のグラデーション
+        s.gradientV(0, 0, kScreenW, 70, hex(0x5AA8F0), hex(0xC8E8FF));
+        // 雲がゆっくり流れる
+        for (int i = 0; i < 3; ++i) {
+            const int x = ((i * 97 + t_ / 3) % (kScreenW + 40)) - 20;
+            const int y = 10 + i * 14;
+            s.fillRect(x, y, 22, 5, kWhite);
+            s.fillRect(x + 4, y - 3, 12, 3, kWhite);
+        }
+        // 太陽
+        s.fillRect(190, 14, 14, 14, hex(0xFFE060));
+        s.fillRect(188, 17, 18, 8, hex(0xFFE060));
+        // 遠くの山 / 近くの山
+        for (int x = 0; x < kScreenW; ++x) {
+            const int far = 56 - static_cast<int>(10 * std::sin(x * 0.035) + 6 * std::sin(x * 0.11));
+            s.vline(x, far, 80 - far, hex(0x7AA8C8));
+            const int nearH = 66 - static_cast<int>(8 * std::sin(x * 0.05 + 2) + 4 * std::sin(x * 0.17));
+            s.vline(x, nearH, 80 - nearH, hex(0x3E8A58));
+        }
+        // 草原
+        s.fillRect(0, 76, kScreenW, 84, hex(0x78C850));
+        for (int y = 80; y < kScreenH; y += 6)
+            for (int x = (y / 6) % 2 * 6; x < kScreenW; x += 12) s.hline(x, y, 3, hex(0x58A838));
+        s.blit(art::uribo((t_ / 6) & 1), uriboX_, 64);
 
-        s.window(8, 66, kScreenW - 16, 46);
+        s.window(14, 90, kScreenW - 28, 52, hex(0x5A8CD8));
         const char* title = "あたらしい ぼうけん";
-        s.text((kScreenW - Screen::textWidth(title)) / 2, 74, title, 3);
-        s.text(20, 90, "このカセットは\nいま つくっているよ！", 3, 11);
+        s.text((kScreenW - Screen::textWidth(title)) / 2, 100, title, hex(0x2850A0), kInkShadow);
+        s.text(30, 116, "このカセットは いま つくっているよ！", kInk, kInkShadow);
 
         if ((t_ / 30) % 2 == 0) {
             const char* hint = "B:メニューへ もどる";
-            s.text((kScreenW - Screen::textWidth(hint)) / 2, 124, hint, 3);
+            s.text((kScreenW - Screen::textWidth(hint)) / 2, 147, hint, kWhite, hex(0x306830));
         }
     }
 

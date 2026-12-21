@@ -37,7 +37,7 @@ EM_JS(void, js_load_copy, (const char* key, char* out, int cap), {
 namespace {
 
 // 液晶のドット感を出すため、1 ドットを kDot x kDot に拡大し、ドットの境目を少し明るくする
-constexpr int kDot = 4;
+constexpr int kDot = 3;
 constexpr int kLcdW = uri::kScreenW * kDot;
 constexpr int kLcdH = uri::kScreenH * kDot;
 
@@ -65,10 +65,10 @@ void renderLcd() {
             const uint8_t* p = src + (sy * uri::kScreenW + sx) * 4;
             uint8_t* d = &g_lcd[static_cast<size_t>((y * kLcdW + x) * 4)];
             if (on && (gapX || gapY)) {
-                // ドットの隙間: 液晶の地の色に少し寄せる
-                d[0] = static_cast<uint8_t>((p[0] * 3 + 255) / 4);
-                d[1] = static_cast<uint8_t>((p[1] * 3 + 255) / 4);
-                d[2] = static_cast<uint8_t>((p[2] * 3 + 230) / 4);
+                // ドットの隙間: ほんの少し暗くして液晶の格子を見せる
+                d[0] = static_cast<uint8_t>(p[0] * 13 / 16);
+                d[1] = static_cast<uint8_t>(p[1] * 13 / 16);
+                d[2] = static_cast<uint8_t>(p[2] * 13 / 16);
             } else {
                 d[0] = p[0];
                 d[1] = p[1];
@@ -97,13 +97,20 @@ EMSCRIPTEN_KEEPALIVE void uri_init() {
 
 EMSCRIPTEN_KEEPALIVE void uri_set_power(int on) { g_console->setPower(on != 0); }
 EMSCRIPTEN_KEEPALIVE int uri_is_powered() { return g_console->powered() ? 1 : 0; }
-EMSCRIPTEN_KEEPALIVE void uri_set_buttons(int mask) { g_console->setButtons(static_cast<uint8_t>(mask)); }
+EMSCRIPTEN_KEEPALIVE void uri_set_buttons(int mask) { g_console->setButtons(static_cast<uint16_t>(mask)); }
 
 // frames 分だけ進めて、最後の画面を液晶バッファに描く
 EMSCRIPTEN_KEEPALIVE void uri_step(int frames) {
     for (int i = 0; i < frames; ++i) g_console->step();
     renderLcd();
 }
+
+// SP のライトボタン
+EMSCRIPTEN_KEEPALIVE void uri_toggle_light() {
+    g_console->toggleLight();
+    renderLcd();
+}
+EMSCRIPTEN_KEEPALIVE int uri_light() { return g_console->settings().light ? 1 : 0; }
 
 EMSCRIPTEN_KEEPALIVE uint8_t* uri_lcd_buffer() { return g_lcd.data(); }
 EMSCRIPTEN_KEEPALIVE int uri_lcd_width() { return kLcdW; }

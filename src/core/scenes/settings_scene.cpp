@@ -1,7 +1,7 @@
-// せってい: 液晶の色とサウンドの切り替え
+// せってい: テーマカラー・サウンド・ライトの切り替え
 #include "../art.h"
 #include "../console.h"
-#include "../palette.h"
+#include "../theme.h"
 #include "scenes.h"
 
 namespace uri::scenes {
@@ -21,17 +21,22 @@ public:
         if (in.repeat(kUp)) { row_ = (row_ + kRows - 1) % kRows; c.audio().play(sfx::cursor()); }
 
         const int dx = in.repeat(kRight) ? 1 : in.repeat(kLeft) ? -1 : 0;
+        const bool toggle = dx != 0 || in.pressed(kA);
         if (dx != 0 && row_ == 0) {
-            const int n = static_cast<int>(kPalettes.size());
-            st.palette = (st.palette + dx + n) % n;
+            const int n = static_cast<int>(kThemes.size());
+            st.theme = (st.theme + dx + n) % n;
             c.audio().play(sfx::cursor());
         }
-        if ((dx != 0 || in.pressed(kA)) && row_ == 1) {
+        if (toggle && row_ == 1) {
             st.sound = !st.sound;
             c.audio().setEnabled(st.sound);
             c.audio().play(sfx::cursor());
         }
-        if ((in.pressed(kA) && row_ == 2) || in.pressed(kB)) {
+        if (toggle && row_ == 2) {
+            st.light = !st.light;
+            c.audio().play(sfx::cursor());
+        }
+        if ((in.pressed(kA) && row_ == 3) || in.pressed(kB)) {
             c.saveSettings();
             c.audio().play(sfx::cancel());
             c.goToMenu(settingsMenuIndex(c));
@@ -40,39 +45,42 @@ public:
 
     void draw(Console& c, Screen& s) override {
         const auto& st = c.settings();
-        s.clear(0);
-        s.fillRect(0, 0, kScreenW, 11, 3);
-        s.text(4, 2, "せってい", 0);
-        s.blit(art::gear(), kScreenW - 18, 14);
+        const Theme& th = kThemes[static_cast<size_t>(st.theme)];
+        s.clear(th.bg);
+        s.gradientV(0, 0, kScreenW, 14, mix(th.main, kWhite, 4), mix(th.main, 0, 3));
+        s.text(6, 3, "せってい", kWhite, mix(th.main, 0, 8));
+        s.blit(art::gear(), kScreenW - 20, 18);
 
-        s.window(4, 16, kScreenW - 26, 104);
-        // 1行目: がめんの いろ
-        s.text(20, 26, "がめんの いろ", 3);
-        const auto& pal = kPalettes[static_cast<size_t>(st.palette)];
-        art::drawArrow(s, 22, 39, 1, 3);
-        s.text(32, 39, pal.name, 3);
-        art::drawArrow(s, 32 + 8 * 6 + 4, 39, 0, 3);
-        // 4階調の見本 (いまの色で表示されるので、そのままプレビューになる)
-        for (int i = 0; i < 4; ++i) {
-            s.fillRect(22 + i * 14, 51, 12, 8, static_cast<Shade>(i));
-            s.rect(22 + i * 14, 51, 12, 8, 3);
+        s.window(4, 18, kScreenW - 30, 112, th.main);
+        constexpr int kLabelX = 26, kValueX = 120;
+        static constexpr int kRowY[kRows] = {30, 54, 74, 102};
+
+        // テーマカラー: 見本の色つき
+        s.text(kLabelX, kRowY[0], "テーマカラー", kInk, kInkShadow);
+        art::drawArrow(s, kValueX - 8, kRowY[0], 1, th.main);
+        s.text(kValueX, kRowY[0], th.name, kInk, kInkShadow);
+        art::drawArrow(s, kValueX + 8 * 6 + 2, kRowY[0], 0, th.main);
+        for (int i = 0; i < static_cast<int>(kThemes.size()); ++i) {
+            const int x = kLabelX + i * 14, y = kRowY[0] + 11;
+            s.fillRect(x, y, 11, 6, kThemes[static_cast<size_t>(i)].main);
+            if (i == st.theme) s.rect(x - 1, y - 1, 13, 8, kInk);
         }
-        // 2行目: サウンド
-        s.text(20, 70, "サウンド", 3);
-        s.text(92, 70, st.sound ? "ON" : "OFF", 3);
-        // 3行目: もどる
-        s.text(20, 96, "もどる", 3);
+
+        s.text(kLabelX, kRowY[1], "サウンド", kInk, kInkShadow);
+        s.text(kValueX, kRowY[1], st.sound ? "ON" : "OFF", kInk, kInkShadow);
+        s.text(kLabelX, kRowY[2], "ライト", kInk, kInkShadow);
+        s.text(kValueX, kRowY[2], st.light ? "ON" : "OFF", kInk, kInkShadow);
+        s.text(kLabelX, kRowY[3], "もどる", kInk, kInkShadow);
 
         // カーソル
-        static constexpr int kRowY[kRows] = {26, 70, 96};
-        if ((t_ / 16) % 4 != 3) art::drawArrow(s, 10, kRowY[row_], 0, 3);
+        if ((t_ / 16) % 4 != 3) art::drawArrow(s, 14, kRowY[row_], 0, hex(0xE05050));
 
-        s.window(0, 124, kScreenW, 20);
-        s.text(8, 130, "←→:かえる  B:もどる", 3);
+        s.window(2, 134, kScreenW - 4, 24, th.main);
+        s.text(12, 142, "←→:かえる  A:けってい  B:もどる", kInk, kInkShadow);
     }
 
 private:
-    static constexpr int kRows = 3;
+    static constexpr int kRows = 4;
     int row_ = 0;
     int t_ = 0;
 };

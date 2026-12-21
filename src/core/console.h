@@ -26,13 +26,14 @@ struct Platform {
 };
 
 struct Settings {
-    int palette = 0;
+    int theme = 0;      // メニューのテーマカラー
     bool sound = true;
+    bool light = true;  // 画面のライト (SP のライトボタン)
 };
 
 class Console {
 public:
-    static constexpr double kFps = 59.7275;  // ゲームボーイの実機と同じフレームレート
+    static constexpr double kFps = 59.7275;  // GBA 実機と同じフレームレート
 
     explicit Console(Platform platform = {});
     ~Console();
@@ -40,9 +41,10 @@ public:
     // --- プラットフォームから呼ぶ -----------------------------------------
     void setPower(bool on);
     bool powered() const { return powered_; }
-    void setButtons(uint8_t held) { buttons_ = held; }
+    void setButtons(uint16_t held) { buttons_ = held; }
+    void toggleLight();
     void step();  // 1 フレーム進める
-    const uint8_t* rgba() const { return rgba_.data(); }  // 160x144 RGBA
+    const uint8_t* rgba() const { return rgba_.data(); }  // 240x160 RGBA
     void insertCartridge(std::unique_ptr<Cartridge> cart) { carts_.push_back(std::move(cart)); }
 
     // --- シーンから使う ---------------------------------------------------
@@ -55,7 +57,7 @@ public:
     uint32_t frame() const { return frame_; }
 
     // 白くフェードアウト → シーン切り替え → フェードイン
-    void goTo(std::unique_ptr<Scene> next, int fadeStepFrames = 4);
+    void goTo(std::unique_ptr<Scene> next, int fadeStepFrames = 1);
     void goToMenu(int selected = 0);
     bool transitioning() const { return fadeDir_ != 0; }
 
@@ -72,12 +74,12 @@ private:
     std::vector<std::unique_ptr<Cartridge>> carts_;
 
     bool powered_ = false;
-    uint8_t buttons_ = 0;
+    uint16_t buttons_ = 0;
     uint32_t frame_ = 0;
 
     std::unique_ptr<Scene> scene_;
     std::unique_ptr<Scene> next_;
-    int fadeLevel_ = 0;   // 0 = 通常, 3 = 真っ白
+    int fadeLevel_ = 0;   // 0 = 通常, 16 = 真っ白
     int fadeDir_ = 0;     // +1 = フェードアウト中, -1 = フェードイン中
     int fadeStep_ = 4;
     int fadeTimer_ = 0;

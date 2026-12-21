@@ -6,6 +6,7 @@
 
 #include "../art.h"
 #include "../console.h"
+#include "../theme.h"
 #include "scenes.h"
 
 namespace uri::scenes {
@@ -13,6 +14,9 @@ namespace uri::scenes {
 namespace {
 
 constexpr const char* kWeekdays[] = {"日", "月", "火", "水", "木", "金", "土"};
+constexpr int kBarH = 14;
+constexpr int kCardW = 46, kCardH = 42, kCardGap = 58, kCardY = 40;
+constexpr int kBoxY = 108;
 
 class MenuScene final : public Scene {
 public:
@@ -32,9 +36,16 @@ public:
         if (msgTimer_ > 0) --msgTimer_;
         auto& in = c.input();
         const int n = static_cast<int>(items_.size());
-        if (in.repeat(kRight) && sel_ < n - 1) { ++sel_; c.audio().play(sfx::cursor()); msgTimer_ = 0; }
-        if (in.repeat(kLeft) && sel_ > 0) { --sel_; c.audio().play(sfx::cursor()); msgTimer_ = 0; }
-        scroll_ += (static_cast<float>(sel_) - scroll_) * 0.3f;
+        auto move = [&](int d) {
+            const int next = sel_ + d;
+            if (next < 0 || next >= n) return;
+            sel_ = next;
+            msgTimer_ = 0;
+            c.audio().play(sfx::cursor());
+        };
+        if (in.repeat(kRight) || in.pressed(kR)) move(+1);
+        if (in.repeat(kLeft) || in.pressed(kL)) move(-1);
+        scroll_ += (static_cast<float>(sel_) - scroll_) * 0.25f;
         if (std::fabs(scroll_ - static_cast<float>(sel_)) < 0.02f) scroll_ = static_cast<float>(sel_);
 
         if (in.pressed(kA) || in.pressed(kStart)) {
@@ -57,49 +68,51 @@ public:
     }
 
     void draw(Console& c, Screen& s) override {
-        drawBackground(s);
-        drawTopBar(c, s);
+        const Theme& th = kThemes[static_cast<size_t>(c.settings().theme)];
+        drawBackground(s, th);
+        drawTopBar(c, s, th);
 
         const char* head = "カセットを えらんでね";
-        s.text((kScreenW - Screen::textWidth(head)) / 2, 16, head, 3);
+        s.text((kScreenW - Screen::textWidth(head)) / 2, kBarH + 7, head, kInk, kInkShadow);
 
         // カセットを横に並べる。選択中のものが真ん中に来るようにスクロール。
         for (int i = 0; i < static_cast<int>(items_.size()); ++i) {
             const float rel = static_cast<float>(i) - scroll_;
-            const int cx = kScreenW / 2 + static_cast<int>(std::lround(rel * 46.f));
-            if (cx < -30 || cx > kScreenW + 30) continue;
-            drawCard(s, items_[static_cast<size_t>(i)], cx, i == sel_);
+            const int cx = kScreenW / 2 + static_cast<int>(std::lround(rel * kCardGap));
+            if (cx < -kCardW || cx > kScreenW + kCardW) continue;
+            drawCard(s, th, items_[static_cast<size_t>(i)], cx, i == sel_);
         }
 
-        // 左右に続きがあれば ◀ ▶ を点滅
+        // 左右に続きがあれば ◀ ▶ を点滅 (L/R でも動かせる)
         if ((t_ / 20) % 2 == 0) {
-            if (sel_ > 0) art::drawArrow(s, 3, 52, 1, 3);
-            if (sel_ < static_cast<int>(items_.size()) - 1) art::drawArrow(s, kScreenW - 7, 52, 0, 3);
+            if (sel_ > 0) art::drawArrow(s, 6, kCardY + 17, 1, th.main);
+            if (sel_ < static_cast<int>(items_.size()) - 1) art::drawArrow(s, kScreenW - 10, kCardY + 17, 0, th.main);
         }
 
         // 下の説明ウィンドウ
-        s.window(0, 96, kScreenW, 48);
+        s.window(2, kBoxY, kScreenW - 4, kScreenH - kBoxY - 2, th.main);
+        const int tx = 12, ty = kBoxY + 9;
         const Item& it = items_[static_cast<size_t>(sel_)];
         if (msgTimer_ > 0) {
-            s.text(8, 106, "カセットが\nささっていません", 3, 14);
+            s.text(tx, ty, "カセットが ささっていません", kInk, kInkShadow, 16);
             return;
         }
         switch (it.kind) {
             case Item::Cart:
-                s.text(8, 106, it.cart->title(), 3);
-                s.text(8, 120, it.cart->description(), 3, 11);
+                s.text(tx, ty, it.cart->title(), kInk, kInkShadow);
+                s.text(tx, ty + 15, it.cart->description(), kInk, kInkShadow, 13);
                 break;
             case Item::Settings:
-                s.text(8, 106, "せってい", 3);
-                s.text(8, 120, "がめんの いろや\nサウンドを かえる", 3, 11);
+                s.text(tx, ty, "せってい", kInk, kInkShadow);
+                s.text(tx, ty + 15, "いろや サウンド、ライトを かえる", kInk, kInkShadow, 13);
                 break;
             case Item::Empty:
-                s.text(8, 106, "あきスロット", 3);
-                s.text(8, 120, "カセットを さしてね", 3, 11);
+                s.text(tx, ty, "あきスロット", kInk, kInkShadow);
+                s.text(tx, ty + 15, "カセットを さしてね", kInk, kInkShadow, 13);
                 break;
         }
         // ▼ 送りマーク
-        if (it.kind != Item::Empty && (t_ / 16) % 2 == 0) art::drawArrow(s, kScreenW - 16, 134, 2, 3);
+        if (it.kind != Item::Empty && (t_ / 16) % 2 == 0) art::drawArrow(s, kScreenW - 20, kScreenH - 14, 2, hex(0xE05050));
     }
 
 private:
@@ -108,46 +121,50 @@ private:
         Cartridge* cart;
     };
 
-    void drawBackground(Screen& s) const {
-        s.clear(0);
+    void drawBackground(Screen& s, const Theme& th) const {
+        s.clear(th.bg);
         // DS メニューのような方眼。ゆっくり斜めに流れる。
-        const int o = (t_ / 6) % 8;
-        for (int y = 12 + (o % 8); y < 96; y += 8)
-            for (int x = o; x < kScreenW; x += 8) s.pset(x, y, 1);
+        const int o = (t_ / 4) % 12;
+        for (int y = kBarH + o - 12; y < kBoxY; y += 12) s.hline(0, y, kScreenW, th.light);
+        for (int x = o; x < kScreenW; x += 12) s.fillRect(x, kBarH, 1, kBoxY - kBarH, th.light);
     }
 
-    void drawTopBar(Console& c, Screen& s) const {
-        s.fillRect(0, 0, kScreenW, 11, 3);
+    void drawTopBar(Console& c, Screen& s, const Theme& th) const {
+        s.gradientV(0, 0, kScreenW, kBarH, mix(th.main, kWhite, 4), mix(th.main, 0, 3));
         const std::tm tm = c.localTime();
         char date[32];
         std::snprintf(date, sizeof date, "%d/%d(", tm.tm_mon + 1, tm.tm_mday);
         std::string d = date;
         d += kWeekdays[tm.tm_wday % 7];
         d += ")";
-        s.text(2, 2, d, 0);
+        const Color shadow = mix(th.main, 0, 8);
+        s.text(4, 3, d, kWhite, shadow);
+        s.text(kScreenW / 2 - 40, 3, "うりぼーい", kWhite, shadow);
         char clock[8];
         const bool colon = (t_ / 30) % 2 == 0;  // コロンが点滅する時計
         std::snprintf(clock, sizeof clock, "%02d%c%02d", tm.tm_hour, colon ? ':' : ' ', tm.tm_min);
-        s.text(kScreenW - 14 - 40, 2, clock, 0);
-        art::drawBattery(s, kScreenW - 12, 3, 0, 3);
+        s.text(kScreenW - 16 - 40, 3, clock, kWhite, shadow);
+        art::drawBattery(s, kScreenW - 13, 4, kWhite, hex(0x80F080));
     }
 
-    void drawCard(Screen& s, const Item& it, int cx, bool selected) const {
-        constexpr int W = 34, H = 42;
-        const int bob = selected ? static_cast<int>(std::lround(std::sin(t_ * 0.12) * 1.5)) - 2 : 0;
-        const int x = cx - W / 2, y = 30 + bob;
-        // カードの影と枠
-        s.fillRect(x + 2, y + 2, W, H, selected ? 2 : 1);
-        s.fillRect(x, y, W, H, 0);
-        s.rect(x, y, W, H, selected ? 3 : 2);
-        if (selected) s.rect(x + 1, y + 1, W - 2, H - 2, 3);
-        const int ix = x + (W - art::kCartW) / 2, iy = y + (H - art::kCartH) / 2;
+    void drawCard(Screen& s, const Theme& th, const Item& it, int cx, bool selected) const {
+        const int bob = selected ? static_cast<int>(std::lround(std::sin(t_ * 0.12) * 1.5)) - 3 : 0;
+        const int x = cx - kCardW / 2, y = kCardY + bob;
+        s.blendRect(x + 3, y + 3, kCardW, kCardH, 0, selected ? 5 : 3);  // 影
+        s.roundRect(x, y, kCardW, kCardH, kWhite, selected ? th.main : mix(th.main, kWhite, 9));
+        if (selected) {
+            s.roundRect(x + 1, y + 1, kCardW - 2, kCardH - 2, kWhite, th.main);
+            // 選択カーソルが光る
+            const int glow = static_cast<int>((std::sin(t_ * 0.1) + 1.0) * 3.0);
+            s.rect(x - 1, y + 2, kCardW + 2, kCardH - 4, mix(th.main, kWhite, 8 + glow));
+        }
+        const int ix = x + (kCardW - art::kCartW) / 2, iy = y + (kCardH - art::kCartH) / 2;
         switch (it.kind) {
             case Item::Cart: art::drawCartridge(s, ix, iy, &it.cart->label()); break;
             case Item::Empty: art::drawEmptySlot(s, ix, iy); break;
             case Item::Settings: {
                 const auto& g = art::gear();
-                s.blit(g, x + (W - g.w) / 2, y + (H - g.h) / 2);
+                s.blit(g, x + (kCardW - g.w) / 2, y + (kCardH - g.h) / 2);
                 break;
             }
         }

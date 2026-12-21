@@ -32,7 +32,7 @@ if(EMSCRIPTEN)
         -sSINGLE_FILE=1
         -sENVIRONMENT=web
         -sALLOW_MEMORY_GROWTH=0
-        -sEXPORTED_FUNCTIONS=_uri_init,_uri_set_power,_uri_set_buttons,_uri_step,_uri_lcd_buffer,_uri_lcd_width,_uri_lcd_height,_uri_is_powered
+        -sEXPORTED_FUNCTIONS=_uri_init,_uri_set_power,_uri_set_buttons,_uri_step,_uri_lcd_buffer,_uri_lcd_width,_uri_lcd_height,_uri_is_powered,_uri_toggle_light,_uri_light
         -sEXPORTED_RUNTIME_METHODS=HEAPU8
     )
 else()

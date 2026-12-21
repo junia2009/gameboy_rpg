@@ -1,9 +1,9 @@
-// うりぼーい 外装: 画面表示・ボタン入力・音・電源スイッチ。
+// うりぼーい SP 外装: 画面表示・ボタン入力・音・電源スイッチ・ライト。
 // ゲームのロジックはすべて C++ (WebAssembly) 側にある。
 (() => {
   'use strict';
 
-  const BTN = { RIGHT: 1, LEFT: 2, UP: 4, DOWN: 8, A: 16, B: 32, SELECT: 64, START: 128 };
+  const BTN = { RIGHT: 1, LEFT: 2, UP: 4, DOWN: 8, A: 16, B: 32, SELECT: 64, START: 128, R: 256, L: 512 };
   const FPS = 59.7275;
   const FRAME_MS = 1000 / FPS;
 
@@ -16,11 +16,12 @@
   const dpad = document.querySelector('[data-dpad]');
   const controls = document.getElementById('controls');
   const loadingEl = document.getElementById('loading');
+  const lightBtn = document.getElementById('light');
 
   // ---------------------------------------------------------------- 画面サイズ
   function fit() {
     const vw = window.innerWidth, vh = window.innerHeight;
-    const s = Math.min(vw / 360, vh / 640) * 0.98;
+    const s = Math.min(vw / 360, vh / 720) * 0.98;
     document.documentElement.style.setProperty('--s', s.toFixed(4));
   }
   window.addEventListener('resize', fit);
@@ -177,11 +178,12 @@
   const KEYS = {
     ArrowRight: BTN.RIGHT, ArrowLeft: BTN.LEFT, ArrowUp: BTN.UP, ArrowDown: BTN.DOWN,
     KeyD: BTN.RIGHT, KeyA: BTN.LEFT, KeyW: BTN.UP, KeyS: BTN.DOWN,
-    KeyX: BTN.A, KeyK: BTN.A, KeyZ: BTN.B, KeyJ: BTN.B,
+    KeyX: BTN.A, KeyK: BTN.A, KeyZ: BTN.B, KeyJ: BTN.B, KeyQ: BTN.L, KeyE: BTN.R,
     Enter: BTN.START, ShiftLeft: BTN.SELECT, ShiftRight: BTN.SELECT, Backspace: BTN.SELECT,
   };
   window.addEventListener('keydown', (e) => {
     if (e.code === 'KeyP') { togglePower(); e.preventDefault(); return; }
+    if (e.code === 'KeyL') { toggleLight(); e.preventDefault(); return; }
     const b = KEYS[e.code];
     if (!b) return;
     e.preventDefault();
@@ -209,6 +211,22 @@
     if (navigator.vibrate) navigator.vibrate(on ? [12, 40, 12] : 20);
   }
   function togglePower() { setPower(!powered); }
+
+  // ---------------------------------------------------------------- ライト
+  function syncLight() {
+    if (Module) lightBtn.classList.toggle('off', !Module._uri_light());
+  }
+  function toggleLight() {
+    if (!Module || !powered) return;
+    Module._uri_toggle_light();
+    syncLight();
+    draw();
+    if (navigator.vibrate) navigator.vibrate(10);
+  }
+  lightBtn.addEventListener('click', (e) => { e.preventDefault(); toggleLight(); });
+  lightBtn.addEventListener('pointerdown', () => lightBtn.classList.add('pressed'));
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) =>
+    lightBtn.addEventListener(t, () => lightBtn.classList.remove('pressed')));
   powerBtn.addEventListener('click', (e) => { e.preventDefault(); togglePower(); });
 
   // ---------------------------------------------------------------- 描画ループ
@@ -222,6 +240,7 @@
   }
 
   let last = 0;
+  let syncTick = 0;
   let acc = 0;
   function loop(now) {
     requestAnimationFrame(loop);
@@ -240,6 +259,7 @@
       }
       if (frames > 0) Module._uri_step(frames);
       draw();
+      if ((++syncTick & 31) === 0) syncLight();
     }
   }
 
@@ -256,6 +276,7 @@
     Module = mod;
     mod.uriTone = (ch, f, f2, dur, vol, wave) => playTone(ch, f, f2, dur, vol, wave);
     mod._uri_init();
+    syncLight();
     draw();
     loadingEl.classList.add('hidden');
     requestAnimationFrame(loop);
@@ -268,5 +289,5 @@
   }
 
   // テストから操作できるように
-  window.uriboy = { setPower, BTN, get powered() { return powered; } };
+  window.uriboy = { setPower, toggleLight, BTN, get powered() { return powered; } };
 })();

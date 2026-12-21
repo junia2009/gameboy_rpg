@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#1b1d26">
+<meta name="theme-color" content="#141824">
 <meta name="description" content="手のひらのドット絵ゲーム機「うりぼーい」。電源を入れて、カセットを選んで遊ぼう。">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -21,45 +21,64 @@
 </head>
 <body>
 <main id="stage">
-  <div id="device" aria-label="うりぼーい 本体">
-    <!-- 上の縁と電源スイッチ -->
-    <div class="top-edge">
-      <button id="power" class="power" aria-label="電源" aria-pressed="false">
-        <span class="power-label">OFF</span>
-        <span class="power-knob"></span>
-        <span class="power-label">ON</span>
-      </button>
-      <div class="top-groove"></div>
-    </div>
-    <div id="power-hint" class="power-hint">▲ でんげんを いれてね</div>
+  <div id="device" aria-label="うりぼーい SP 本体">
 
-    <!-- 画面まわり -->
-    <div class="bezel">
-      <div class="bezel-title"><span class="line l1"></span><span class="line l2"></span><span class="txt">DOT MATRIX LCD</span></div>
-      <div class="led-wrap"><span id="led" class="led"></span><span class="led-label">POWER</span></div>
-      <div class="lcd-frame">
-        <canvas id="lcd" width="640" height="576" aria-label="ゲーム画面"></canvas>
+    <!-- 上半分 (フタ): 画面 -->
+    <section class="lid">
+      <div class="lid-sheen"></div>
+      <div class="bezel">
+        <div class="lcd-frame">
+          <canvas id="lcd" width="720" height="480" aria-label="ゲーム画面"></canvas>
+        </div>
+        <div class="bezel-brand"><span>URIBOY</span><b>SP</b></div>
       </div>
-    </div>
+    </section>
 
-    <div class="brand"><span class="brand-main">URIBOY</span><span class="brand-sub">うりぼーい</span></div>
+    <!-- ヒンジ -->
+    <div class="hinge"><i class="knuckle left"></i><i class="knuckle right"></i></div>
 
-    <!-- ボタン -->
-    <div id="controls" class="controls">
+    <!-- 下半分: ボタン -->
+    <section id="controls" class="base">
+      <div class="base-sheen"></div>
+
+      <button class="shoulder l" data-btn="512" aria-label="L">L</button>
+      <button class="shoulder r" data-btn="256" aria-label="R">R</button>
+
+      <div class="power-area">
+        <button id="power" class="power" aria-label="電源" aria-pressed="false">
+          <span class="power-knob"></span>
+        </button>
+        <span class="power-text">OFF&nbsp;&nbsp;ON</span>
+      </div>
+      <div id="power-hint" class="power-hint">▲ でんげんを いれてね</div>
+
+      <div class="leds">
+        <span class="led-item"><i id="led" class="led"></i>POWER</span>
+      </div>
+
+      <div class="light-area">
+        <button id="light" class="light" aria-label="ライト"></button>
+        <span>LIGHT</span>
+      </div>
+
       <div class="dpad" data-dpad>
         <div class="dpad-h"></div><div class="dpad-v"></div><div class="dpad-center"></div>
         <span class="tri up"></span><span class="tri down"></span><span class="tri left"></span><span class="tri right"></span>
       </div>
+
       <div class="ab">
         <div class="btn-wrap b"><button class="round" data-btn="32" aria-label="B"></button><span>B</span></div>
         <div class="btn-wrap a"><button class="round" data-btn="16" aria-label="A"></button><span>A</span></div>
       </div>
+
       <div class="ss">
-        <div class="pill-wrap"><button class="pill" data-btn="64" aria-label="SELECT"></button><span>SELECT</span></div>
-        <div class="pill-wrap"><button class="pill" data-btn="128" aria-label="START"></button><span>START</span></div>
+        <div class="mini-wrap"><button class="mini" data-btn="64" aria-label="SELECT"></button><span>SELECT</span></div>
+        <div class="mini-wrap"><button class="mini" data-btn="128" aria-label="START"></button><span>START</span></div>
       </div>
-      <div class="speaker" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    </div>
+
+      <div class="speaker" aria-hidden="true"></div>
+      <div class="base-brand"><span>URIBOY</span><b>SP</b></div>
+    </section>
   </div>
   <p id="loading" class="loading">よみこみちゅう…</p>
 </main>
