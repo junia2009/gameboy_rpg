@@ -21,6 +21,7 @@ enum class Action : int {
     Heal,           // ちびがみを やすませる
     ChooseStarter,  // ぎしき: さいしょの ちびがみを えらぶ
     Supply,         // おばば: やすませて、おだんごと やくそうを わけてくれる
+    Shop,           // だんごや: かいものを する
 };
 
 struct Talk {
@@ -41,9 +42,26 @@ struct NpcDef {
     bool wander;  // うろうろ あるく
     TalkFn talk;
     ShowFn show = nullptr;  // nullptr = いつも いる
+    int trainer = -1;       // うでくらべを もうしこんでくる ひと (trainerDef の ばんごう)
 };
 
-enum class PropKind { Sign, Mailbox, Hidden };  // Hidden = 絵はなく しらべられるだけ
+// みちで うでくらべを もうしこんでくる ひと
+struct TrainerMon {
+    SpeciesId species;
+    int level;
+};
+struct TrainerDef {
+    const char* name;       // バトルで よばれる なまえ
+    int sight;              // みえる きょり (マス)
+    std::vector<TrainerMon> team;
+    Lines before;           // みつけたとき
+    std::string lose;       // バトルで まけたとき (1ぎょう)
+    Lines after;            // まけたあとに はなしかけたとき
+    int reward;             // もらえる もん
+};
+const TrainerDef& trainerDef(int id);
+
+enum class PropKind { Sign, Mailbox, Hidden, Stall };  // Hidden = 絵はなく しらべられるだけ
 struct PropDef {
     int x, y;
     PropKind kind;

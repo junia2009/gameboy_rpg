@@ -274,6 +274,20 @@ Pal personPal(Look look) {
             hair = hex(0x202020); shirt = hex(0x405890); shirtS = hex(0x304070);
             pants = hex(0x303850); pantsS = hex(0x202838); shoes = hex(0x202020);
             break;
+        case Look::Merchant:
+            hat = hex(0xF8F8F8); band = hex(0x3858A8); hair = hex(0x383030);
+            shirt = hex(0x3858A8); shirtS = hex(0x284080); pants = hex(0x484050); pantsS = hex(0x302838);
+            shoes = hex(0x8A5A38);
+            break;
+        case Look::Lass:
+            hair = hex(0x8A4A28); shirt = hex(0xF8B8D0); shirtS = hex(0xE090B0);
+            pants = hex(0xA8D8F0); pantsS = hex(0x80B0D0); shoes = hex(0xE06080);
+            break;
+        case Look::Hiker:
+            skin = hex(0xE8B080); skinS = hex(0xC08858); hat = hex(0xC8A060); band = hex(0x806030);
+            hair = hex(0x303030); shirt = hex(0x90A050); shirtS = hex(0x708038); pants = hex(0x705838);
+            pantsS = hex(0x584428); shoes = hex(0x403020);
+            break;
         case Look::Count: break;
     }
     return {kClear, out, skin, skinS, hair, hat, band, shirt, shirtS, pants, pantsS, kClear, shoes, kClear, kClear, kClear};
@@ -289,7 +303,9 @@ const std::array<std::array<Sprite, 6>, static_cast<size_t>(Look::Count)>& perso
             const Rows* down = &kHairDown;
             const Rows* up = &kHairUp;
             const Rows* side = &kHairSide;
-            if (look == Look::Hero) { down = &kHatDown; up = &kHatUp; side = &kHatSide; }
+            if (look == Look::Hero || look == Look::Merchant || look == Look::Hiker) {
+                down = &kHatDown; up = &kHatUp; side = &kHatSide;
+            }
             if (look == Look::Obaba) { down = &kBunDown; up = &kBunUp; side = &kBunSide; }
             auto& o = out[static_cast<size_t>(l)];
             o[0] = makeSprite(concat(*down, kBodyFront), pal);
@@ -951,6 +967,41 @@ void drawTorii(Screen& s, int x, int y) {
         s.vline(px + 5, y + 11, 37, redD);
         s.vline(px, y + 11, 37, hex(0xF07858));
         s.fillRect(px - 1, y + 43, 8, 5, black);  // ねもと
+    }
+}
+
+void drawStall(Screen& s, int x, int y) {
+    const Color out = hex(0x302830);
+    const Color wood = hex(0xA06838), woodL = hex(0xC88850), woodD = hex(0x704020);
+    // はしら
+    s.fillRect(x + 2, y - 10, 3, 24, woodD);
+    s.fillRect(x + 27, y - 10, 3, 24, woodD);
+    // やね (あかと しろの しま、すそは なみなみ)
+    s.fillRect(x - 2, y - 20, 36, 2, out);
+    for (int i = 0; i < 9; ++i) {
+        const Color c = (i % 2) ? hex(0xF8F0E8) : hex(0xD84040);
+        s.fillRect(x - 2 + i * 4, y - 18, 4, 9, c);
+        s.fillRect(x - 1 + i * 4, y - 9, 2, 2, c);
+    }
+    s.hline(x - 2, y - 18, 36, hex(0xF89090));
+    // のれんの もじ の かわりに だんごの もよう
+    // だいの はこ
+    s.fillRect(x, y + 1, 32, 15, wood);
+    s.fillRect(x, y + 1, 32, 3, woodL);
+    s.hline(x, y + 4, 32, woodD);
+    s.vline(x + 10, y + 5, 11, woodD);
+    s.vline(x + 21, y + 5, 11, woodD);
+    s.rect(x, y + 1, 32, 15, out);
+    // おさらと だんご
+    s.fillRect(x + 6, y - 1, 20, 2, hex(0xF0F0F8));
+    s.hline(x + 7, y + 1, 18, hex(0xB8B8C8));
+    const Color cols[3] = {hex(0x78C060), hex(0xFFF8F0), hex(0xF8A0B8)};
+    for (int k = 0; k < 2; ++k) {
+        const int bx = x + 8 + k * 9;
+        s.hline(bx - 1, y - 3, 9, hex(0x8A5A30));
+        for (int b = 0; b < 3; ++b) {
+            s.fillRect(bx + b * 2 + 0, y - 5, 2, 4, cols[b]);
+        }
     }
 }
 

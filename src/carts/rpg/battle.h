@@ -20,6 +20,9 @@ struct BattleSetup {
     Look trainerLook = Look::Girl;
     std::vector<Chibi> enemies;
     bool rival = false;               // まけても ゲームオーバーに ならない しょうぶ
+    int trainerId = -1;               // みちの ひと (かったら beaten に きろく)
+    std::string loseLine;             // あいてが まけたときの ひとこと
+    int reward = 0;                   // かったら もらえる もん
 };
 
 std::unique_ptr<Scene> makeBattle(const GameState& g, BattleSetup setup);

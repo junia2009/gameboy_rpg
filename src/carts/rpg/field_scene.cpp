@@ -57,8 +57,10 @@ struct Actor {
     }
 };
 
-enum class Mode { Walk, Talk, Menu, Card, Party, Bag, Warp, Exclaim, Choose, Sleep, Encounter };
-enum class After { None, PushBack, AskReport, AskQuit, Quit, DoAction, ConfirmStarter, StartRival, AfterRival };
+enum class Mode { Walk, Talk, Menu, Card, Party, Bag, Shop, Warp, Exclaim, Spotted, Choose, Sleep, Encounter };
+enum class After {
+    None, PushBack, AskReport, AskQuit, Quit, DoAction, ConfirmStarter, StartRival, AfterRival, StartTrainer
+};
 
 const char* const kMenuItems[] = {"なかま", "バッグ", "{N}", "レポート", "おわる", "とじる"};
 constexpr int kMenuCount = 6;
@@ -109,6 +111,8 @@ public:
             case Mode::Menu: updateMenu(c); break;
             case Mode::Party: updateParty(c); break;
             case Mode::Bag: updateBag(c); break;
+            case Mode::Shop: updateShop(c); break;
+            case Mode::Spotted: updateSpotted(c); break;
             case Mode::Choose: updateChoose(c); break;
             case Mode::Sleep: updateSleep(c); break;
             case Mode::Encounter:
@@ -177,6 +181,7 @@ public:
                 case 1: {
                     const auto& p = map_->props[static_cast<size_t>(it.index)];
                     if (p.kind == PropKind::Sign) drawSign(s, p.x * kTile - camX, p.y * kTile - camY);
+                    else if (p.kind == PropKind::Stall) drawStall(s, p.x * kTile - camX, p.y * kTile - camY);
                     else drawMailbox(s, p.x * kTile - camX, p.y * kTile - camY);
                     break;
                 }
@@ -192,7 +197,7 @@ public:
         }
 
         // 「！」
-        if (mode_ == Mode::Exclaim && exclaimNpc_ >= 0) {
+        if ((mode_ == Mode::Exclaim || (mode_ == Mode::Spotted && spotT_ < 36)) && exclaimNpc_ >= 0) {
             const Actor& a = npcs_[static_cast<size_t>(exclaimNpc_)];
             const int x = a.px() - camX + 4;
             const int y = a.py() - camY - 22;
@@ -206,6 +211,7 @@ public:
         if (mode_ == Mode::Card) drawCard(s);
         if (mode_ == Mode::Bag) { drawMenu(s); drawBag(s); }
         if (mode_ == Mode::Party) drawParty(s);
+        if (mode_ == Mode::Shop) drawShop(s);
         if (mode_ == Mode::Choose || (mode_ == Mode::Talk && after_ == After::ConfirmStarter)) drawChoose(s);
         if (mode_ == Mode::Encounter) {
             // くさむらから とびだしてくる: しろく ちかちか → くろい しま
@@ -421,7 +427,68 @@ private:
                 }
             }
         }
+        if (checkTrainers(c)) return;
         checkEncounter(c);
+    }
+
+    // ------------------------------------------------------------ みちの ひと
+    // しせんに はいったら 「！」→ ちかづいてきて うでくらべ
+    bool checkTrainers(Console& c) {
+        if (!g_.partyAlive()) return false;
+        for (size_t i = 0; i < npcs_.size(); ++i) {
+            const Actor& n = npcs_[i];
+            if (!n.def || n.def->trainer < 0 || g_.beat(n.def->trainer) || n.moving()) continue;
+            int x = n.x, y = n.y;
+            for (int k = 1; k <= trainerDef(n.def->trainer).sight; ++k) {
+                x += dirDx(n.dir);
+                y += dirDy(n.dir);
+                if (x == player_.x && y == player_.y) {
+                    exclaimNpc_ = static_cast<int>(i);
+                    spotT_ = 0;
+                    mode_ = Mode::Spotted;
+                    chain_ = false;
+                    c.audio().play(sfx::exclaim());
+                    return true;
+                }
+                if (blocked(x, y, &n)) break;
+            }
+        }
+        return false;
+    }
+
+    void updateSpotted(Console&) {
+        ++spotT_;
+        if (spotT_ < 40) return;
+        Actor& n = npcs_[static_cast<size_t>(exclaimNpc_)];
+        if (n.moving()) {
+            advance(n);
+            return;
+        }
+        if (std::abs(n.x - player_.x) + std::abs(n.y - player_.y) > 1) {
+            const int nx = n.x + dirDx(n.dir), ny = n.y + dirDy(n.dir);
+            if (!blocked(nx, ny, &n)) {
+                n.x = nx;
+                n.y = ny;
+                n.span = n.remain = kTile;
+                n.speed = 1;
+                n.parity = !n.parity;
+                return;
+            }
+        }
+        player_.dir = opposite(n.dir);
+        beginTrainerTalk(n);
+    }
+
+    void beginTrainerTalk(const Actor& n) {
+        const int id = n.def->trainer;
+        if (g_.beat(id)) {
+            openTalk(trainerDef(id).after);
+            return;
+        }
+        openTalk(trainerDef(id).before);
+        after_ = After::StartTrainer;
+        pendingTrainer_ = id;
+        pendingTrainerLook_ = n.look;
     }
 
     void checkEncounter(Console& c) {
@@ -456,7 +523,12 @@ private:
             if (n.x == fx && n.y == fy && !n.moving()) {
                 n.dir = opposite(p.dir);
                 c.audio().play(sfx::talk());
-                openTalkWithAction(n.def->talk(g_));
+                if (n.def->trainer >= 0) {
+                    if (!g_.partyAlive() && !g_.beat(n.def->trainer)) openTalk({"ちびがみが げんきに なったら\nまた おいで！"});
+                    else beginTrainerTalk(n);
+                } else {
+                    openTalkWithAction(n.def->talk(g_));
+                }
                 return true;
             }
         }
@@ -568,6 +640,19 @@ private:
                 break;
             }
             case After::AfterRival: break;
+            case After::StartTrainer: {
+                const TrainerDef& t = trainerDef(pendingTrainer_);
+                BattleSetup b;
+                b.trainer = true;
+                b.trainerName = t.name;
+                b.trainerLook = pendingTrainerLook_;
+                for (const auto& m : t.team) b.enemies.push_back(makeChibi(m.species, m.level));
+                b.trainerId = pendingTrainer_;
+                b.loseLine = t.lose;
+                b.reward = t.reward;
+                startBattle(c, b);
+                break;
+            }
         }
     }
 
@@ -587,6 +672,12 @@ private:
                 openTalk(l);
                 break;
             }
+            case Action::Shop:
+                mode_ = Mode::Shop;
+                shopSel_ = 0;
+                shopQtyMode_ = false;
+                shopNoteT_ = 0;
+                break;
             case Action::Sleep:
                 mode_ = Mode::Sleep;
                 sleepT_ = 0;
@@ -741,6 +832,119 @@ private:
         c.audio().play(good ? sfx::save() : sfx::bump());
     }
 
+    // ------------------------------------------------------------ だんごや
+    int shopMaxQty(ItemId id) const {
+        const int byMoney = g_.money / itemDef(id).price;
+        return std::max(0, std::min(kItemMax - g_.item(id), byMoney));
+    }
+
+    void updateShop(Console& c) {
+        Input& in = c.input();
+        if (shopNoteT_ > 0) --shopNoteT_;
+        if (!shopQtyMode_) {
+            const int n = kItemCount + 1;  // さいごは やめる
+            if (in.repeat(kUp)) { shopSel_ = (shopSel_ + n - 1) % n; c.audio().play(uri::sfx::cursor()); }
+            if (in.repeat(kDown)) { shopSel_ = (shopSel_ + 1) % n; c.audio().play(uri::sfx::cursor()); }
+            if (in.pressed(kB) || (in.pressed(kA) && shopSel_ == kItemCount)) {
+                c.audio().play(uri::sfx::cancel());
+                openTalk({"だんごやの おじさん「まいど！\nまた きておくれ！」"});
+                return;
+            }
+            if (in.pressed(kA)) {
+                const auto id = static_cast<ItemId>(shopSel_);
+                if (shopMaxQty(id) <= 0) {
+                    c.audio().play(sfx::bump());
+                    shopNote(g_.item(id) >= kItemMax ? "もう もちきれない！" : "おかねが たりない…");
+                    return;
+                }
+                c.audio().play(uri::sfx::confirm());
+                shopQtyMode_ = true;
+                shopQty_ = 1;
+            }
+            return;
+        }
+        const auto id = static_cast<ItemId>(shopSel_);
+        const int mx = std::max(1, shopMaxQty(id));
+        int q = shopQty_;
+        if (in.repeat(kUp)) ++q;
+        if (in.repeat(kDown)) --q;
+        if (in.repeat(kRight)) q += 10;
+        if (in.repeat(kLeft)) q -= 10;
+        if (q > mx) q = in.repeat(kUp) ? 1 : mx;  // うえで いっしゅう
+        if (q < 1) q = in.repeat(kDown) ? mx : 1;
+        if (q != shopQty_) {
+            shopQty_ = q;
+            c.audio().play(uri::sfx::cursor());
+        }
+        if (in.pressed(kB)) {
+            c.audio().play(uri::sfx::cancel());
+            shopQtyMode_ = false;
+            return;
+        }
+        if (in.pressed(kA)) {
+            g_.money -= itemDef(id).price * shopQty_;
+            g_.item(id) += shopQty_;
+            c.audio().play(sfx::save());
+            shopNote("まいどあり！");
+            shopQtyMode_ = false;
+        }
+    }
+
+    void shopNote(std::string t) {
+        shopNote_ = std::move(t);
+        shopNoteT_ = 80;
+    }
+
+    void drawShop(Screen& s) const {
+        // おかね
+        ui::window(s, 4, 4, 112, 40);
+        s.text(14, 12, "おかね", hex(0x6A4428), kClear);
+        const std::string m = std::to_string(g_.money) + "もん";
+        s.text(108 - Screen::textWidth(m), 26, m, ui::kText, ui::kTextShadow);
+        // しなもの
+        const int x = 100, y = 52, w = kScreenW - x - 4, h = (kItemCount + 1) * 18 + 16;
+        ui::window(s, x, y, w, h);
+        for (int i = 0; i <= kItemCount; ++i) {
+            const int cy = y + 10 + i * 18;
+            if (i == kItemCount) {
+                s.text(x + 22, cy, "やめる", ui::kText, ui::kTextShadow);
+                continue;
+            }
+            const auto id = static_cast<ItemId>(i);
+            s.text(x + 22, cy, itemDef(id).name, ui::kText, ui::kTextShadow);
+            const std::string p = std::to_string(itemDef(id).price) + "もん";
+            s.text(x + w - 10 - Screen::textWidth(p), cy, p, ui::kText, ui::kTextShadow);
+        }
+        ui::cursor(s, x + 10, y + 10 + shopSel_ * 18, frame_);
+        // せつめい
+        const int dy = kScreenH - 72;
+        ui::window(s, 4, dy, kScreenW - 8, 68);
+        if (shopSel_ < kItemCount) {
+            const auto id = static_cast<ItemId>(shopSel_);
+            s.text(16, dy + 14, itemDef(id).desc, ui::kText, ui::kTextShadow, 18);
+            const std::string have = "もっている かず " + std::to_string(g_.item(id));
+            s.text(kScreenW - 16 - Screen::textWidth(have), dy + 50, have, hex(0x808088), kClear);
+        } else {
+            s.text(16, dy + 14, "かいものを おわる。", ui::kText, ui::kTextShadow);
+        }
+        // かず
+        if (shopQtyMode_) {
+            const auto id = static_cast<ItemId>(shopSel_);
+            const int qx = 100, qy = y + h + 4, qw = kScreenW - qx - 4;
+            ui::window(s, qx, qy, qw, 40);
+            s.text(qx + 12, qy + 14, "x" + std::to_string(shopQty_), ui::kText, ui::kTextShadow);
+            const std::string total = std::to_string(itemDef(id).price * shopQty_) + "もん";
+            s.text(qx + qw - 12 - Screen::textWidth(total), qy + 14, total, ui::kText, ui::kTextShadow);
+            s.text(qx + 44, qy + 2, "▲", hex(0xA08868), kClear);
+            s.text(qx + 44, qy + 26, "▼", hex(0xA08868), kClear);
+        }
+        if (shopNoteT_ > 0) {
+            const int nw = Screen::textWidth(shopNote_) + 24;
+            s.roundRect((kScreenW - nw) / 2, dy - 26, nw, 18, hex(0xFFF8E0), ui::kAccent);
+            s.text((kScreenW - nw) / 2 + 12, dy - 21, shopNote_, ui::kText, kClear);
+        }
+    }
+
     // ------------------------------------------------------------ バッグ
     void updateBag(Console& c) {
         Input& in = c.input();
@@ -841,10 +1045,12 @@ private:
         drawPortrait(s, Look::Hero, x + w - 56, y + 42, 2);
         s.text(x + 16, y + 38, "なまえ", ui::kText, ui::kTextShadow);
         s.text(x + 72, y + 38, g_.name, ui::kText, ui::kTextShadow);
-        s.text(x + 16, y + 60, "じかん", ui::kText, ui::kTextShadow);
-        s.text(x + 72, y + 60, playTimeText(g_.playFrames), ui::kText, ui::kTextShadow);
-        s.text(x + 16, y + 82, "ちびがみ", ui::kText, ui::kTextShadow);
-        s.text(x + 80, y + 82, std::to_string(g_.party.size()) + "ひき", ui::kText, ui::kTextShadow);
+        s.text(x + 16, y + 56, "じかん", ui::kText, ui::kTextShadow);
+        s.text(x + 72, y + 56, playTimeText(g_.playFrames), ui::kText, ui::kTextShadow);
+        s.text(x + 16, y + 74, "おかね", ui::kText, ui::kTextShadow);
+        s.text(x + 72, y + 74, std::to_string(g_.money) + "もん", ui::kText, ui::kTextShadow);
+        s.text(x + 16, y + 92, "ちびがみ", ui::kText, ui::kTextShadow);
+        s.text(x + 80, y + 92, std::to_string(g_.party.size()) + "ひき", ui::kText, ui::kTextShadow);
         s.hline(x + 12, y + 106, w - 24, hex(0xD8C8B0));
         s.text(x + 16, y + 118, "B:もどる", hex(0x808088), kClear);
     }
@@ -908,6 +1114,11 @@ private:
     Action pendingAction_ = Action::None;
     bool askedLast_ = false;
     BattleSetup pendingBattle_;
+    int spotT_ = 0, pendingTrainer_ = 0;
+    Look pendingTrainerLook_ = Look::Kid;
+    int shopSel_ = 0, shopQty_ = 1, shopNoteT_ = 0;
+    bool shopQtyMode_ = false;
+    std::string shopNote_;
     int encT_ = 0, sleepT_ = 0, chooseSel_ = 0, partySel_ = 0, bagSel_ = 0, partyNoteT_ = 0;
     bool partyForItem_ = false;
     std::string partyNote_;

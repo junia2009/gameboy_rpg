@@ -11,8 +11,8 @@ namespace uri::rpg {
 
 const ItemDef& itemDef(ItemId id) {
     static const ItemDef defs[] = {
-        {"おだんご", "のやまの ちびがみに さしだすと\nなかまに なってくれる かも。"},
-        {"やくそう", "ちびがみの HPを\n20 かいふくする。"},
+        {"おだんご", "のやまの ちびがみに さしだすと\nなかまに なってくれる かも。", 20},
+        {"やくそう", "ちびがみの HPを\n20 かいふくする。", 30},
     };
     return defs[static_cast<int>(id)];
 }
@@ -23,7 +23,8 @@ std::string GameState::serialize() const {
                   static_cast<int>(dir), flags, playFrames);
     std::string it;
     for (int i = 0; i < kItemCount; ++i) it += (i ? "." : "") + std::to_string(items[i]);
-    return std::string(buf) + ";p=" + serializeParty(party) + ";i=" + it + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
+    return std::string(buf) + ";p=" + serializeParty(party) + ";i=" + it + ";c=" + std::to_string(money) +
+           ";b=" + std::to_string(beaten) + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
 }
 
 bool GameState::deserialize(const std::string& s) {
@@ -53,6 +54,8 @@ bool GameState::deserialize(const std::string& s) {
     playFrames = static_cast<uint32_t>(std::strtoul(kv["t"].c_str(), nullptr, 10));
     name = kv["n"].empty() ? "ウリ" : kv["n"];
     party = deserializeParty(kv["p"]);
+    if (kv.count("c")) money = std::clamp(std::atoi(kv["c"].c_str()), 0, kMoneyMax);
+    beaten = static_cast<uint32_t>(std::strtoul(kv["b"].c_str(), nullptr, 10));
     {
         const std::string& it = kv["i"];  // "おだんご.やくそう" (ふるい セーブには ない)
         size_t j = 0;

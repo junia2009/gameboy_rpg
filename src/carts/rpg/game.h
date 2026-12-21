@@ -33,10 +33,12 @@ constexpr int kItemCount = static_cast<int>(ItemId::Count);
 struct ItemDef {
     const char* name;
     const char* desc;  // 2ぎょうまで
+    int price;         // だんごやの ねだん (もん)
 };
 const ItemDef& itemDef(ItemId id);
 constexpr int kYakusouHeal = 20;   // やくそうで かいふくする HP
 constexpr int kItemMax = 99;
+constexpr int kMoneyMax = 99999;
 
 struct GameState {
     std::string name = "ウリ";
@@ -48,6 +50,10 @@ struct GameState {
     uint32_t playFrames = 0;  // プレイじかん (フレーム)
     std::vector<Chibi> party; // なかまの ちびがみ (さいだい 6)
     int items[kItemCount] = {}; // どうぐの かず
+    int money = 300;          // おこづかい (もん)
+    uint32_t beaten = 0;      // うでくらべで かった ひと (trainerDef の ばんごうの ビット)
+
+    bool beat(int trainer) const { return (beaten & (1u << trainer)) != 0; }
 
     int& item(ItemId id) { return items[static_cast<int>(id)]; }
     int item(ItemId id) const { return items[static_cast<int>(id)]; }

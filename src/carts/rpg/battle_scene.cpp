@@ -758,6 +758,12 @@ private:
         if (setup_.trainer) {
             call([this] { sfxQueue_ = &bsfx::win(); trainerOut_ = false; trainerBack_ = true; });
             msg(setup_.trainerName + "との\nうでくらべに かった！");
+            if (!setup_.loseLine.empty()) msg(setup_.loseLine);
+            if (setup_.reward > 0) {
+                g_.money = std::min(kMoneyMax, g_.money + setup_.reward);
+                msg("{N}は おれいに\n" + std::to_string(setup_.reward) + "もん もらった！");
+            }
+            if (setup_.trainerId >= 0) g_.beaten |= 1u << setup_.trainerId;
         }
         push(Ev::End, 0);
     }

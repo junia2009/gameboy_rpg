@@ -238,6 +238,40 @@ int main(int argc, char** argv) {
         play({{0, 0, 120, "80_after_catch"}, {S, 2, 20, nullptr}, {A, 2, 30, "81_party"}});
     }
 
+    // --- だんごやで かいもの → こみちで ケンタに みつかる ----------------------------
+    {
+        rpg::GameState g;
+        g.name = "ウリ";
+        g.flags = rpg::kFlagTalkedMom | rpg::kFlagMetObaba | rpg::kFlagDay2 | rpg::kFlagGotStarter;
+        g.party = {rpg::makeChibi(rpg::SpeciesId::Mebuki, 12)};
+        g.map = rpg::MapId::Town;
+        g.x = 10;
+        g.y = 6;
+        g.dir = rpg::Dir::Up;
+        console.goTo(rpg::makeField(g, false), 1);
+        play({{0, 0, 40, "82_stall"}, {U, 4, 30, nullptr}, {A, 2, 60, "83_merchant"}, {A, 2, 30, "84_shop"}});
+        play({{A, 2, 20, nullptr}, {U, 2, 10, nullptr}, {U, 2, 10, "85_qty"}, {A, 2, 20, "86_bought"}});
+        play({{kB, 2, 30, nullptr}, {A, 2, 30, nullptr}, {A, 2, 30, nullptr}});
+        play({{S, 2, 20, nullptr}, {D, 2, 10, nullptr}, {D, 2, 10, nullptr}, {A, 2, 30, "87_card"}});
+        play({{kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
+
+        rpg::GameState r = g;
+        r.map = rpg::MapId::Route1;
+        r.x = 9;
+        r.y = 10;
+        console.goTo(rpg::makeField(r, false), 1);
+        play({{0, 0, 40, nullptr}, {U, 50, 0, nullptr}, {0, 0, 20, "88_spotted"}, {0, 0, 50, "89_approach"}});
+        play(spamA(3, 60, "90_trainer_talk"));
+        play({{0, 0, 120, "91_trainer_battle"}});
+        static const char* const bfilm[] = {"95a", "95b", "95c", "95d", "95e", "95f", "95g", "95h", "95i", "95j",
+                                            "95k", "95l", "95m", "95n", "95o", "95p", "95q", "95r", "95s", "95t",
+                                            "95u", "95v", "95w", "95x", "95y"};
+        for (int i = 0; i < 50; ++i) play({{A, 2, 50, (i % 2) ? bfilm[i / 2] : nullptr}});
+        play({{0, 0, 80, "92_after_trainer"}, {L, 2, 20, nullptr}, {A, 2, 80, "93_talk_again"}, {A, 2, 40, nullptr}, {A, 2, 40, nullptr}});
+        play({{S, 2, 20, nullptr}, {D, 2, 10, nullptr}, {D, 2, 10, nullptr}, {A, 2, 30, "94_card_after"}});
+        play({{kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
+    }
+
     const std::string save = storage.count("yaoyorozu.save") ? storage["yaoyorozu.save"] : "";
     std::printf("save: %s\n", save.c_str());
     std::printf("ok: %d tones played\n", tones);

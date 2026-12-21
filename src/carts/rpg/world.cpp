@@ -76,6 +76,12 @@ Talk talkMinamo(GameState& g) {
 
 Talk talkMinamoShrine(GameState&) { return {"{N}、おそいよ！\nわたし ずっと まってたんだから。"}; }
 
+Talk talkMerchant(GameState&) {
+    return Talk({"だんごやの おじさん「へい らっしゃい！\nやきたての おだんごは いかが？」"}, Action::Shop);
+}
+Talk readStall(GameState&) { return {"あまい しょうゆの\nいい においが する…"}; }
+Talk talkTrainer(GameState&) { return {}; }  // じっさいの かいわは trainerDef
+
 Talk talkHiker(GameState&) {
     return {"くさむらに はいると\nちびがみが とびだしてくるよ！",
             "よわってきたら むらに もどって\nおばばに みてもらうと いい。"};
@@ -158,11 +164,14 @@ MapDef makeTown() {
     m.toriis = {{4, 8}};
     m.npcs = {
         {14, 3, Dir::Left, Look::Guard, false, talkGuard},
+        {10, 4, Dir::Down, Look::Merchant, false, talkMerchant},
         {8, 13, Dir::Down, Look::Kid, true, talkKid},
         {8, 19, Dir::Down, Look::Farmer, false, talkFarmer},
     };
     m.props = {
         {11, 5, PropKind::Sign, readTownSign},
+        {9, 3, PropKind::Stall, readStall},
+        {10, 3, PropKind::Hidden, readStall},
         {7, 10, PropKind::Sign, readShrineSign},
         {17, 7, PropKind::Sign, readHomeSign},
         {20, 7, PropKind::Mailbox, readMailbox},
@@ -293,7 +302,12 @@ MapDef makeRoute1() {
         "TTTTTTTTT::TTTTTTTTT",
         "TTTTTTTTT::TTTTTTTTT"
     };
-    m.npcs = {{14, 12, Dir::Left, Look::Kid, false, talkHiker}};
+    m.npcs = {
+        {14, 12, Dir::Left, Look::Kid, false, talkHiker},
+        {6, 7, Dir::Right, Look::Kid, false, talkTrainer, nullptr, 0},
+        {13, 20, Dir::Left, Look::Hiker, false, talkTrainer, nullptr, 1},
+        {4, 24, Dir::Right, Look::Lass, false, talkTrainer, nullptr, 2},
+    };
     m.props = {
         {6, 2, PropKind::Sign, readRockSign},
         {8, 28, PropKind::Sign, readRouteSign},
@@ -312,6 +326,25 @@ MapDef makeRoute1() {
 }
 
 }  // namespace
+
+const TrainerDef& trainerDef(int id) {
+    using S = SpeciesId;
+    static const TrainerDef defs[] = {
+        {"わんぱくの ケンタ", 4, {{S::Koromochi, 4}, {S::Chunpi, 4}},
+         {"あっ！ ちびがみ つれてる！", "おれと うでくらべ しようぜ！"},
+         "ケンタ「ちぇーっ！ つよいなあ…」",
+         {"つぎは まけないからな！", "くさむらで なかまを ふやして\nきたえなおすんだ！"}, 80},
+        {"やまがえりの ゴロウ", 3, {{S::Moguchi, 5}, {S::Donguri, 5}},
+         {"おう ぼうず！ やまで きたえた\nわしの ちびがみを みせてやろう！"},
+         "ゴロウ「がっはっは！ まいった まいった！」",
+         {"この みちの さきは いわで\nふさがっておる。", "いつか とおれるように\nなるかも しれんな。"}, 120},
+        {"はなつみの サクラ", 5, {{S::Donguri, 4}, {S::Chunpi, 5}},
+         {"はなを つんでたら\nめが あっちゃったね！", "わたしの ちびがみとも\nあそんでいって！"},
+         "サクラ「あらら、まけちゃった。」",
+         {"ちびがみって それぞれ\nとくいな タイプが あるのよ。", "ひは くさに、くさは みずに、\nみずは ひに つよいの。"}, 100},
+    };
+    return defs[id];
+}
 
 bool northGateOpen(const GameState& g) { return g.has(kFlagGotStarter); }
 
