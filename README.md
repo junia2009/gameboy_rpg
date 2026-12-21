@@ -8,6 +8,7 @@
 - カセット (ソフト) は `src/carts/<id>/` に 1 本ずつ。いまは:
   - **やおよろず ーちびがみと さとやまの ものがたりー** (`src/carts/rpg/`) … 里山・和風のモンスター育成 RPG。
     くわしくは [src/carts/rpg/README.md](src/carts/rpg/README.md)
+  - **[GRAVITY SHIFT](src/carts/gravity/README.md)** (`src/carts/gravity/`) … L・R で重力を変えて連鎖を狙う落ち物パズル。
 - テーマカラー・サウンド・ライトは「せってい」で変更・保存 (ライトは本体のライトボタンでも切り替え)
 
 ## 遊びかた
