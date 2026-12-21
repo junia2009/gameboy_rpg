@@ -72,10 +72,12 @@ int expForLevel(int level);  // その レベルに なるのに ひつような
 constexpr int kMaxLevel = 100;
 constexpr int kPartyMax = 6;
 
-// ドット絵 (32x32)。flip = 左右反転 (みかた側)。solid = シルエットの色。
+// ドット絵 (32x32)。しょうめん むき。flip = 左右反転。solid = シルエットの色。
 // clipBottom より下は かかない (たおれて しずむ アニメ用)
 void drawChibi(Screen& s, SpeciesId sp, int x, int y, int scale = 1, bool flip = false, Color solid = kClear,
                int clipBottom = 1 << 20);
+// みかたがわの うしろすがた (あいての ほうを むいている)
+void drawChibiBack(Screen& s, SpeciesId sp, int x, int y, int scale = 1, Color solid = kClear, int clipBottom = 1 << 20);
 
 // セーブ用
 std::string serializeParty(const std::vector<Chibi>& party);

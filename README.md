@@ -38,7 +38,7 @@ src/carts/rpg/       新作 RPG「やおよろず」のカセット
   world.*            マップ (ねっこむら・家の中・やしろ・こみち)、会話、野生の出現テーブル
   game.*             進行状況・なかまとセーブ (localStorage の yaoyorozu.save)
   creatures.*        ちびがみの種族・タイプ相性・わざ・能力値の計算
-  chibigami_art.inc  ちびがみのドット絵 (assets/chibigami.txt から生成)
+  chibigami_*.inc    ちびがみのドット絵 しょうめん / うしろすがた (assets/chibigami.txt から生成)
   battle_scene.cpp   ターン制バトル (わざ選択・相性・急所・経験値とレベルアップ・にげる)
   ui.*               会話ウィンドウ・効果音
   *_scene.cpp        タイトル / オープニング(なまえ入力) / フィールド(なかま画面・ねる・回復)

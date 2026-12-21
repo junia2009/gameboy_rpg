@@ -654,11 +654,14 @@ private:
             // ひかって でてくる
             const int sc = d.appear / 8 + 1;
             const int size = 32 * sc;
-            drawChibi(s, d.sp, x + 32 - size / 2, y + 64 - size, sc, back, hex(0xFFFFFF));
+            if (back) drawChibiBack(s, d.sp, x + 32 - size / 2, y + 64 - size, sc, hex(0xFFFFFF));
+            else drawChibi(s, d.sp, x + 32 - size / 2, y + 64 - size, sc, false, hex(0xFFFFFF));
             return;
         }
         // たおれるときは 下に しずみながら 台の線で きえる
-        drawChibi(s, d.sp, x, y + d.drop + bob, 2, back, kClear, y + 64);
+        // みかたは うしろすがた (あいてを みている)、あいては こちらを むく
+        if (back) drawChibiBack(s, d.sp, x, y + d.drop + bob, 2, kClear, y + 64);
+        else drawChibi(s, d.sp, x, y + d.drop + bob, 2, false, kClear, y + 64);
     }
 
     void drawHpBar(Screen& s, int x, int y, int w, int hp, int maxHp) const {

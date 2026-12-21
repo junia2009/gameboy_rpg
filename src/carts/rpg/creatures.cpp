@@ -148,11 +148,15 @@ struct Art {
 const Art kArts[] = {
 #include "chibigami_art.inc"
 };
+// うしろすがた (みかたがわ。あいてを みている)
+const Art kBackArts[] = {
+#include "chibigami_back.inc"
+};
 
-const Sprite& sprite(SpeciesId s) {
-    static const auto sprites = [] {
+std::vector<Sprite> buildSprites(const Art* arts, size_t n) {
         std::vector<Sprite> out;
-        for (const auto& a : kArts) {
+        for (size_t k = 0; k < n; ++k) {
+            const Art& a = arts[k];
             Sprite sp;
             sp.w = sp.h = 32;
             sp.px.assign(32 * 32, kClear);
@@ -167,13 +171,15 @@ const Sprite& sprite(SpeciesId s) {
             out.push_back(std::move(sp));
         }
         return out;
-    }();
-    return sprites[static_cast<size_t>(s)];
 }
-}  // namespace
 
-void drawChibi(Screen& s, SpeciesId sp, int x, int y, int scale, bool flip, Color solid, int clipBottom) {
-    const Sprite& spr = sprite(sp);
+const Sprite& sprite(SpeciesId s, bool back) {
+    static const auto front = buildSprites(kArts, std::size(kArts));
+    static const auto rear = buildSprites(kBackArts, std::size(kBackArts));
+    return (back ? rear : front)[static_cast<size_t>(s)];
+}
+
+void drawSprite(Screen& s, const Sprite& spr, int x, int y, int scale, bool flip, Color solid, int clipBottom) {
     for (int j = 0; j < 32; ++j) {
         const int py = y + j * scale;
         if (py >= clipBottom) break;
@@ -184,6 +190,15 @@ void drawChibi(Screen& s, SpeciesId sp, int x, int y, int scale, bool flip, Colo
             s.fillRect(x + i * scale, py, scale, std::min(scale, clipBottom - py), c);
         }
     }
+}
+}  // namespace
+
+void drawChibi(Screen& s, SpeciesId sp, int x, int y, int scale, bool flip, Color solid, int clipBottom) {
+    drawSprite(s, sprite(sp, false), x, y, scale, flip, solid, clipBottom);
+}
+
+void drawChibiBack(Screen& s, SpeciesId sp, int x, int y, int scale, Color solid, int clipBottom) {
+    drawSprite(s, sprite(sp, true), x, y, scale, false, solid, clipBottom);
 }
 
 // ---------------------------------------------------------------- セーブ
