@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "../../core/console.h"
+#include "music.h"
 #include "scenes.h"
 #include "ui.h"
 #include "world.h"
@@ -182,7 +183,8 @@ private:
 // ---------------------------------------------------------------- オープニング
 class IntroScene final : public Scene {
 public:
-    void enter(Console&) override {
+    void enter(Console& c) override {
+        c.audio().playMusic(&music::shrine());
         msg_.open(
             {
                 "おや、よく きたねえ。",

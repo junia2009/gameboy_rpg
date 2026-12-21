@@ -51,7 +51,8 @@
   let audio = null;
   let master = null;
   const pulseWaves = [];
-  const voices = [null, null, null];
+  const voices = [null, null, null, null, null, null]; // 0-2 効果音, 3-5 BGM
+  let musicBus = null;
   let noiseBuf = null;
 
   function initAudio() {
@@ -62,6 +63,10 @@
     master = audio.createGain();
     master.gain.value = 0.16;
     master.connect(audio.destination);
+    // BGM は 効果音より すこし ひかえめに
+    musicBus = audio.createGain();
+    musicBus.gain.value = 0.7;
+    musicBus.connect(master);
     // デューティ比 12.5 / 25 / 50 / 75% の矩形波をフーリエ級数で作る
     [0.125, 0.25, 0.5, 0.75].forEach((d) => {
       const n = 64, re = new Float32Array(n), im = new Float32Array(n);
@@ -98,15 +103,24 @@
       src.playbackRate.value = Math.max(0.1, freq / 4000);
     } else {
       src = audio.createOscillator();
-      src.setPeriodicWave(pulseWaves[wave] || pulseWaves[2]);
+      if (wave === 5) src.type = 'triangle';
+      else src.setPeriodicWave(pulseWaves[wave] || pulseWaves[2]);
       src.frequency.setValueAtTime(freq, t);
       if (freqEnd > 0) src.frequency.linearRampToValueAtTime(freqEnd, t + dur);
     }
-    // ゲームボーイの音量エンベロープのように減衰させる
     const g = audio.createGain();
-    g.gain.setValueAtTime(vol, t);
-    g.gain.setTargetAtTime(0, t + dur * 0.25, dur / 3);
-    src.connect(g).connect(master);
+    if (ch >= 3 && wave !== 4) {
+      // BGM の おと: すこし へってから のばし、さいごに すっと きる
+      g.gain.setValueAtTime(vol, t);
+      g.gain.setTargetAtTime(vol * 0.65, t, Math.min(0.08, dur / 3));
+      g.gain.setValueAtTime(vol * 0.65, t + dur * 0.9);
+      g.gain.linearRampToValueAtTime(0, t + dur);
+    } else {
+      // ゲームボーイの音量エンベロープのように減衰させる
+      g.gain.setValueAtTime(vol, t);
+      g.gain.setTargetAtTime(0, t + dur * 0.25, dur / 3);
+    }
+    src.connect(g).connect(ch >= 3 ? musicBus : master);
     src.start(t);
     src.stop(t + dur + 0.05);
     voices[ch] = src;

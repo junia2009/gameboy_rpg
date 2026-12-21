@@ -6,6 +6,7 @@
 
 #include "../../core/console.h"
 #include "battle.h"
+#include "music.h"
 #include "scenes.h"
 #include "ui.h"
 #include "world.h"
@@ -55,14 +56,6 @@ const Sfx& levelUp() {
         {0, {0, 784.f, 0, 0.08f, 0.3f, Wave::Pulse50}}, {5, {0, 988.f, 0, 0.08f, 0.3f, Wave::Pulse50}},
         {5, {0, 1175.f, 0, 0.08f, 0.3f, Wave::Pulse50}}, {5, {0, 1568.f, 0, 0.30f, 0.3f, Wave::Pulse50}},
         {0, {1, 784.f, 0, 0.30f, 0.15f, Wave::Pulse25}},
-    };
-    return s;
-}
-const Sfx& win() {
-    static const Sfx s = {
-        {0, {0, 1047.f, 0, 0.10f, 0.3f, Wave::Pulse50}}, {7, {0, 1319.f, 0, 0.10f, 0.3f, Wave::Pulse50}},
-        {7, {0, 1568.f, 0, 0.10f, 0.3f, Wave::Pulse50}}, {7, {0, 2093.f, 0, 0.40f, 0.3f, Wave::Pulse50}},
-        {0, {1, 523.f, 0, 0.40f, 0.18f, Wave::Pulse25}},
     };
     return s;
 }
@@ -124,7 +117,8 @@ class BattleScene final : public Scene {
 public:
     BattleScene(const GameState& g, BattleSetup s) : g_(g), setup_(std::move(s)) {}
 
-    void enter(Console&) override {
+    void enter(Console& c) override {
+        c.audio().playMusic(setup_.trainer ? &music::trainerBattle() : &music::wildBattle());
         rng_ ^= g_.playFrames * 2654435761u + 1;
         foes_ = setup_.enemies;
         me_ = firstAlive();
@@ -280,6 +274,7 @@ private:
                     c.audio().play(bsfx::munch());
                     break;
                 case Ev::Hearts:
+                    c.audio().stopMusic();
                     c.audio().play(bsfx::friendJingle());
                     break;
                 case Ev::End:
@@ -755,8 +750,9 @@ private:
         // かった
         over_ = true;
         result_ = Result::Won;
+        call([this] { musicQueue_ = &music::victory(); });
         if (setup_.trainer) {
-            call([this] { sfxQueue_ = &bsfx::win(); trainerOut_ = false; trainerBack_ = true; });
+            call([this] { trainerOut_ = false; trainerBack_ = true; });
             msg(setup_.trainerName + "との\nうでくらべに かった！");
             if (!setup_.loseLine.empty()) msg(setup_.loseLine);
             if (setup_.reward > 0) {
@@ -1069,6 +1065,7 @@ private:
     Result result_ = Result::None;
     uint32_t rng_ = 0x9E3779B9u;
     const Sfx* sfxQueue_ = nullptr;
+    const Song* musicQueue_ = nullptr;
 
 public:
     // 効果音は イベントの中から すぐ鳴らせないので、ここで まとめて鳴らす
@@ -1076,6 +1073,10 @@ public:
         if (sfxQueue_) {
             c.audio().play(*sfxQueue_);
             sfxQueue_ = nullptr;
+        }
+        if (musicQueue_) {
+            c.audio().playMusic(musicQueue_);
+            musicQueue_ = nullptr;
         }
     }
 };

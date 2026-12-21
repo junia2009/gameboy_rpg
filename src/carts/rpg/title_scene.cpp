@@ -2,6 +2,7 @@
 #include <cmath>
 
 #include "../../core/console.h"
+#include "music.h"
 #include "scenes.h"
 #include "ui.h"
 
@@ -19,7 +20,10 @@ void outlinedText(Screen& s, int x, int y, std::string_view str, Color fg, Color
 
 class TitleScene final : public Scene {
 public:
-    void enter(Console& c) override { canContinue_ = hasSave(c); }
+    void enter(Console& c) override {
+        canContinue_ = hasSave(c);
+        c.audio().playMusic(&music::title());
+    }
 
     void update(Console& c) override {
         ++t_;

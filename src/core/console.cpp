@@ -80,7 +80,10 @@ void Console::goTo(std::unique_ptr<Scene> next, int fadeStepFrames) {
     fadeTimer_ = 0;
 }
 
-void Console::goToMenu(int selected) { goTo(scenes::makeMenu(selected)); }
+void Console::goToMenu(int selected) {
+    audio_.stopMusic();
+    goTo(scenes::makeMenu(selected));
+}
 
 void Console::step() {
     if (!powered_) {

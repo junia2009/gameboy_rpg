@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../../carts/rpg/rpg_cart.h"
+#include "../../carts/rpg/music.h"
 #include "../../carts/rpg/scenes.h"
 #include "../../core/console.h"
 
@@ -32,9 +33,12 @@ int main(int argc, char** argv) {
     const std::string out = argc > 1 ? argv[1] : "shots";
     std::filesystem::create_directories(out);
 
-    int tones = 0;
+    int tones = 0, musicTones = 0;
     uri::Platform platform;
-    platform.playTone = [&](const uri::Tone&) { ++tones; };
+    platform.playTone = [&](const uri::Tone& t) {
+        ++tones;
+        if (t.channel >= 3) ++musicTones;
+    };
     std::map<std::string, std::string> storage;  // localStorage の代わり
     platform.save = [&](const std::string& k, const std::string& v) { storage[k] = v; };
     platform.load = [&](const std::string& k) { auto it = storage.find(k); return it == storage.end() ? std::string() : it->second; };
@@ -274,6 +278,22 @@ int main(int argc, char** argv) {
 
     const std::string save = storage.count("yaoyorozu.save") ? storage["yaoyorozu.save"] : "";
     std::printf("save: %s\n", save.c_str());
+    // BGM: メロディ・ベース・ドラムの ながさが そろっているか
+    bool musicOk = true;
+    for (const uri::Song* song : uri::rpg::music::all()) {
+        const auto tracks = uri::compileSong(*song);
+        for (const auto& t : tracks) {
+            if (t.total != tracks[0].total || t.total % 192 != 0) {
+                std::printf("music length mismatch: bpm %d, tracks", song->bpm);
+                for (const auto& u : tracks) std::printf(" %d", u.total);
+                std::printf("\n");
+                musicOk = false;
+                break;
+            }
+        }
+    }
+    std::printf("music tones: %d\n", musicTones);
+    if (!musicOk || musicTones == 0) return 1;
     std::printf("ok: %d tones played\n", tones);
     return (tones > 0 && !save.empty()) ? 0 : 1;
 }

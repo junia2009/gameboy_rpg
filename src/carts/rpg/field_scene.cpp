@@ -6,6 +6,7 @@
 
 #include "../../core/console.h"
 #include "battle.h"
+#include "music.h"
 #include "scenes.h"
 #include "ui.h"
 #include "world.h"
@@ -101,6 +102,8 @@ public:
 
     void update(Console& c) override {
         ++g_.playFrames;
+        // ばしょの きょく (バトルに はいる ときは バトルの きょく)
+        if (mode_ != Mode::Encounter) c.audio().playMusic(&music::forMap(g_.map));
         ++frame_;
         if (bannerT_ > 0) --bannerT_;
 
@@ -508,6 +511,7 @@ private:
     }
 
     void startBattle(Console& c, const BattleSetup& b) {
+        c.audio().playMusic(b.trainer ? &music::trainerBattle() : &music::wildBattle());
         pendingBattle_ = b;
         encT_ = 0;
         mode_ = Mode::Encounter;

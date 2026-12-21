@@ -23,6 +23,7 @@ set(URIBOY_CORE_SOURCES
     src/carts/rpg/field_scene.cpp
     src/carts/rpg/creatures.cpp
     src/carts/rpg/battle_scene.cpp
+    src/carts/rpg/music.cpp
 )
 
 add_library(uriboy_core STATIC ${URIBOY_CORE_SOURCES})
