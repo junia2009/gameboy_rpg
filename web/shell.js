@@ -120,19 +120,22 @@
   let tapLatch = 0; // 一瞬のタップでも最低 1 フレームは押された扱いにする
   let Module = null;
 
+  // 十字キーの方向。実機のように「腕の上 = その方向だけ」、斜めは十字の角 (腕と腕のあいだ) のときだけ。
   function dpadMaskAt(x, y) {
     const r = dpad.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const dx = x - cx, dy = y - cy;
-    const dead = r.width * 0.12;
-    if (Math.hypot(dx, dy) < dead) return 0;
-    if (Math.abs(dx) > r.width * 0.75 || Math.abs(dy) > r.height * 0.75) return 0;
-    // 斜め入力も取れるように 8 方向で判定
-    const a = Math.atan2(dy, dx);
-    const oct = Math.round(a / (Math.PI / 4));
-    const table = { 0: BTN.RIGHT, 1: BTN.RIGHT | BTN.DOWN, 2: BTN.DOWN, 3: BTN.DOWN | BTN.LEFT,
-      4: BTN.LEFT, '-4': BTN.LEFT, '-3': BTN.LEFT | BTN.UP, '-2': BTN.UP, '-1': BTN.UP | BTN.RIGHT };
-    return table[oct] || 0;
+    const ax = Math.abs(dx), ay = Math.abs(dy);
+    const arm = r.width * 0.2;  // 腕の太さの半分 (+少し余裕)
+    if (ax > r.width * 0.75 || ay > r.height * 0.75) return 0;  // 指が離れすぎ
+    if (Math.hypot(dx, dy) < r.width * 0.1) return 0;            // 中心のくぼみは遊び
+    const h = dx > 0 ? BTN.RIGHT : BTN.LEFT;
+    const v = dy > 0 ? BTN.DOWN : BTN.UP;
+    if (ay <= arm && ax > ay) return h;   // 左右の腕の上
+    if (ax <= arm && ay >= ax) return v;  // 上下の腕の上
+    if (ax <= arm) return v;
+    if (ay <= arm) return h;
+    return h | v;                         // 十字の角 (すべらせたときだけ届く)
   }
 
   // 十字キーの「十字」の上か (四隅の空いたところは含めない)
