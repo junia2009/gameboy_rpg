@@ -174,29 +174,35 @@ html, body {
 .light.off::after { color: #a9b5cf; }
 .light.pressed { transform: translateY(2px); box-shadow: 0 0 0 #6f86b4; }
 
-.dpad { position: absolute; left: 18px; top: 68px; width: 132px; height: 132px; }
-.dpad::before {
+.stick { position: absolute; left: 18px; top: 68px; width: 132px; height: 132px; touch-action: none; }
+.stick::before {
   content: ""; position: absolute; inset: -10px; border-radius: 50%;
   background: radial-gradient(circle, rgba(60, 90, 150, 0.28), transparent 70%);
 }
-.dpad-h, .dpad-v {
-  position: absolute; background: linear-gradient(180deg, #4a5372, var(--btn));
-  border-radius: 7px;
-  box-shadow: 0 3px 0 var(--btn-dark), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+.stick-base {
+  position: absolute; inset: 6px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, #2a3048, #3c4566 62%, #4a5476);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.55), 0 2px 0 rgba(255, 255, 255, 0.45), 0 0 0 3px rgba(40, 60, 110, 0.25);
 }
-.dpad-h { left: 0; top: 44px; width: 132px; height: 44px; }
-.dpad-v { left: 44px; top: 0; width: 44px; height: 132px; }
-.dpad-center { position: absolute; left: 55px; top: 55px; width: 22px; height: 22px; border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #4a5372, #2c3248); }
-.tri { position: absolute; width: 0; height: 0; border: 6px solid transparent; opacity: 0.5; }
-.tri.up { left: 60px; top: 8px; border-bottom-color: #a9b6d8; }
-.tri.down { left: 60px; bottom: 8px; border-top-color: #a9b6d8; }
-.tri.left { left: 8px; top: 60px; border-right-color: #a9b6d8; }
-.tri.right { right: 8px; top: 60px; border-left-color: #a9b6d8; }
-.dpad.p-up { transform: perspective(300px) rotateX(7deg); }
-.dpad.p-down { transform: perspective(300px) rotateX(-7deg); }
-.dpad.p-left { transform: perspective(300px) rotateY(-7deg); }
-.dpad.p-right { transform: perspective(300px) rotateY(7deg); }
+.stick-knob {
+  position: absolute; left: 36px; top: 36px; width: 60px; height: 60px; border-radius: 50%;
+  background: radial-gradient(circle at 38% 30%, #6a75a0, var(--btn) 58%, #2a3048);
+  box-shadow: 0 4px 0 var(--btn-dark), 0 7px 10px rgba(10, 20, 50, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 0.08s ease-out;
+  will-change: transform;
+}
+.stick-knob::after {
+  content: ""; position: absolute; left: 14px; top: 14px; width: 32px; height: 32px; border-radius: 50%;
+  background: radial-gradient(circle at 45% 40%, #56618a, #3e4766);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+.stick.active .stick-knob { transition: none; }
+.tri { position: absolute; width: 0; height: 0; border: 6px solid transparent; opacity: 0.55; transition: opacity 0.1s; }
+.tri.up { left: 54px; top: 4px; border-bottom-color: #a9b6d8; }
+.tri.down { left: 54px; bottom: 4px; border-top-color: #a9b6d8; }
+.tri.left { left: 4px; top: 54px; border-right-color: #a9b6d8; }
+.tri.right { right: 4px; top: 54px; border-left-color: #a9b6d8; }
+.stick.p-up .tri.up, .stick.p-down .tri.down, .stick.p-left .tri.left, .stick.p-right .tri.right { opacity: 1; border-width: 7px; margin: -1px; }
 
 .ab { position: absolute; right: 14px; top: 67px; width: 140px; height: 130px; }
 .btn-wrap { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 3px; }

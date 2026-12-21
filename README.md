@@ -14,7 +14,7 @@
 | ボタン | スマホ | キーボード |
 | --- | --- | --- |
 | 電源 | OFF/ON スイッチ | P |
-| 十字キー | 十字キー (斜めも可) | ← → ↑ ↓ / WASD |
+| 十字キー | ジョイスティック (触ったところが中心・4方向) | ← → ↑ ↓ / WASD |
 | A / B | A / B | X / Z (K / J) |
 | L / R | L / R | Q / E |
 | START / SELECT | START / SELECT | Enter / Shift |

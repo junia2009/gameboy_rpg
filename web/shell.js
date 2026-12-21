@@ -114,39 +114,72 @@
 
   // ---------------------------------------------------------------- 入力
   const pointerMasks = new Map(); // pointerId -> そのタッチで押しているボタン
-  const dpadPointers = new Map(); // pointerId -> 十字キーの上で触り始めたか
+  const stickPointers = new Map(); // pointerId -> スティックの状態 (スティックの上で触り始めたタッチだけ)
   let keyMask = 0;
   let lastMask = 0;
   let tapLatch = 0; // 一瞬のタップでも最低 1 フレームは押された扱いにする
   let Module = null;
+  const stickKnob = dpad.querySelector('.stick-knob');
 
-  // 十字キーの方向。ジョイスティックのように「中心から見た向き」で 4 方向を決める。
-  // 斜めは出さない (指をすべらせても 上→右 のように なめらかに切りかわる)。
-  function dpadMaskAt(x, y) {
+  // ---- ジョイスティック
+  // 触ったところが中心になる (フローティング)。中心から指をずらした向きで 4 方向を決める。
+  // 指を大きく動かしたら中心もついてくるので、反対向きへの切りかえが すぐできる。
+  function stickGeom() {
     const r = dpad.getBoundingClientRect();
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    const dx = x - cx, dy = y - cy;
-    const d = Math.hypot(dx, dy);
-    if (d > r.width * 1.1) return 0;   // 指が はなれすぎ
-    if (d < r.width * 0.08) return 0;  // 中心のくぼみは遊び
-    if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? BTN.RIGHT : BTN.LEFT;
-    return dy > 0 ? BTN.DOWN : BTN.UP;
+    return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width };
+  }
+  // スティックを触り始めたと みなす範囲 (土台の円 + 少し)
+  function onStick(x, y) {
+    const g = stickGeom();
+    return Math.hypot(x - g.cx, y - g.cy) <= g.w * 0.6;
+  }
+  function stickStart(id, x, y) {
+    stickPointers.set(id, { ox: x, oy: y, x, y, dir: 0 });
+    dpad.classList.add('active');
+  }
+  function stickMove(st, x, y) {
+    const g = stickGeom();
+    const maxR = g.w * 0.26;    // つまみが動ける はんい
+    const dead = g.w * 0.07;    // この距離までは 入力なし
+    let dx = x - st.ox, dy = y - st.oy;
+    let d = Math.hypot(dx, dy);
+    if (d > maxR) {             // 中心が 指を追いかける
+      st.ox = x - (dx / d) * maxR;
+      st.oy = y - (dy / d) * maxR;
+      dx = x - st.ox; dy = y - st.oy; d = maxR;
+    }
+    st.x = dx; st.y = dy;
+    if (d < (st.dir ? dead * 0.6 : dead)) { st.dir = 0; return; }
+    const ax = Math.abs(dx), ay = Math.abs(dy);
+    // 斜め 45° 付近で ちらつかないよう、今の向きを少し優先する
+    const keepH = st.dir === BTN.LEFT || st.dir === BTN.RIGHT;
+    const keepV = st.dir === BTN.UP || st.dir === BTN.DOWN;
+    let horiz = ax > ay;
+    if (keepH && ay < ax * 1.25) horiz = true;
+    if (keepV && ax < ay * 1.25) horiz = false;
+    st.dir = horiz ? (dx > 0 ? BTN.RIGHT : BTN.LEFT) : (dy > 0 ? BTN.DOWN : BTN.UP);
+  }
+  function stickMask() {
+    let m = 0;
+    for (const st of stickPointers.values()) m |= st.dir;
+    return m;
+  }
+  function drawStick(mask) {
+    let vx = 0, vy = 0;
+    const scale = dpad.getBoundingClientRect().width / 132 || 1;
+    const touch = [...stickPointers.values()].pop();
+    if (touch) {
+      vx = touch.x / scale; vy = touch.y / scale;
+    } else {  // キーボードで動かしたとき
+      const k = 30;
+      if (mask & BTN.LEFT) vx = -k; else if (mask & BTN.RIGHT) vx = k;
+      if (mask & BTN.UP) vy = -k; else if (mask & BTN.DOWN) vy = k;
+    }
+    stickKnob.style.transform = `translate(${vx.toFixed(1)}px, ${vy.toFixed(1)}px)`;
+    if (!stickPointers.size) dpad.classList.remove('active');
   }
 
-  // 十字キーを触り始めたと みなす範囲: 十字 (少し太め) + 腕のつけねの まるい範囲。
-  // 十字キーから はなれた所では反応しない。
-  function onDpadCross(x, y) {
-    const r = dpad.getBoundingClientRect();
-    const dx = Math.abs(x - (r.left + r.width / 2)), dy = Math.abs(y - (r.top + r.height / 2));
-    const half = r.width * 0.56, arm = r.width * 0.26;
-    if (Math.hypot(dx, dy) <= r.width * 0.42) return true;
-    return (dx <= half && dy <= arm) || (dy <= half && dx <= arm);
-  }
-
-  // onDpad: このタッチが十字キーの上で始まったか。
-  // 十字キーは「十字の上で触り始めたとき」だけ反応し、そのあと指が少しはみ出しても方向を取り続ける。
-  function maskAt(x, y, onDpad) {
-    if (onDpad) return dpadMaskAt(x, y);
+  function maskAt(x, y) {
     const el = document.elementFromPoint(x, y);
     if (!el) return 0;
     const b = el.closest('[data-btn]');
@@ -154,7 +187,7 @@
   }
 
   function currentMask() {
-    let m = keyMask;
+    let m = keyMask | stickMask();
     for (const v of pointerMasks.values()) m |= v;
     return m;
   }
@@ -167,11 +200,12 @@
     dpad.classList.toggle('p-down', !!(mask & BTN.DOWN));
     dpad.classList.toggle('p-left', !!(mask & BTN.LEFT));
     dpad.classList.toggle('p-right', !!(mask & BTN.RIGHT));
+    drawStick(mask);
   }
 
   function pushInput() {
     const mask = currentMask();
-    if (mask === lastMask) return;
+    if (mask === lastMask) { drawStick(mask); return; }
     const newly = mask & ~lastMask;
     if (newly && navigator.vibrate) navigator.vibrate(8);
     tapLatch |= newly;
@@ -185,24 +219,32 @@
     if (e.target.closest('#power, #light')) return;
     e.preventDefault();
     initAudio();
-    const startedOnDpad = onDpadCross(e.clientX, e.clientY);
-    dpadPointers.set(e.pointerId, startedOnDpad);
-    pointerMasks.set(e.pointerId, maskAt(e.clientX, e.clientY, startedOnDpad));
+    if (onStick(e.clientX, e.clientY)) {
+      stickStart(e.pointerId, e.clientX, e.clientY);
+    } else {
+      pointerMasks.set(e.pointerId, maskAt(e.clientX, e.clientY));
+    }
     pushInput();
   });
   window.addEventListener('pointermove', (e) => {
+    const st = stickPointers.get(e.pointerId);
+    if (st) {
+      stickMove(st, e.clientX, e.clientY);
+      pushInput();
+      return;
+    }
     if (!pointerMasks.has(e.pointerId)) return;
     // 指をすべらせて B→A のように押しかえられる
-    pointerMasks.set(e.pointerId, maskAt(e.clientX, e.clientY, dpadPointers.get(e.pointerId)));
+    pointerMasks.set(e.pointerId, maskAt(e.clientX, e.clientY));
     pushInput();
   }, { passive: true });
   const release = (e) => {
-    dpadPointers.delete(e.pointerId);
-    if (pointerMasks.delete(e.pointerId)) pushInput();
+    const hadStick = stickPointers.delete(e.pointerId);
+    if (pointerMasks.delete(e.pointerId) || hadStick) pushInput();
   };
   window.addEventListener('pointerup', release);
   window.addEventListener('pointercancel', release);
-  window.addEventListener('blur', () => { pointerMasks.clear(); keyMask = 0; pushInput(); });
+  window.addEventListener('blur', () => { pointerMasks.clear(); stickPointers.clear(); keyMask = 0; pushInput(); });
   document.addEventListener('contextmenu', (e) => e.preventDefault());
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('dblclick', (e) => e.preventDefault());
