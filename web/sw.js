@@ -1,6 +1,7 @@
 // オフラインでも遊べるようにするサービスワーカー。
 // 更新がすぐ反映されるよう「ネットワーク優先・失敗したらキャッシュ」。
-const CACHE = 'uriboy-v10';
+// さらに index.html の CSS / JS には build_web.sh が ?v=<版> を付けるので、古いファイルが混ざらない。
+const CACHE = 'uriboy-v11';
 const FILES = ['./', 'index.html', 'style.css', 'shell.js', 'uriboy.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png'];
 
@@ -16,13 +17,17 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  // ブラウザの HTTP キャッシュも使わず、毎回サーバーに「新しくなった？」を確かめる
+  const fresh = e.request.mode === 'navigate'
+    ? fetch(e.request.url, { cache: 'no-cache' })
+    : fetch(e.request, { cache: 'no-cache' });
   e.respondWith(
-    fetch(e.request)
+    fresh
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));
         return res;
       })
-      .catch(() => caches.match(e.request))
+      .catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
 });

@@ -12,6 +12,11 @@ rm -rf dist
 mkdir -p dist
 cp -r web/. dist/
 cp build/web/uriboy.js dist/
+# CSS / JS の URL に版をつけて、スマホのキャッシュに古いファイルが残っても混ざらないようにする
+VER="$(git rev-parse --short HEAD 2>/dev/null || date +%s)-$(date +%s)"
+sed -i -e "s|href=\"style.css\"|href=\"style.css?v=$VER\"|" \
+       -e "s|src=\"uriboy.js\"|src=\"uriboy.js?v=$VER\"|" \
+       -e "s|src=\"shell.js\"|src=\"shell.js?v=$VER\"|" dist/index.html
 # GitHub Pages で Jekyll 処理をさせない
 touch dist/.nojekyll
 echo "built -> dist/"
