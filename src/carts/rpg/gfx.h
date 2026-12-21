@@ -1,0 +1,51 @@
+// やおよろず: ドット絵 (人物・地形タイル・建物)
+#pragma once
+
+#include "../../core/screen.h"
+
+namespace uri::rpg {
+
+constexpr int kTile = 16;
+
+enum class Dir : int { Down = 0, Up = 1, Left = 2, Right = 3 };
+
+// 人物の見た目
+enum class Look : int {
+    Hero = 0,   // 主人公 (むぎわらぼうし)
+    Mom,        // おかあさん
+    Obaba,      // やしろの おばば
+    Girl,       // となりの こ
+    Farmer,     // のうかの おじさん
+    Kid,        // ちいさな こ
+    Guard,      // むらの みはりばん
+    Count,
+};
+
+// 人物 (16x20) を描く。x,y は足元のマスの左上。step: 0=立ち 1,2=歩き
+void drawPerson(Screen& s, Look look, Dir dir, int step, int x, int y);
+// メニューや会話で使う大きな顔 (人物の上半分を拡大)
+void drawPortrait(Screen& s, Look look, int x, int y, int scale);
+
+// 地形タイル (マップの文字 1 つ = 1 マス)
+//   '.' くさ  ',' くさ(模様)  '"' くさむら  ':' みち  '*' はな  'T' き  '~' みず
+//   '=' たんぼ  '#' さく  '_' だんさ(下にだけ飛び降りられる)  'o' いし
+//   'w' かべ  'W' まど付きのかべ  'f' ゆか  't' たたみ  'm' でぐちマット
+//   'k' ちゃぶだい  'b' たんす  'p' はちうえ  'u' ふとん  'h' いろり  'x' やみ
+//   ' ' (マップ外)
+void drawTile(Screen& s, char tile, int x, int y, uint32_t frame);
+bool tileSolid(char tile);
+
+// 建物
+enum class BuildingStyle : int { House = 0, Farm, Shrine };
+void drawBuilding(Screen& s, BuildingStyle style, int x, int y, int wTiles, int hTiles, int doorCol);
+
+// 鳥居 (2x3 マス相当)
+void drawTorii(Screen& s, int x, int y);
+// かんばん / ゆうびんうけ
+void drawSign(Screen& s, int x, int y);
+void drawMailbox(Screen& s, int x, int y);
+
+// タイトルロゴなどに使う小物
+const Sprite& chibigamiSprite(int frame);  // ちびがみ (ひかる たま の せいれい)
+
+}  // namespace uri::rpg

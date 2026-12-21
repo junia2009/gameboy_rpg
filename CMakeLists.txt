@@ -14,6 +14,13 @@ set(URIBOY_CORE_SOURCES
     src/core/scenes/settings_scene.cpp
     src/core/scenes/loading_scene.cpp
     src/carts/rpg/rpg_cart.cpp
+    src/carts/rpg/gfx.cpp
+    src/carts/rpg/game.cpp
+    src/carts/rpg/world.cpp
+    src/carts/rpg/ui.cpp
+    src/carts/rpg/title_scene.cpp
+    src/carts/rpg/intro_scene.cpp
+    src/carts/rpg/field_scene.cpp
 )
 
 add_library(uriboy_core STATIC ${URIBOY_CORE_SOURCES})

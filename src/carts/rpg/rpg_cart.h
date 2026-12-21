@@ -1,4 +1,4 @@
-// 新作 RPG のカセット (いまはタイトルの仮画面だけ)
+// 新作 RPG「やおよろず」のカセット
 #pragma once
 
 #include <memory>

@@ -1,0 +1,1000 @@
+#include "gfx.h"
+
+#include <array>
+#include <string_view>
+#include <vector>
+
+namespace uri::rpg {
+
+namespace {
+
+// ---------------------------------------------------------------- 共通
+Sprite makeSprite(const std::vector<std::string_view>& rows, const Pal& pal) {
+    Sprite sp;
+    sp.h = static_cast<int>(rows.size());
+    for (auto r : rows) sp.w = std::max(sp.w, static_cast<int>(r.size()));
+    sp.px.assign(static_cast<size_t>(sp.w * sp.h), kClear);
+    for (int y = 0; y < sp.h; ++y) {
+        const auto r = rows[static_cast<size_t>(y)];
+        for (int x = 0; x < static_cast<int>(r.size()); ++x) {
+            const char ch = r[static_cast<size_t>(x)];
+            int idx = -1;
+            if (ch >= '0' && ch <= '9') idx = ch - '0';
+            else if (ch >= 'a' && ch <= 'f') idx = ch - 'a' + 10;
+            if (idx >= 0) sp.px[static_cast<size_t>(y * sp.w + x)] = pal[static_cast<size_t>(idx)];
+        }
+    }
+    return sp;
+}
+
+// 16x16 のタイルを手続きで描くためのキャンバス
+struct Canvas {
+    Sprite sp;
+    explicit Canvas(Color fill, int w = kTile, int h = kTile) {
+        sp.w = w;
+        sp.h = h;
+        sp.px.assign(static_cast<size_t>(w * h), fill);
+    }
+    void p(int x, int y, Color c) {
+        if (x >= 0 && y >= 0 && x < sp.w && y < sp.h) sp.px[static_cast<size_t>(y * sp.w + x)] = c;
+    }
+    void rect(int x, int y, int w, int h, Color c) {
+        for (int j = 0; j < h; ++j)
+            for (int i = 0; i < w; ++i) p(x + i, y + j, c);
+    }
+    // ドット絵を重ねる ('.' は透明)
+    void art(int x, int y, const std::vector<std::string_view>& rows, const Pal& pal) {
+        for (size_t j = 0; j < rows.size(); ++j)
+            for (size_t i = 0; i < rows[j].size(); ++i) {
+                const char ch = rows[j][i];
+                int idx = -1;
+                if (ch >= '0' && ch <= '9') idx = ch - '0';
+                else if (ch >= 'a' && ch <= 'f') idx = ch - 'a' + 10;
+                if (idx >= 0) p(x + static_cast<int>(i), y + static_cast<int>(j), pal[static_cast<size_t>(idx)]);
+            }
+    }
+};
+
+// ---------------------------------------------------------------- 人物
+// 頭 (13 行) + からだ (7 行) = 16x20。
+// 1 りんかく 2 はだ 3 はだのかげ 4 かみ 5 ぼうし 6 ぼうしのリボン 7 ふく 8 ふくのかげ
+// 9 ズボン a ズボンのかげ c くつ
+using Rows = std::vector<std::string_view>;
+
+const Rows kHatDown = {
+    "................",
+    ".....111111.....",
+    "....15555551....",
+    "....15555551....",
+    "...1666666661...",
+    ".11555555555511.",
+    "1555555555555551",
+    ".11444444444411.",
+    "..142222222241..",
+    "..142122221241..",
+    "..142122221241..",
+    "..132222222231..",
+    "...1132222311...",
+};
+const Rows kHatUp = {
+    "................",
+    ".....111111.....",
+    "....15555551....",
+    "....15555551....",
+    "...1666666661...",
+    ".11555555555511.",
+    "1555555555555551",
+    ".11444444444411.",
+    "..144444444441..",
+    "..144444444441..",
+    "..144444444441..",
+    "..144444444441..",
+    "...1144444411...",
+};
+const Rows kHatSide = {
+    "................",
+    ".....111111.....",
+    "....15555551....",
+    "....15555551....",
+    "...1666666661...",
+    ".11555555555511.",
+    "1555555555555551",
+    ".11444444444411.",
+    "..122244444441..",
+    "..121244444441..",
+    "..121244444441..",
+    "..132224444441..",
+    "...1132244411...",
+};
+const Rows kHairDown = {
+    "................",
+    "....11111111....",
+    "...1444444441...",
+    "..144444444441..",
+    "..144444444441..",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14442222224441.",
+    ".14422222222441.",
+    ".14212222221241.",
+    ".14212222221241.",
+    ".14322222222341.",
+    "..113222222311..",
+};
+const Rows kHairUp = {
+    "................",
+    "....11111111....",
+    "...1444444441...",
+    "..144444444441..",
+    "..144444444441..",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    "..114444444411..",
+};
+const Rows kHairSide = {
+    "................",
+    "....11111111....",
+    "...1444444441...",
+    "..144444444441..",
+    "..144444444441..",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".12224444444441.",
+    ".12222444444441.",
+    ".12122444444441.",
+    ".12122444444441.",
+    ".13222444444441.",
+    "..113224444411..",
+};
+// おだんご頭 (おばば)
+const Rows kBunDown = {
+    "......1111......",
+    ".....144441.....",
+    "....11444411....",
+    "..114444444411..",
+    "..144444444441..",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14442222224441.",
+    ".14422222222441.",
+    ".14211222211241.",
+    ".14222222222241.",
+    ".14322222222341.",
+    "..113222222311..",
+};
+const Rows kBunUp = {
+    "......1111......",
+    ".....144441.....",
+    "....11444411....",
+    "..114444444411..",
+    "..144444444441..",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    "..114444444411..",
+};
+const Rows kBunSide = {
+    "......1111......",
+    ".....144441.....",
+    "....11444411....",
+    "..114444444411..",
+    "..144444444441..",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".12224444444441.",
+    ".12222444444441.",
+    ".12112444444441.",
+    ".12222444444441.",
+    ".13222444444441.",
+    "..113224444411..",
+};
+
+const Rows kBodyFront = {
+    "...1177777711...",
+    "..178777777871..",
+    ".12187777778121.",
+    ".11188888888111.",
+    "...1999999991...",
+    "...19aa11aa91...",
+    "...1cc1..1cc1...",
+};
+const Rows kBodyFrontWalk = {
+    "...1177777711...",
+    "..178777777871..",
+    ".12187777778121.",
+    ".11188888888111.",
+    "...1999999991...",
+    "...19aa11cc1....",
+    "...1cc1.........",
+};
+const Rows kBodySide = {
+    "....11777711....",
+    "....17777781....",
+    "....17722781....",
+    "....18888881....",
+    "....19999991....",
+    ".....19a91......",
+    "....1ccc1.......",
+};
+const Rows kBodySideWalk = {
+    "....11777711....",
+    "...177777781....",
+    "...122777781....",
+    "....18888881....",
+    "....19999991....",
+    "....19a119a1....",
+    "...1cc1..1cc1...",
+};
+
+Rows concat(const Rows& a, const Rows& b) {
+    Rows r = a;
+    r.insert(r.end(), b.begin(), b.end());
+    return r;
+}
+
+Pal personPal(Look look) {
+    const Color out = hex(0x302830);
+    Color skin = hex(0xF8D0A8), skinS = hex(0xE0A078);
+    Color hair = hex(0x503020), hat = hex(0xF0D068), band = hex(0xD04040);
+    Color shirt = hex(0xF8F8F8), shirtS = hex(0xC0C8D8), pants = hex(0x3868B8), pantsS = hex(0x284890);
+    Color shoes = hex(0xD04040);
+    switch (look) {
+        case Look::Hero: break;
+        case Look::Mom:
+            hair = hex(0x804830); shirt = hex(0xF0A0B8); shirtS = hex(0xD07890);
+            pants = hex(0xF8F0E0); pantsS = hex(0xD8C8B0); shoes = hex(0x806050);
+            break;
+        case Look::Obaba:
+            hair = hex(0xD8D8E0); shirt = hex(0x8860A8); shirtS = hex(0x684888);
+            pants = hex(0x685080); pantsS = hex(0x503868); shoes = hex(0x504040);
+            break;
+        case Look::Girl:
+            hair = hex(0x282838); shirt = hex(0xF8E060); shirtS = hex(0xD0B040);
+            pants = hex(0xE86080); pantsS = hex(0xC04060); shoes = hex(0xF8F8F8);
+            break;
+        case Look::Farmer:
+            skin = hex(0xE8B080); skinS = hex(0xC08858); hair = hex(0x383030);
+            shirt = hex(0x6890C0); shirtS = hex(0x4870A0); pants = hex(0xA08860); pantsS = hex(0x806840);
+            shoes = hex(0x504030);
+            break;
+        case Look::Kid:
+            hair = hex(0xC06830); shirt = hex(0x70C060); shirtS = hex(0x50A040);
+            pants = hex(0x4060A0); pantsS = hex(0x304880); shoes = hex(0xE04040);
+            break;
+        case Look::Guard:
+            hair = hex(0x202020); shirt = hex(0x405890); shirtS = hex(0x304070);
+            pants = hex(0x303850); pantsS = hex(0x202838); shoes = hex(0x202020);
+            break;
+        case Look::Count: break;
+    }
+    return {kClear, out, skin, skinS, hair, hat, band, shirt, shirtS, pants, pantsS, kClear, shoes, kClear, kClear, kClear};
+}
+
+// [look][0 下立ち,1 下歩き,2 上立ち,3 上歩き,4 横立ち,5 横歩き]
+const std::array<std::array<Sprite, 6>, static_cast<size_t>(Look::Count)>& personSprites() {
+    static const auto sprites = [] {
+        std::array<std::array<Sprite, 6>, static_cast<size_t>(Look::Count)> out;
+        for (int l = 0; l < static_cast<int>(Look::Count); ++l) {
+            const Look look = static_cast<Look>(l);
+            const Pal pal = personPal(look);
+            const Rows* down = &kHairDown;
+            const Rows* up = &kHairUp;
+            const Rows* side = &kHairSide;
+            if (look == Look::Hero) { down = &kHatDown; up = &kHatUp; side = &kHatSide; }
+            if (look == Look::Obaba) { down = &kBunDown; up = &kBunUp; side = &kBunSide; }
+            auto& o = out[static_cast<size_t>(l)];
+            o[0] = makeSprite(concat(*down, kBodyFront), pal);
+            o[1] = makeSprite(concat(*down, kBodyFrontWalk), pal);
+            o[2] = makeSprite(concat(*up, kBodyFront), pal);
+            o[3] = makeSprite(concat(*up, kBodyFrontWalk), pal);
+            o[4] = makeSprite(concat(*side, kBodySide), pal);
+            o[5] = makeSprite(concat(*side, kBodySideWalk), pal);
+        }
+        return out;
+    }();
+    return sprites;
+}
+
+// ---------------------------------------------------------------- 地形
+namespace col {
+constexpr Color G0 = hex(0x80C868);  // くさ
+constexpr Color G1 = hex(0x60A850);  // くさ (こい)
+constexpr Color G2 = hex(0xA0E088);  // くさ (あかるい)
+constexpr Color P0 = hex(0xE8D098);  // みち
+constexpr Color P1 = hex(0xD0B478);
+constexpr Color P2 = hex(0xF4E4B8);
+constexpr Color W0 = hex(0x5898E0);  // みず
+constexpr Color W1 = hex(0x88C0F8);
+constexpr Color W2 = hex(0x4078C8);
+constexpr Color WD = hex(0x8A5A38);  // き (もくざい)
+constexpr Color WDd = hex(0x603820);
+constexpr Color WDl = hex(0xB07C50);
+}  // namespace col
+
+void grassBase(Canvas& c, int variant) {
+    using namespace col;
+    // 「ノ」の字の草をちらす
+    const int pts[2][3][2] = {{{2, 3}, {10, 10}, {12, 2}}, {{5, 6}, {1, 12}, {11, 13}}};
+    for (const auto& pt : pts[variant & 1]) {
+        c.p(pt[0], pt[1] + 1, G1);
+        c.p(pt[0] + 1, pt[1], G1);
+        c.p(pt[0] + 2, pt[1] + 1, G1);
+        c.p(pt[0] + 1, pt[1] + 1, G2);
+    }
+}
+
+Sprite tileGrass(int variant) {
+    Canvas c(col::G0);
+    grassBase(c, variant);
+    return c.sp;
+}
+
+Sprite tileTallGrass() {
+    using namespace col;
+    Canvas c(G0);
+    const Pal pal = {kClear, hex(0x307838), hex(0x48A048), hex(0x68C058), hex(0x90D878)};
+    c.art(0, 0, {
+        "................",
+        "..3....3....3...",
+        ".34...343..34...",
+        ".343..343..343..",
+        "13431.2431.3431.",
+        "1243112431124311",
+        "1242112421124211",
+        "1122111221112211",
+        ".......3.......3",
+        "..3...343..3..34",
+        ".343..343.343.34",
+        "1343113431343131",
+        "1243112431243124",
+        "1242112421242124",
+        "1122111221122112",
+        "1111111111111111",
+    }, pal);
+    return c.sp;
+}
+
+Sprite tilePath() {
+    using namespace col;
+    Canvas c(P0);
+    const int d[][2] = {{2, 2}, {9, 4}, {13, 9}, {5, 11}, {11, 14}, {1, 8}};
+    for (const auto& p : d) {
+        c.p(p[0], p[1], P1);
+        c.p(p[0] + 1, p[1], P2);
+    }
+    return c.sp;
+}
+
+Sprite tileFlowers(int frame) {
+    Canvas c(col::G0);
+    grassBase(c, 1);
+    const Pal pal = {kClear, hex(0xF05868), hex(0xFFF0A0), hex(0xFFFFFF), hex(0x60A850), hex(0xF8C040)};
+    const int sway = frame & 1;
+    // あかい はな と しろい はな
+    c.art(1 + sway, 1, {".1.", "121", ".1.", ".4."}, pal);
+    c.art(9 - sway, 3, {".3.", "353", ".3.", ".4."}, pal);
+    c.art(4 - sway, 9, {".3.", "353", ".3.", ".4."}, pal);
+    c.art(11 + sway, 10, {".1.", "121", ".1.", ".4."}, pal);
+    return c.sp;
+}
+
+Sprite tileTree() {
+    Canvas c(col::G0);
+    const Pal pal = {kClear, hex(0x184828), hex(0x286838), hex(0x3C8A48), hex(0x58A858), hex(0x80C870),
+                     hex(0x6A4428), hex(0x8A6038), hex(0x4A8040)};
+    c.art(0, 0, {
+        "....11111111....",
+        "..112334454311..",
+        ".12334455543321.",
+        ".12334555544321.",
+        "1233344554433321",
+        "1223334444333221",
+        "1233334433343321",
+        "1223344433443221",
+        "1222334443433221",
+        ".12223333332221.",
+        ".11222222222211.",
+        "..111222222111..",
+        "....11677611....",
+        ".....167761.....",
+        "...881677618....",
+        "....8816618.8...",
+    }, pal);
+    return c.sp;
+}
+
+Sprite tileWater(int frame) {
+    using namespace col;
+    Canvas c(W0);
+    const int o = (frame & 3) * 4;
+    for (int i = 0; i < 4; ++i) {
+        const int x = (o + i * 5) % 16;
+        const int y = 2 + i * 4;
+        c.p(x, y, W1);
+        c.p((x + 1) % 16, y, W1);
+        c.p((x + 2) % 16, y - 1, W1);
+        c.p((x + 8) % 16, y + 1, W2);
+        c.p((x + 9) % 16, y + 1, W2);
+    }
+    return c.sp;
+}
+
+Sprite tilePaddy(int frame) {
+    Canvas c(hex(0x80A8A8));
+    const Pal pal = {kClear, hex(0x3C8040), hex(0x60A848), hex(0x98D068), hex(0xA8C8C8)};
+    const int sway = frame & 1;
+    for (int j = 0; j < 2; ++j)
+        for (int i = 0; i < 3; ++i) {
+            const int x = 1 + i * 5 + (j ? 2 : 0);
+            const int y = 1 + j * 8;
+            c.art(x, y, {sway ? ".3.." : "..3.", ".23.", ".22.", "1221", ".44."}, pal);
+        }
+    // あぜ (へり)
+    for (int x = 0; x < 16; ++x) c.p(x, 15, hex(0x907040));
+    return c.sp;
+}
+
+Sprite tileFence() {
+    using namespace col;
+    Canvas c(G0);
+    grassBase(c, 0);
+    const Pal pal = {kClear, hex(0x503018), WDd, WD, WDl};
+    c.art(0, 2, {
+        ".1111.......1111",
+        ".1431.......1431",
+        "1111111111111111",
+        "4444444444444444",
+        "3333333333333333",
+        "1111111111111111",
+        ".1331.......1331",
+        "1111111111111111",
+        "4444444444444444",
+        "3333333333333333",
+        "1111111111111111",
+        ".1331.......1331",
+        ".1221.......1221",
+    }, pal);
+    return c.sp;
+}
+
+Sprite tileLedge() {
+    using namespace col;
+    Canvas c(G0);
+    grassBase(c, 0);
+    const Pal pal = {kClear, hex(0x406830), hex(0x5A9048), hex(0x78B060), G0};
+    c.art(0, 9, {
+        "3333333333333333",
+        "2222222222222222",
+        "1212121212121212",
+        "2222222222222222",
+        "1111111111111111",
+        "4444444444444444",
+        "4444444444444444",
+    }, pal);
+    return c.sp;
+}
+
+Sprite tileRock() {
+    Canvas c(col::G0);
+    grassBase(c, 1);
+    const Pal pal = {kClear, hex(0x383840), hex(0x707078), hex(0x9898A0), hex(0xC0C0C8), hex(0x60A850)};
+    c.art(0, 1, {
+        "....111111......",
+        "..1133443311....",
+        ".133444433221...",
+        ".1334443332221..",
+        "13334333322221..",
+        "13333332222221..",
+        "12333322222211..",
+        "12233222222121..",
+        "122222222212211.",
+        ".12222222122211.",
+        ".11122222222211.",
+        "5551111111111555",
+    }, pal);
+    return c.sp;
+}
+
+// --- 室内
+Sprite tileWall(bool window) {
+    Canvas c(hex(0xF0E2C0));
+    // しっくいのかべ + したの はめいた
+    for (int x = 0; x < 16; ++x) {
+        c.p(x, 0, hex(0x8A5A38));
+        c.p(x, 1, hex(0xB07C50));
+        for (int y = 10; y < 16; ++y) c.p(x, y, (x % 4 == 0) ? hex(0x8A5A38) : hex(0xB88858));
+        c.p(x, 10, hex(0x603820));
+    }
+    if (window) {
+        c.rect(3, 2, 10, 7, hex(0x603820));
+        c.rect(4, 3, 8, 5, hex(0xA8D8F8));
+        c.rect(4, 3, 3, 2, hex(0xE0F4FF));
+        c.rect(7, 3, 1, 5, hex(0x603820));
+        c.rect(4, 5, 8, 1, hex(0x603820));
+    }
+    return c.sp;
+}
+
+Sprite tileFloor() {
+    Canvas c(hex(0xD8A868));
+    for (int y = 0; y < 16; y += 4) {
+        for (int x = 0; x < 16; ++x) c.p(x, y + 3, hex(0xB88848));
+        const int seam = (y / 4 % 2) ? 5 : 12;
+        c.p(seam, y, hex(0xB88848));
+        c.p(seam, y + 1, hex(0xB88848));
+        c.p(seam, y + 2, hex(0xB88848));
+        c.p(seam + 2, y + 1, hex(0xE8C088));
+    }
+    return c.sp;
+}
+
+Sprite tileTatami() {
+    Canvas c(hex(0xC8D088));
+    for (int y = 1; y < 16; y += 2)
+        for (int x = 0; x < 16; ++x) c.p(x, y, hex(0xB4BC74));
+    for (int x = 0; x < 16; ++x) c.p(x, 15, hex(0x4A6848));  // へり
+    for (int y = 0; y < 16; ++y) c.p(15, y, hex(0x8A9858));
+    return c.sp;
+}
+
+Sprite tileMat() {
+    Canvas base(hex(0xD8A868));
+    Sprite floor = tileFloor();
+    base.sp = floor;
+    const Pal pal = {kClear, hex(0x803030), hex(0xD05848), hex(0xF08870), hex(0xF8D890)};
+    base.art(0, 3, {
+        "1111111111111111",
+        "1222222222222221",
+        "1244344344344321",
+        "1232232232232321",
+        "1222222222222221",
+        "1244344344344321",
+        "1232232232232321",
+        "1222222222222221",
+        "1111111111111111",
+    }, pal);
+    return base.sp;
+}
+
+Sprite onFloor(const std::vector<std::string_view>& art, const Pal& pal, bool tatami = false) {
+    Canvas c(0);
+    c.sp = tatami ? tileTatami() : tileFloor();
+    c.art(0, 0, art, pal);
+    return c.sp;
+}
+
+Sprite tileTable() {
+    const Pal pal = {kClear, hex(0x402010), hex(0x7A4828), hex(0xA06838), hex(0xC88850), hex(0xF8F8F8),
+                     hex(0x6890C0)};
+    return onFloor({
+        "................",
+        "................",
+        "...11111111.....",
+        ".11444444441....",
+        "1344455444431...",
+        "1344566444431...",
+        "1334444444331...",
+        ".133333333331...",
+        ".11111111111....",
+        "..12.....12.....",
+        "..12.....12.....",
+        "...1......1.....",
+        "................",
+        "................",
+        "................",
+        "................",
+    }, pal, true);
+}
+
+Sprite tileChest() {
+    const Pal pal = {kClear, hex(0x301808), hex(0x6A3818), hex(0x8A5028), hex(0xA86838), hex(0xE0B048)};
+    return onFloor({
+        "1111111111111111",
+        "1444444444444441",
+        "1433333333333341",
+        "1111111111111111",
+        "1433335533333341",
+        "1422222222222241",
+        "1111111111111111",
+        "1433335533333341",
+        "1422222222222241",
+        "1111111111111111",
+        "1433335533333341",
+        "1422222222222241",
+        "1111111111111111",
+        ".12..........21.",
+        ".11..........11.",
+        "................",
+    }, pal);
+}
+
+Sprite tilePlant() {
+    const Pal pal = {kClear, hex(0x204820), hex(0x3C8040), hex(0x68B058), hex(0x9AD878), hex(0x904830),
+                     hex(0xC06840), hex(0x602818)};
+    return onFloor({
+        "......1.1.......",
+        "....1141341.....",
+        "...13443441.....",
+        "..1343234431....",
+        "..13234324431...",
+        ".132123123231...",
+        "..12212222121...",
+        "...1112111......",
+        "....777777......",
+        "...76666667.....",
+        "...75656567.....",
+        "...76666667.....",
+        "....766667......",
+        "....777777......",
+        "................",
+        "................",
+    }, pal);
+}
+
+Sprite tileFuton() {
+    const Pal pal = {kClear, hex(0x403060), hex(0x6070C0), hex(0x8898E0), hex(0xF8F8F8), hex(0xD0D0E0),
+                     hex(0xF0A0A0)};
+    return onFloor({
+        "................",
+        ".11111111111111.",
+        ".14444444444441.",
+        ".14455555554441.",
+        ".14444444444441.",
+        ".11111111111111.",
+        ".12323232323231.",
+        ".13232362323231.",
+        ".12323232326231.",
+        ".13262323232321.",
+        ".12323232323231.",
+        ".13232326232321.",
+        ".12323232323231.",
+        ".11111111111111.",
+        "................",
+        "................",
+    }, pal, true);
+}
+
+Sprite tileHearth() {
+    const Pal pal = {kClear, hex(0x281810), hex(0x6A3818), hex(0x909090), hex(0xB8B0A8), hex(0x303038),
+                     hex(0xF08030), hex(0xF8D040), hex(0x505058)};
+    return onFloor({
+        "1111111111111111",
+        "1222222222222221",
+        "1244444444444421",
+        "1244448888444421",
+        "1244485555844421",
+        "1244855555584421",
+        "1244855555584421",
+        "1244485555844421",
+        "1244444664444421",
+        "1244446776444421",
+        "1244444664444421",
+        "1244344443344421",
+        "1244444444444421",
+        "1222222222222221",
+        "1111111111111111",
+        "................",
+    }, pal, true);
+}
+
+struct TileSet {
+    Sprite grass[2], tallGrass, path, flowers[2], tree, water[4], paddy[2], fence, ledge, rock;
+    Sprite wall, wallWindow, floor, tatami, mat, table, chest, plant, futon, hearth;
+};
+
+const TileSet& tiles() {
+    static const TileSet t = [] {
+        TileSet s;
+        s.grass[0] = tileGrass(0);
+        s.grass[1] = tileGrass(1);
+        s.tallGrass = tileTallGrass();
+        s.path = tilePath();
+        s.flowers[0] = tileFlowers(0);
+        s.flowers[1] = tileFlowers(1);
+        s.tree = tileTree();
+        for (int i = 0; i < 4; ++i) s.water[i] = tileWater(i);
+        s.paddy[0] = tilePaddy(0);
+        s.paddy[1] = tilePaddy(1);
+        s.fence = tileFence();
+        s.ledge = tileLedge();
+        s.rock = tileRock();
+        s.wall = tileWall(false);
+        s.wallWindow = tileWall(true);
+        s.floor = tileFloor();
+        s.tatami = tileTatami();
+        s.mat = tileMat();
+        s.table = tileTable();
+        s.chest = tileChest();
+        s.plant = tilePlant();
+        s.futon = tileFuton();
+        s.hearth = tileHearth();
+        return s;
+    }();
+    return t;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- 人物
+void drawPerson(Screen& s, Look look, Dir dir, int step, int x, int y) {
+    const auto& sp = personSprites()[static_cast<size_t>(look)];
+    const int top = y - 4;  // 頭がひとつ上のマスに 4 ドットはみ出す
+    // かげ
+    s.blendRect(x + 3, y + 13, 10, 2, hex(0x000000), 5);
+    switch (dir) {
+        case Dir::Down:
+            s.blit(step ? sp[1] : sp[0], x, top, {.flipX = step == 2});
+            break;
+        case Dir::Up:
+            s.blit(step ? sp[3] : sp[2], x, top, {.flipX = step == 2});
+            break;
+        case Dir::Left:
+            s.blit(step ? sp[5] : sp[4], x, top);
+            break;
+        case Dir::Right:
+            s.blit(step ? sp[5] : sp[4], x, top, {.flipX = true});
+            break;
+    }
+}
+
+void drawPortrait(Screen& s, Look look, int x, int y, int scale) {
+    const Sprite& sp = personSprites()[static_cast<size_t>(look)][0];
+    for (int j = 0; j < 16; ++j)
+        for (int i = 0; i < sp.w; ++i) {
+            const Color c = sp.at(i, j);
+            if (c & kClear) continue;
+            s.fillRect(x + i * scale, y + j * scale, scale, scale, c);
+        }
+}
+
+// ---------------------------------------------------------------- 地形
+bool tileSolid(char t) {
+    switch (t) {
+        case 'T': case '~': case '=': case '#': case 'o': case '_':
+        case 'w': case 'W': case 'k': case 'b': case 'p': case 'h': case 'x': case ' ':
+            return true;
+        default:
+            return false;
+    }
+}
+
+void drawTile(Screen& s, char t, int x, int y, uint32_t frame) {
+    const TileSet& ts = tiles();
+    const Sprite* sp = nullptr;
+    // 位置で模様を少し変える
+    const int v = ((x >> 4) * 7 + (y >> 4) * 3) & 1;
+    switch (t) {
+        case '.': sp = &ts.grass[0]; break;
+        case ',': sp = &ts.grass[1]; break;
+        case '"': sp = &ts.tallGrass; break;
+        case ':': sp = &ts.path; break;
+        case '*': sp = &ts.flowers[((frame / 32) + v) & 1]; break;
+        case 'T': sp = &ts.tree; break;
+        case '~': sp = &ts.water[(frame / 16) & 3]; break;
+        case '=': sp = &ts.paddy[((frame / 40) + v) & 1]; break;
+        case '#': sp = &ts.fence; break;
+        case '_': sp = &ts.ledge; break;
+        case 'o': sp = &ts.rock; break;
+        case 'w': sp = &ts.wall; break;
+        case 'W': sp = &ts.wallWindow; break;
+        case 'f': sp = &ts.floor; break;
+        case 't': sp = &ts.tatami; break;
+        case 'm': sp = &ts.mat; break;
+        case 'k': sp = &ts.table; break;
+        case 'b': sp = &ts.chest; break;
+        case 'p': sp = &ts.plant; break;
+        case 'u': sp = &ts.futon; break;
+        case 'h': sp = &ts.hearth; break;
+        default:
+            s.fillRect(x, y, kTile, kTile, hex(0x101018));
+            return;
+    }
+    s.blit(*sp, x, y, {.solid = kClear});
+}
+
+// ---------------------------------------------------------------- 建物
+void drawBuilding(Screen& s, BuildingStyle style, int x, int y, int wTiles, int hTiles, int doorCol) {
+    const int W = wTiles * kTile;
+    const int H = hTiles * kTile;
+    const int wallH = 26;
+    const int roofH = H - wallH;
+
+    Color r0, r1, r2, rOut;
+    switch (style) {
+        case BuildingStyle::House:
+            r0 = hex(0x5A6C90); r1 = hex(0x7A8CB0); r2 = hex(0x44547A); rOut = hex(0x283048);
+            break;
+        case BuildingStyle::Farm:
+            r0 = hex(0xC8A060); r1 = hex(0xE0C080); r2 = hex(0xA07C40); rOut = hex(0x5A4020);
+            break;
+        case BuildingStyle::Shrine:
+        default:
+            r0 = hex(0x4E9A88); r1 = hex(0x78C0A8); r2 = hex(0x3A7868); rOut = hex(0x1E3C38);
+            break;
+    }
+    const bool shrine = style == BuildingStyle::Shrine;
+    const Color wall = shrine ? hex(0xF4E8D0) : hex(0xF0ECE0);
+    const Color wood = hex(0x8A5A38);
+    const Color woodD = hex(0x5A3420);
+    const Color pillar = shrine ? hex(0xD84830) : wood;
+
+    // --- かべ
+    const int wy = y + roofH;
+    s.fillRect(x + 2, wy, W - 4, wallH, wall);
+    s.fillRect(x + 2, wy, 3, wallH, pillar);
+    s.fillRect(x + W - 5, wy, 3, wallH, pillar);
+    for (int c = 1; c < wTiles; ++c)
+        if (c != doorCol && c != doorCol + 1) s.fillRect(x + c * kTile - 1, wy, 2, wallH - 4, pillar);
+    s.fillRect(x + 2, wy + 9, W - 4, 2, wood);
+    s.fillRect(x + 2, y + H - 4, W - 4, 4, hex(0x9898A0));  // どだい
+    s.hline(x + 2, y + H - 4, W - 4, hex(0x707078));
+    // まど (こうし)
+    for (int c = 0; c < wTiles; ++c) {
+        if (c == doorCol || (c % 2) == (doorCol % 2)) continue;
+        const int wx = x + c * kTile + 3;
+        s.fillRect(wx, wy + 12, 10, 8, woodD);
+        s.fillRect(wx + 1, wy + 13, 8, 6, shrine ? hex(0xF8E8A8) : hex(0xF8F0D0));
+        for (int i = 2; i < 9; i += 2) s.vline(wx + i, wy + 13, 6, woodD);
+    }
+    // とびら
+    {
+        const int dx = x + doorCol * kTile + 1;
+        const int dy = wy + 4;
+        const int dh = y + H - 4 - dy;
+        s.fillRect(dx, dy, 14, dh, woodD);
+        if (shrine) {
+            s.fillRect(dx + 1, dy + 1, 12, dh - 1, hex(0xC89838));
+            for (int i = 3; i < 12; i += 3) s.vline(dx + i, dy + 1, dh - 1, hex(0x8A6020));
+            for (int j = 4; j < dh; j += 4) s.hline(dx + 1, dy + j, 12, hex(0x8A6020));
+        } else {
+            s.fillRect(dx + 1, dy + 1, 6, dh - 1, hex(0xF0E4C0));
+            s.fillRect(dx + 7, dy + 1, 6, dh - 1, hex(0xE4D4A8));
+            s.vline(dx + 7, dy + 1, dh - 1, woodD);
+            for (int j = 4; j < dh; j += 4) {
+                s.hline(dx + 1, dy + j, 12, hex(0xB08858));
+            }
+            s.vline(dx + 4, dy + 1, dh - 1, hex(0xB08858));
+            s.vline(dx + 10, dy + 1, dh - 1, hex(0xB08858));
+        }
+    }
+
+    // --- やね
+    const int inset0 = shrine ? W / 5 : W / 6;
+    for (int r = 0; r < roofH; ++r) {
+        const int inset = (roofH - 1 - r) * inset0 / std::max(1, roofH - 1);
+        const int lx = x + inset;
+        const int rw = W - inset * 2;
+        Color c = r0;
+        if (style == BuildingStyle::Farm) {
+            c = (r % 3 == 0) ? r2 : r0;
+        } else {
+            if (r % 4 == 3) c = r2;
+            else if (r % 4 == 0) c = r1;
+        }
+        s.hline(lx, y + r, rw, c);
+        s.pset(lx, y + r, rOut);
+        s.pset(lx + rw - 1, y + r, rOut);
+        if (style == BuildingStyle::Farm) {
+            // かやぶきの すじ
+            for (int i = (r * 5) % 7; i < rw; i += 7) s.pset(lx + i, y + r, r2);
+        } else if (r % 4 != 3) {
+            // かわらの つなぎめ
+            for (int i = ((r / 4) % 2) * 3 + 2; i < rw - 1; i += 6) s.pset(lx + i, y + r, r2);
+        }
+    }
+    // むね (いちばん上)
+    const int ridgeL = x + inset0;
+    const int ridgeW = W - inset0 * 2;
+    s.fillRect(ridgeL - 2, y - 2, ridgeW + 4, 4, rOut);
+    s.hline(ridgeL - 1, y - 1, ridgeW + 2, style == BuildingStyle::Farm ? hex(0x7A5830) : r2);
+    // のき (いちばん下) と かげ
+    s.hline(x, y + roofH - 1, W, rOut);
+    s.blendRect(x + 2, wy, W - 4, 3, 0, 6);
+    if (shrine) {
+        // そりあがった のきさき
+        s.fillRect(x - 2, y + roofH - 4, 3, 3, rOut);
+        s.fillRect(x + W - 1, y + roofH - 4, 3, 3, rOut);
+        // しめなわ と しで
+        const int ry = wy + 1;
+        for (int i = 0; i < W - 12; ++i) {
+            const int yy = ry + static_cast<int>(2 * (1 - ((i - (W - 12) / 2) * (i - (W - 12) / 2)) /
+                                                       static_cast<float>(((W - 12) / 2) * ((W - 12) / 2))));
+            s.pset(x + 6 + i, yy, hex(0xE8D8A0));
+            s.pset(x + 6 + i, yy + 1, hex(0xC8B070));
+        }
+        for (int i = 1; i < 4; ++i) {
+            const int sx = x + 6 + i * (W - 12) / 4;
+            s.fillRect(sx, ry + 4, 2, 2, hex(0xFFFFFF));
+            s.fillRect(sx + 1, ry + 6, 2, 2, hex(0xFFFFFF));
+            s.fillRect(sx, ry + 8, 2, 2, hex(0xFFFFFF));
+        }
+    }
+}
+
+void drawTorii(Screen& s, int x, int y) {
+    // 48x48: はしら 2 本と かさぎ
+    const Color red = hex(0xE04830), redD = hex(0xA83020), black = hex(0x302830);
+    s.fillRect(x - 2, y + 2, 52, 5, black);       // かさぎ
+    s.fillRect(x - 4, y + 1, 4, 3, black);
+    s.fillRect(x + 48, y + 1, 4, 3, black);
+    s.fillRect(x + 1, y + 7, 46, 4, red);         // しまぎ
+    s.hline(x + 1, y + 10, 46, redD);
+    s.fillRect(x + 4, y + 16, 40, 4, red);        // ぬき
+    s.hline(x + 4, y + 19, 40, redD);
+    s.fillRect(x + 21, y + 11, 6, 5, redD);       // がくづか
+    for (int px : {x + 7, x + 35}) {
+        s.fillRect(px, y + 11, 6, 37, red);
+        s.vline(px + 5, y + 11, 37, redD);
+        s.vline(px, y + 11, 37, hex(0xF07858));
+        s.fillRect(px - 1, y + 43, 8, 5, black);  // ねもと
+    }
+}
+
+void drawSign(Screen& s, int x, int y) {
+    s.blendRect(x + 4, y + 13, 8, 2, 0, 5);
+    s.fillRect(x + 7, y + 8, 2, 7, hex(0x5A3420));
+    s.fillRect(x + 1, y + 1, 14, 9, hex(0x5A3420));
+    s.fillRect(x + 2, y + 2, 12, 7, hex(0xC89060));
+    s.hline(x + 4, y + 4, 8, hex(0x8A5A38));
+    s.hline(x + 4, y + 6, 6, hex(0x8A5A38));
+}
+
+void drawMailbox(Screen& s, int x, int y) {
+    s.blendRect(x + 4, y + 13, 8, 2, 0, 5);
+    s.fillRect(x + 7, y + 9, 2, 6, hex(0x404048));
+    s.fillRect(x + 3, y - 1, 10, 11, hex(0x802020));
+    s.fillRect(x + 4, y, 8, 9, hex(0xE04040));
+    s.hline(x + 4, y, 8, hex(0xF88070));
+    s.fillRect(x + 5, y + 3, 6, 1, hex(0x401010));
+}
+
+const Sprite& chibigamiSprite(int frame) {
+    static const Pal pal = {kClear, hex(0x405060), hex(0xFFFFFF), hex(0xD8E8F0), hex(0x48A048),
+                            hex(0x80D068), hex(0xF8A0B0), hex(0x303040)};
+    static const Sprite s[2] = {
+        Sprite::fromArt({
+            ".......54.......",
+            "......5544......",
+            ".......4........",
+            ".....11111......",
+            "...112222211....",
+            "..12222222221...",
+            "..12272227221...",
+            ".1222722272221..",
+            ".1262222222621..",
+            ".1222227222221..",
+            ".1322222222231..",
+            "..13322222331...",
+            "...113333311....",
+            ".....11111......",
+        }, pal),
+        Sprite::fromArt({
+            "......45........",
+            ".....4455.......",
+            ".......4........",
+            ".....11111......",
+            "...112222211....",
+            "..12222222221...",
+            "..12222222221...",
+            ".1227722277221..",
+            ".1262222222621..",
+            ".1222227222221..",
+            ".1322222222231..",
+            "..13322222331...",
+            "...113333311....",
+            ".....11111......",
+        }, pal),
+    };
+    return s[frame & 1];
+}
+
+}  // namespace uri::rpg

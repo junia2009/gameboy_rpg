@@ -1,0 +1,598 @@
+// フィールド: 町や家の中を歩く・はなす・メニュー・レポート
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "../../core/console.h"
+#include "scenes.h"
+#include "ui.h"
+#include "world.h"
+
+namespace uri::rpg {
+
+namespace {
+
+constexpr int kPlayerScreenX = 7 * kTile;   // 主人公は 画面の まんなか
+constexpr int kPlayerScreenY = 136;
+
+int dirDx(Dir d) { return d == Dir::Left ? -1 : d == Dir::Right ? 1 : 0; }
+int dirDy(Dir d) { return d == Dir::Up ? -1 : d == Dir::Down ? 1 : 0; }
+Dir opposite(Dir d) {
+    switch (d) {
+        case Dir::Down: return Dir::Up;
+        case Dir::Up: return Dir::Down;
+        case Dir::Left: return Dir::Right;
+        case Dir::Right: return Dir::Left;
+    }
+    return Dir::Down;
+}
+
+struct Actor {
+    int x = 0, y = 0;       // いる (むかっている) マス
+    Dir dir = Dir::Down;
+    Look look = Look::Hero;
+    int remain = 0;         // 移動中: のこりのドット数
+    int speed = 1;          // 1 フレームに すすむ ドット数
+    int span = kTile;       // 1 回の移動の きょり (ジャンプは 32)
+    bool parity = false;    // 足を交互に出す
+    bool jumping = false;
+    // NPC 用
+    const NpcDef* def = nullptr;
+    int homeX = 0, homeY = 0;
+    int timer = 0;
+
+    bool moving() const { return remain > 0; }
+    int px() const { return x * kTile - dirDx(dir) * remain; }
+    int py() const { return y * kTile - dirDy(dir) * remain; }
+    int step() const {
+        if (!moving() || jumping) return 0;
+        return (remain * 2 > span) ? (parity ? 1 : 2) : 0;
+    }
+    int lift() const {  // ジャンプの高さ
+        if (!jumping) return 0;
+        const float t = 1.f - static_cast<float>(remain) / static_cast<float>(span);
+        return static_cast<int>(std::sin(t * 3.14159f) * 10.f);
+    }
+};
+
+enum class Mode { Walk, Talk, Menu, Card, Warp, Exclaim };
+enum class After { None, PushBack, AskReport, AskQuit, Quit };
+
+const char* const kMenuItems[] = {"なかま", "バッグ", "{N}", "レポート", "おわる", "とじる"};
+constexpr int kMenuCount = 6;
+
+class FieldScene final : public Scene {
+public:
+    FieldScene(const GameState& g, bool banner) : g_(g), showBanner_(banner) {}
+
+    void enter(Console&) override {
+        loadMap(g_.map, g_.x, g_.y, g_.dir);
+        if (showBanner_) bannerT_ = 150;
+        fade_ = 16;
+        fadeDir_ = -1;
+        mode_ = Mode::Warp;
+    }
+
+    void update(Console& c) override {
+        ++g_.playFrames;
+        ++frame_;
+        if (bannerT_ > 0) --bannerT_;
+
+        switch (mode_) {
+            case Mode::Warp: updateWarp(c); break;
+            case Mode::Walk: updateWalk(c); break;
+            case Mode::Talk: updateTalk(c); break;
+            case Mode::Menu: updateMenu(c); break;
+            case Mode::Card:
+                if (c.input().pressed(kA) || c.input().pressed(kB)) {
+                    c.audio().play(uri::sfx::cancel());
+                    mode_ = Mode::Menu;
+                }
+                break;
+            case Mode::Exclaim:
+                if (--exclaimT_ <= 0) {
+                    openTalk(northGateLines(g_));
+                    after_ = After::PushBack;
+                }
+                break;
+        }
+        if (mode_ == Mode::Walk || mode_ == Mode::Warp) updateNpcs();
+        g_.x = player_.x;
+        g_.y = player_.y;
+        g_.dir = player_.dir;
+    }
+
+    void draw(Console&, Screen& s) override {
+        int camX = player_.px() - kPlayerScreenX;
+        int camY = player_.py() - kPlayerScreenY;
+        // 画面より小さい部屋は まんなかに おく
+        if (map_->w() * kTile <= kScreenW) camX = (map_->w() * kTile - kScreenW) / 2;
+        if (map_->h() * kTile <= kScreenH - 64) camY = (map_->h() * kTile - (kScreenH - 64)) / 2;
+
+        // 地面
+        const int tx0 = static_cast<int>(std::floor(camX / 16.0));
+        const int ty0 = static_cast<int>(std::floor(camY / 16.0));
+        for (int ty = ty0; ty <= ty0 + kScreenH / kTile + 1; ++ty)
+            for (int tx = tx0; tx <= tx0 + kScreenW / kTile + 1; ++tx)
+                drawTile(s, map_->at(tx, ty), tx * kTile - camX, ty * kTile - camY, frame_);
+
+        // 建物
+        for (const auto& b : map_->buildings)
+            drawBuilding(s, b.style, b.x * kTile - camX, b.y * kTile - camY, b.w, b.h, b.doorCol);
+
+        // 人物と小物を 足元の高さ順に
+        struct Item { int baseY; int order; int kind; int index; };
+        std::vector<Item> items;
+        for (size_t i = 0; i < map_->toriis.size(); ++i)
+            items.push_back({(map_->toriis[i].y + 2) * kTile, 0, 0, static_cast<int>(i)});
+        for (size_t i = 0; i < map_->props.size(); ++i)
+            if (map_->props[i].kind != PropKind::Hidden)
+                items.push_back({map_->props[i].y * kTile, 0, 1, static_cast<int>(i)});
+        for (size_t i = 0; i < npcs_.size(); ++i) items.push_back({npcs_[i].py(), 1, 2, static_cast<int>(i)});
+        items.push_back({player_.py(), 2, 3, 0});
+        std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
+            return a.baseY != b.baseY ? a.baseY < b.baseY : a.order < b.order;
+        });
+        for (const auto& it : items) {
+            switch (it.kind) {
+                case 0: {
+                    const auto& t = map_->toriis[static_cast<size_t>(it.index)];
+                    drawTorii(s, t.x * kTile - camX, t.y * kTile - camY);
+                    break;
+                }
+                case 1: {
+                    const auto& p = map_->props[static_cast<size_t>(it.index)];
+                    if (p.kind == PropKind::Sign) drawSign(s, p.x * kTile - camX, p.y * kTile - camY);
+                    else drawMailbox(s, p.x * kTile - camX, p.y * kTile - camY);
+                    break;
+                }
+                case 2: drawActor(s, npcs_[static_cast<size_t>(it.index)], camX, camY); break;
+                case 3: drawActor(s, player_, camX, camY); break;
+            }
+        }
+
+        // 「！」
+        if (mode_ == Mode::Exclaim && exclaimNpc_ >= 0) {
+            const Actor& a = npcs_[static_cast<size_t>(exclaimNpc_)];
+            const int x = a.px() - camX + 4;
+            const int y = a.py() - camY - 22;
+            s.roundRect(x, y, 9, 13, kWhite, hex(0x303040));
+            s.fillRect(x + 3, y + 2, 3, 6, ui::kAccent);
+            s.fillRect(x + 3, y + 9, 3, 2, ui::kAccent);
+        }
+
+        drawBanner(s);
+        if (mode_ == Mode::Menu || mode_ == Mode::Card) drawMenu(s);
+        if (mode_ == Mode::Card) drawCard(s);
+        msg_.draw(s, frame_);
+
+        if (fade_ > 0) s.blendRect(0, 0, kScreenW, kScreenH, hex(0x000000), fade_);
+    }
+
+private:
+    // ------------------------------------------------------------ マップ
+    void loadMap(MapId id, int x, int y, Dir dir) {
+        g_.map = id;
+        map_ = &mapDef(id);
+        player_ = Actor{};
+        player_.x = x;
+        player_.y = y;
+        player_.dir = dir;
+        player_.look = Look::Hero;
+        npcs_.clear();
+        for (const auto& n : map_->npcs) {
+            Actor a;
+            a.x = a.homeX = n.x;
+            a.y = a.homeY = n.y;
+            a.dir = n.dir;
+            a.look = n.look;
+            a.def = &n;
+            a.timer = 60 + static_cast<int>(rand() % 120);
+            npcs_.push_back(a);
+        }
+    }
+
+    uint32_t rand() {
+        rng_ ^= rng_ << 13;
+        rng_ ^= rng_ >> 17;
+        rng_ ^= rng_ << 5;
+        return rng_;
+    }
+
+    const BuildingDef* buildingAt(int x, int y) const {
+        for (const auto& b : map_->buildings)
+            if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return &b;
+        return nullptr;
+    }
+    static bool isDoor(const BuildingDef& b, int x, int y) { return y == b.y + b.h - 1 && x == b.x + b.doorCol; }
+
+    bool blocked(int x, int y, const Actor* self) const {
+        if (tileSolid(map_->at(x, y))) return true;
+        if (const BuildingDef* b = buildingAt(x, y)) {
+            if (!isDoor(*b, x, y)) return true;
+            if (self != &player_) return true;  // NPC は 家に はいらない
+        }
+        for (const auto& t : map_->toriis)
+            if (y == t.y + 2 && (x == t.x || x == t.x + 2)) return true;
+        for (const auto& p : map_->props)
+            if (p.x == x && p.y == y) return true;
+        auto occupies = [&](const Actor& a) {
+            if (a.x == x && a.y == y) return true;
+            if (a.moving()) {  // うごいている途中は もとのマスも ふさぐ
+                const int fx = a.x - dirDx(a.dir) * (a.span / kTile);
+                const int fy = a.y - dirDy(a.dir) * (a.span / kTile);
+                if (fx == x && fy == y) return true;
+            }
+            return false;
+        };
+        for (const auto& n : npcs_)
+            if (&n != self && occupies(n)) return true;
+        if (self != &player_ && occupies(player_)) return true;
+        return false;
+    }
+
+    // ------------------------------------------------------------ あるく
+    void updateWalk(Console& c) {
+        Input& in = c.input();
+        Actor& p = player_;
+
+        if (p.moving()) {
+            advance(p);
+            if (!p.moving()) onArrive(c);
+            return;
+        }
+
+        if (in.pressed(kStart)) {
+            c.audio().play(sfx::menuOpen());
+            mode_ = Mode::Menu;
+            return;
+        }
+        if (in.pressed(kA)) {
+            if (interact(c)) return;
+        }
+
+        Dir want;
+        bool any = true;
+        if (in.held(kUp)) want = Dir::Up;
+        else if (in.held(kDown)) want = Dir::Down;
+        else if (in.held(kLeft)) want = Dir::Left;
+        else if (in.held(kRight)) want = Dir::Right;
+        else any = false;
+
+        if (!any) {
+            chain_ = false;
+            turnT_ = 0;
+            return;
+        }
+        // ちょんと押すと その場で向きをかえる (エメラルドと おなじ)
+        if (want != p.dir && !chain_) {
+            p.dir = want;
+            turnT_ = 6;
+            return;
+        }
+        if (turnT_ > 0) {
+            --turnT_;
+            return;
+        }
+        p.dir = want;
+
+        // でぐちマットで 下 → そとへ
+        if (want == Dir::Down) {
+            for (const auto& e : map_->exits)
+                if (e.x == p.x && e.y == p.y) {
+                    startWarp(c, e.to, e.toX, e.toY, Dir::Down);
+                    return;
+                }
+        }
+        tryMove(c, p, in.held(kB) ? 2 : 1);
+    }
+
+    void tryMove(Console& c, Actor& a, int speed) {
+        const int nx = a.x + dirDx(a.dir);
+        const int ny = a.y + dirDy(a.dir);
+        // だんさ: 下むきにだけ 飛びおりられる
+        if (a.dir == Dir::Down && map_->at(nx, ny) == '_') {
+            if (!blocked(nx, ny + 1, &a)) {
+                a.x = nx;
+                a.y = ny + 1;
+                a.span = a.remain = 2 * kTile;
+                a.speed = 2;
+                a.jumping = true;
+                c.audio().play(sfx::jump());
+                chain_ = true;
+                return;
+            }
+        }
+        if (blocked(nx, ny, &a)) {
+            // ぶつかった: その場で足ぶみ
+            if (bumpT_ <= 0) {
+                c.audio().play(sfx::bump());
+                bumpT_ = 20;
+            }
+            --bumpT_;
+            chain_ = true;
+            return;
+        }
+        bumpT_ = 0;
+        a.x = nx;
+        a.y = ny;
+        a.span = a.remain = kTile;
+        a.speed = speed;
+        a.jumping = false;
+        a.parity = !a.parity;
+        chain_ = true;
+    }
+
+    static void advance(Actor& a) {
+        a.remain -= a.speed;
+        if (a.remain <= 0) {
+            a.remain = 0;
+            a.jumping = false;
+            a.span = kTile;
+        }
+    }
+
+    void onArrive(Console& c) {
+        Actor& p = player_;
+        if (const BuildingDef* b = buildingAt(p.x, p.y)) {
+            if (isDoor(*b, p.x, p.y)) {
+                startWarp(c, b->to, b->toX, b->toY, Dir::Up);
+                return;
+            }
+        }
+        for (const auto& t : map_->triggers) {
+            if (p.x >= t.x && p.x < t.x + t.w && p.y >= t.y && p.y < t.y + t.h) {
+                if (t.id == kTriggerNorthGate) {
+                    // みはりばんが 「！」
+                    exclaimNpc_ = -1;
+                    for (size_t i = 0; i < npcs_.size(); ++i)
+                        if (npcs_[i].look == Look::Guard) exclaimNpc_ = static_cast<int>(i);
+                    if (exclaimNpc_ >= 0) {
+                        Actor& gd = npcs_[static_cast<size_t>(exclaimNpc_)];
+                        gd.dir = (p.x < gd.x) ? Dir::Left : (p.x > gd.x ? Dir::Right : Dir::Up);
+                    }
+                    c.audio().play(sfx::exclaim());
+                    exclaimT_ = 36;
+                    mode_ = Mode::Exclaim;
+                    chain_ = false;
+                    return;
+                }
+            }
+        }
+    }
+
+    bool interact(Console& c) {
+        const Actor& p = player_;
+        const int fx = p.x + dirDx(p.dir);
+        const int fy = p.y + dirDy(p.dir);
+        for (auto& n : npcs_) {
+            if (n.x == fx && n.y == fy && !n.moving()) {
+                n.dir = opposite(p.dir);
+                c.audio().play(sfx::talk());
+                openTalk(n.def->talk(g_));
+                return true;
+            }
+        }
+        for (const auto& pr : map_->props) {
+            if (pr.x == fx && pr.y == fy) {
+                // かんばんは 下から (正面から) しか よめない
+                if (pr.kind == PropKind::Sign && p.dir != Dir::Up) continue;
+                c.audio().play(sfx::talk());
+                openTalk(pr.read(g_));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------ NPC
+    void updateNpcs() {
+        for (auto& n : npcs_) {
+            if (n.moving()) {
+                advance(n);
+                continue;
+            }
+            if (!n.def || !n.def->wander || mode_ != Mode::Walk) continue;
+            if (--n.timer > 0) continue;
+            n.timer = 50 + static_cast<int>(rand() % 140);
+            n.dir = static_cast<Dir>(rand() % 4);
+            if (rand() % 3 == 0) continue;  // むきを かえるだけ
+            const int nx = n.x + dirDx(n.dir);
+            const int ny = n.y + dirDy(n.dir);
+            if (std::abs(nx - n.homeX) > 2 || std::abs(ny - n.homeY) > 2) continue;
+            if (blocked(nx, ny, &n)) continue;
+            n.x = nx;
+            n.y = ny;
+            n.span = n.remain = kTile;
+            n.speed = 1;
+            n.parity = !n.parity;
+        }
+    }
+
+    // ------------------------------------------------------------ 会話
+    void openTalk(const Lines& lines, bool ask = false) {
+        msg_.open(lines, g_.name, ask);
+        mode_ = Mode::Talk;
+    }
+
+    void updateTalk(Console& c) {
+        msg_.update(c);
+        if (!msg_.justClosed()) return;
+        const After a = after_;
+        after_ = After::None;
+        mode_ = Mode::Walk;
+        chain_ = false;
+        switch (a) {
+            case After::None: break;
+            case After::PushBack:
+                // 1 歩 もどされる
+                player_.dir = Dir::Down;
+                tryMove(c, player_, 1);
+                chain_ = false;
+                break;
+            case After::AskReport:
+                if (msg_.answerYes()) {
+                    saveGame(c, g_);
+                    c.audio().play(sfx::save());
+                    openTalk({"{N}は レポートに\nしっかり かきのこした！"});
+                } else {
+                    mode_ = Mode::Menu;
+                }
+                break;
+            case After::AskQuit:
+                if (msg_.answerYes()) {
+                    after_ = After::Quit;
+                    c.goToMenu(0);
+                } else {
+                    mode_ = Mode::Menu;
+                }
+                break;
+            case After::Quit: break;
+        }
+    }
+
+    // ------------------------------------------------------------ メニュー
+    void updateMenu(Console& c) {
+        Input& in = c.input();
+        if (in.repeat(kUp)) {
+            menuSel_ = (menuSel_ + kMenuCount - 1) % kMenuCount;
+            c.audio().play(uri::sfx::cursor());
+        }
+        if (in.repeat(kDown)) {
+            menuSel_ = (menuSel_ + 1) % kMenuCount;
+            c.audio().play(uri::sfx::cursor());
+        }
+        if (in.pressed(kB) || in.pressed(kStart)) {
+            c.audio().play(uri::sfx::cancel());
+            mode_ = Mode::Walk;
+            return;
+        }
+        if (!in.pressed(kA)) return;
+        c.audio().play(uri::sfx::confirm());
+        switch (menuSel_) {
+            case 0: openTalk({"まだ なかまの ちびがみが いない。"}); after_ = After::None; break;
+            case 1: openTalk({"バッグの なかは からっぽだ。"}); break;
+            case 2: mode_ = Mode::Card; break;
+            case 3:
+                openTalk({"いままでの ぼうけんを\nレポートに かきますか？"}, true);
+                after_ = After::AskReport;
+                break;
+            case 4:
+                openTalk({"ゲームを おわって\nうりぼーいの メニューに もどる？",
+                          "レポートに かいていない ぶんは\nきえてしまうよ。 いい？"},
+                         true);
+                after_ = After::AskQuit;
+                break;
+            case 5: mode_ = Mode::Walk; break;
+        }
+    }
+
+    void drawMenu(Screen& s) const {
+        const int w = 92, x = kScreenW - w - 4, y = 4;
+        const int h = kMenuCount * 18 + 14;
+        ui::window(s, x, y, w, h);
+        for (int i = 0; i < kMenuCount; ++i) {
+            const std::string label = expandName(kMenuItems[i], g_.name);
+            s.text(x + 22, y + 11 + i * 18, label, ui::kText, ui::kTextShadow);
+        }
+        ui::cursor(s, x + 10, y + 11 + menuSel_ * 18, frame_);
+    }
+
+    void drawCard(Screen& s) const {
+        const int x = 12, y = 48, w = kScreenW - 24, h = 150;
+        ui::window(s, x, y, w, h);
+        s.fillRect(x + 6, y + 6, w - 12, 18, hex(0xE8D0A8));
+        s.text(x + 14, y + 11, "ぼうけんの てちょう", hex(0x6A4428), hex(0xF8ECD8));
+        s.fillRect(x + w - 66, y + 34, 52, 60, hex(0xC8E0F0));
+        s.rect(x + w - 66, y + 34, 52, 60, hex(0x8A5A38));
+        drawPortrait(s, Look::Hero, x + w - 56, y + 42, 2);
+        s.text(x + 16, y + 38, "なまえ", ui::kText, ui::kTextShadow);
+        s.text(x + 72, y + 38, g_.name, ui::kText, ui::kTextShadow);
+        s.text(x + 16, y + 60, "じかん", ui::kText, ui::kTextShadow);
+        s.text(x + 72, y + 60, playTimeText(g_.playFrames), ui::kText, ui::kTextShadow);
+        s.text(x + 16, y + 82, "ちびがみ", ui::kText, ui::kTextShadow);
+        s.text(x + 80, y + 82, "0ひき", ui::kText, ui::kTextShadow);
+        s.hline(x + 12, y + 106, w - 24, hex(0xD8C8B0));
+        s.text(x + 16, y + 118, "B:もどる", hex(0x808088), kClear);
+    }
+
+    // ------------------------------------------------------------ ばしょ移動
+    void startWarp(Console& c, MapId to, int x, int y, Dir d) {
+        c.audio().play(sfx::door());
+        warpTo_ = to;
+        warpX_ = x;
+        warpY_ = y;
+        warpDir_ = d;
+        fadeDir_ = +1;
+        mode_ = Mode::Warp;
+        chain_ = false;
+    }
+
+    void updateWarp(Console&) {
+        fade_ += fadeDir_ * 2;
+        if (fadeDir_ > 0 && fade_ >= 16) {
+            fade_ = 16;
+            loadMap(warpTo_, warpX_, warpY_, warpDir_);
+            fadeDir_ = -1;
+        } else if (fadeDir_ < 0 && fade_ <= 0) {
+            fade_ = 0;
+            fadeDir_ = 0;
+            mode_ = Mode::Walk;
+        }
+    }
+
+    // ------------------------------------------------------------ 描画
+    void drawActor(Screen& s, const Actor& a, int camX, int camY) const {
+        const int x = a.px() - camX;
+        const int y = a.py() - camY;
+        if (a.jumping) s.blendRect(x + 3, y + 13, 10, 2, 0, 6);
+        drawPerson(s, a.look, a.dir, a.step(), x, y - a.lift());
+    }
+
+    void drawBanner(Screen& s) const {
+        if (bannerT_ <= 0) return;
+        // 左上から すべりおりる 木の ふだ
+        const int t = 150 - bannerT_;
+        int slide = 0;
+        if (t < 12) slide = (12 - t) * 3;
+        else if (bannerT_ < 12) slide = (12 - bannerT_) * 3;
+        const std::string name = expandName(map_->name, g_.name);
+        const int w = Screen::textWidth(name) + 28;
+        const int y = 4 - slide;
+        s.roundRect(4, y, w, 26, hex(0xE8C890), hex(0x5A3420));
+        s.hline(6, y + 1, w - 4, hex(0xF8E4B8));
+        s.hline(6, y + 23, w - 4, hex(0xB89058));
+        s.text(18, y + 9, name, hex(0x4A2C18), hex(0xF8E0B0));
+    }
+
+    GameState g_;
+    bool showBanner_;
+    const MapDef* map_ = nullptr;
+    Actor player_;
+    std::vector<Actor> npcs_;
+    MessageBox msg_;
+    Mode mode_ = Mode::Walk;
+    After after_ = After::None;
+    uint32_t frame_ = 0;
+    uint32_t rng_ = 0x2545F491u;
+    bool chain_ = false;
+    int turnT_ = 0;
+    int bumpT_ = 0;
+    int menuSel_ = 0;
+    int bannerT_ = 0;
+    int exclaimT_ = 0;
+    int exclaimNpc_ = -1;
+    int fade_ = 0;
+    int fadeDir_ = 0;
+    MapId warpTo_ = MapId::Town;
+    int warpX_ = 0, warpY_ = 0;
+    Dir warpDir_ = Dir::Down;
+};
+
+}  // namespace
+
+std::unique_ptr<Scene> makeField(const GameState& g, bool showBanner) {
+    return std::make_unique<FieldScene>(g, showBanner);
+}
+
+}  // namespace uri::rpg

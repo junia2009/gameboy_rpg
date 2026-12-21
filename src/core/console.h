@@ -44,7 +44,7 @@ public:
     void setButtons(uint16_t held) { buttons_ = held; }
     void toggleLight();
     void step();  // 1 フレーム進める
-    const uint8_t* rgba() const { return rgba_.data(); }  // 240x160 RGBA
+    const uint8_t* rgba() const { return rgba_.data(); }  // 240x288 RGBA
     void insertCartridge(std::unique_ptr<Cartridge> cart) { carts_.push_back(std::move(cart)); }
 
     // --- シーンから使う ---------------------------------------------------
@@ -52,6 +52,13 @@ public:
     Audio& audio() { return audio_; }
     Settings& settings() { return settings_; }
     void saveSettings();
+    // カセットのセーブデータ (Web なら localStorage)。key はカセットごとに重ならない名前にする
+    void saveData(const std::string& key, const std::string& value) {
+        if (platform_.save) platform_.save(key, value);
+    }
+    std::string loadData(const std::string& key) const {
+        return platform_.load ? platform_.load(key) : std::string();
+    }
     const std::vector<std::unique_ptr<Cartridge>>& cartridges() const { return carts_; }
     std::tm localTime() const;
     uint32_t frame() const { return frame_; }
