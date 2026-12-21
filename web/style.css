@@ -38,7 +38,7 @@ html, body {
 #device {
   position: relative;
   width: 360px;
-  height: calc(449px + var(--base-h));
+  height: calc(446px + var(--base-h));
   flex: none;
   transform: scale(var(--s));
   transform-origin: center center;
@@ -55,9 +55,9 @@ html, body {
   mix-blend-mode: screen;
 }
 
-/* ---- 上半分 (フタ): 画面 240x288 を 1.4 倍で表示 ---- */
+/* ---- 上半分 (フタ): 画面 240x288 を約 1.36 倍で表示 ---- */
 .lid {
-  position: absolute; left: 0; top: 0; width: 360px; height: 445px;
+  position: absolute; left: 0; top: 0; width: 360px; height: 442px;
   background: var(--pearl);
   border-radius: 22px 22px 10px 10px;
   box-shadow:
@@ -66,19 +66,19 @@ html, body {
     inset 3px 0 0 rgba(255, 255, 255, 0.35);
 }
 .bezel {
-  position: absolute; left: 6px; top: 6px; width: 348px; height: 433px;
+  position: absolute; left: 10px; top: 10px; width: 340px; height: 422px;
   background: linear-gradient(180deg, #2a2f3f, #1c202c);
   border-radius: 14px 14px 12px 12px;
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 .lcd-frame {
-  position: absolute; left: 4px; top: 4px; width: 340px; height: 407px;
+  position: absolute; left: 5px; top: 5px; width: 330px; height: 395px;
   background: #050608;
   padding: 2px;
   border-radius: 3px;
   box-shadow: inset 0 0 0 1px #000, 0 0 0 1px #3a4054;
 }
-#lcd { display: block; width: 336px; height: 403px; image-rendering: auto; }
+#lcd { display: block; width: 326px; height: 391px; image-rendering: auto; }
 .bezel-brand {
   position: absolute; left: 0; right: 0; bottom: 6px; text-align: center;
   font: italic 800 11px/1 "Trebuchet MS", sans-serif; letter-spacing: 2px; color: #aeb6cc;
@@ -87,7 +87,7 @@ html, body {
 
 /* ---- ヒンジ ---- */
 .hinge {
-  position: absolute; left: 10px; top: 439px; width: 340px; height: 16px;
+  position: absolute; left: 10px; top: 436px; width: 340px; height: 16px;
   background: linear-gradient(180deg, #6f93d0 0%, #b7cff2 35%, #7d9fd8 70%, #4f74b4 100%);
   border-radius: 8px;
   box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35);
@@ -101,7 +101,7 @@ html, body {
 
 /* ---- 下半分: ボタン ---- */
 .base {
-  position: absolute; left: 0; top: 449px; width: 360px; height: var(--base-h);
+  position: absolute; left: 0; top: 446px; width: 360px; height: var(--base-h);
   background: var(--pearl);
   border-radius: 8px 8px 26px 26px;
   box-shadow:

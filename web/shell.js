@@ -31,8 +31,8 @@
     const insetY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
     const vw = pick(r.width, window.innerWidth, vv ? vv.width : 0, document.documentElement.clientWidth);
     const vh = pick(r.height, window.innerHeight, vv ? vv.height : 0, document.documentElement.clientHeight) - insetY;
-    // 上画面 (449) + 下画面 (最低 190) が入る大きさにし、余った高さは下画面を伸ばして使う
-    const LID = 449, BASE_MIN = 190, BASE_MAX = 300;
+    // 上画面 (446) + 下画面 (最低 190) が入る大きさにし、余った高さは下画面を伸ばして使う
+    const LID = 446, BASE_MIN = 190, BASE_MAX = 300;
     const s = Math.min(vw / 360, vh / (LID + BASE_MIN)) * 0.98;
     const baseH = Math.max(BASE_MIN, Math.min(BASE_MAX, vh / s / 1.005 - LID));
     document.documentElement.style.setProperty('--s', s.toFixed(4));
