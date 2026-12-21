@@ -1,0 +1,52 @@
+# うりぼーい を WebAssembly でビルドし、GitHub Pages に公開する。
+# - どのブランチ / PR でも: ネイティブ動作テスト + Web ビルド
+# - main への push (または手動実行) のときだけ: Pages にデプロイ
+name: Build & Deploy
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Native headless test
+        run: |
+          cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/native -j
+          ./build/native/uriboy_headless build/shots
+
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 7.0.5
+
+      - name: Build web
+        run: ./build_web.sh
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

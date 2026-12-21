@@ -1,1 +1,57 @@
-# gameboy_rpg
+# うりぼーい (URIBOY)
+
+スマホのブラウザで遊べる、ゲームボーイ風の携帯ゲーム機「うりぼーい」と、そのための完全新作 RPG。
+ゲーム本体は **C++** で書き、**WebAssembly** にしてブラウザで動かしています。
+
+- 画面: 160×144 ドット / 4 階調 (ゲームボーイと同じ仕様)
+- 電源を入れると「うりぼーい」ロゴが降りてきて起動 → カセット選択メニュー (DS 風)
+- 液晶の色 (クラシック / ポケット / ライト / セピア / さくら / モノクロ) とサウンドは「せってい」で変更・保存
+
+## 遊びかた
+
+| ボタン | スマホ | キーボード |
+| --- | --- | --- |
+| 電源 | 左上のスイッチ | P |
+| 十字キー | 十字キー (斜めも可) | ← → ↑ ↓ / WASD |
+| A / B | A / B | X / Z (K / J) |
+| START / SELECT | START / SELECT | Enter / Shift |
+
+スマホではホーム画面に追加すると全画面のアプリのように遊べます (PWA)。
+
+## 構成
+
+```
+src/core/            うりぼーい本体 (プラットフォーム非依存の C++20)
+  console.*          電源・シーン遷移・フェード・設定
+  screen.*           160x144 4階調の描画、8x8 フォント、ウィンドウ枠
+  art.*              ドット絵素材 (ロゴ・ウリボー・アイコン)。ソース中に文字列で描いている
+  audio.*            ゲームボーイ風の効果音シーケンサ (矩形波 / ノイズ)
+  scenes/            起動ロゴ・カセット選択メニュー・せってい・読み込み
+src/carts/rpg/       新作 RPG のカセット (いまは仮タイトル画面)
+src/platform/web/    Emscripten 用のエントリポイント
+src/platform/native/ ヘッドレス実行 (スクリーンショットを撮る動作テスト)
+web/                 ゲームボーイ風の外装 (HTML/CSS/JS)、PWA
+tools/               フォント・アイコン生成スクリプト
+```
+
+新しいゲームは `uri::Cartridge` を継承して作り、`Console::insertCartridge()` で差し込みます。
+
+## ビルド
+
+```sh
+# Web 版 (Emscripten が必要) -> dist/
+./build_web.sh
+cd dist && python3 -m http.server 8000   # http://localhost:8000
+
+# ネイティブの動作テスト (画面を PPM で保存)
+cmake -S . -B build/native && cmake --build build/native
+./build/native/uriboy_headless shots/
+```
+
+## 公開
+
+`main` ブランチに push すると GitHub Actions (`.github/workflows/pages.yml`) がビルドして GitHub Pages に公開します。
+
+## クレジット
+
+- フォント: [美咲フォント](https://littlelimit.net/misaki.htm) Copyright(C) 2002-2019 Num Kadoma (`assets/fonts/misaki.txt`)

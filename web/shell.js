@@ -1,0 +1,272 @@
+// うりぼーい 外装: 画面表示・ボタン入力・音・電源スイッチ。
+// ゲームのロジックはすべて C++ (WebAssembly) 側にある。
+(() => {
+  'use strict';
+
+  const BTN = { RIGHT: 1, LEFT: 2, UP: 4, DOWN: 8, A: 16, B: 32, SELECT: 64, START: 128 };
+  const FPS = 59.7275;
+  const FRAME_MS = 1000 / FPS;
+
+  const device = document.getElementById('device');
+  const canvas = document.getElementById('lcd');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const powerBtn = document.getElementById('power');
+  const led = document.getElementById('led');
+  const hint = document.getElementById('power-hint');
+  const dpad = document.querySelector('[data-dpad]');
+  const controls = document.getElementById('controls');
+  const loadingEl = document.getElementById('loading');
+
+  // ---------------------------------------------------------------- 画面サイズ
+  function fit() {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const s = Math.min(vw / 360, vh / 640) * 0.98;
+    document.documentElement.style.setProperty('--s', s.toFixed(4));
+  }
+  window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', fit);
+  fit();
+
+  // ---------------------------------------------------------------- 音 (WebAudio)
+  let audio = null;
+  let master = null;
+  const pulseWaves = [];
+  const voices = [null, null, null];
+  let noiseBuf = null;
+
+  function initAudio() {
+    if (audio) { if (audio.state === 'suspended') audio.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audio = new AC();
+    master = audio.createGain();
+    master.gain.value = 0.16;
+    master.connect(audio.destination);
+    // デューティ比 12.5 / 25 / 50 / 75% の矩形波をフーリエ級数で作る
+    [0.125, 0.25, 0.5, 0.75].forEach((d) => {
+      const n = 64, re = new Float32Array(n), im = new Float32Array(n);
+      for (let k = 1; k < n; k++) {
+        re[k] = (2 / (k * Math.PI)) * Math.sin(2 * Math.PI * k * d);
+        im[k] = (2 / (k * Math.PI)) * (1 - Math.cos(2 * Math.PI * k * d));
+      }
+      pulseWaves.push(audio.createPeriodicWave(re, im));
+    });
+    // ノイズ (LFSR 風のざらざら音)
+    noiseBuf = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    let lfsr = 0x7fff, hold = 0;
+    for (let i = 0; i < data.length; i++) {
+      if (i % 6 === 0) {
+        const bit = (lfsr ^ (lfsr >> 1)) & 1;
+        lfsr = (lfsr >> 1) | (bit << 14);
+        hold = (lfsr & 1) ? 1 : -1;
+      }
+      data[i] = hold;
+    }
+  }
+
+  function playTone(ch, freq, freqEnd, dur, vol, wave) {
+    if (!audio || audio.state !== 'running') return;
+    const t = audio.currentTime;
+    const prev = voices[ch];
+    if (prev) { try { prev.stop(t); } catch (e) { /* 既に停止 */ } }
+    let src;
+    if (wave === 4) {
+      src = audio.createBufferSource();
+      src.buffer = noiseBuf;
+      src.loop = true;
+      src.playbackRate.value = Math.max(0.1, freq / 4000);
+    } else {
+      src = audio.createOscillator();
+      src.setPeriodicWave(pulseWaves[wave] || pulseWaves[2]);
+      src.frequency.setValueAtTime(freq, t);
+      if (freqEnd > 0) src.frequency.linearRampToValueAtTime(freqEnd, t + dur);
+    }
+    // ゲームボーイの音量エンベロープのように減衰させる
+    const g = audio.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.setTargetAtTime(0, t + dur * 0.25, dur / 3);
+    src.connect(g).connect(master);
+    src.start(t);
+    src.stop(t + dur + 0.05);
+    voices[ch] = src;
+  }
+
+  // ---------------------------------------------------------------- 入力
+  const pointerMasks = new Map(); // pointerId -> そのタッチで押しているボタン
+  let keyMask = 0;
+  let lastMask = 0;
+  let tapLatch = 0; // 一瞬のタップでも最低 1 フレームは押された扱いにする
+  let Module = null;
+
+  function dpadMaskAt(x, y) {
+    const r = dpad.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const dx = x - cx, dy = y - cy;
+    const dead = r.width * 0.12;
+    if (Math.hypot(dx, dy) < dead) return 0;
+    if (Math.abs(dx) > r.width * 0.75 || Math.abs(dy) > r.height * 0.75) return 0;
+    // 斜め入力も取れるように 8 方向で判定
+    const a = Math.atan2(dy, dx);
+    const oct = Math.round(a / (Math.PI / 4));
+    const table = { 0: BTN.RIGHT, 1: BTN.RIGHT | BTN.DOWN, 2: BTN.DOWN, 3: BTN.DOWN | BTN.LEFT,
+      4: BTN.LEFT, '-4': BTN.LEFT, '-3': BTN.LEFT | BTN.UP, '-2': BTN.UP, '-1': BTN.UP | BTN.RIGHT };
+    return table[oct] || 0;
+  }
+
+  function maskAt(x, y) {
+    const el = document.elementFromPoint(x, y);
+    if (!el) return 0;
+    if (el.closest('[data-dpad]')) return dpadMaskAt(x, y);
+    const b = el.closest('[data-btn]');
+    if (b) return Number(b.dataset.btn);
+    // D パッドは少しはみ出しても反応させる
+    const m = dpadMaskAt(x, y);
+    return m;
+  }
+
+  function currentMask() {
+    let m = keyMask;
+    for (const v of pointerMasks.values()) m |= v;
+    return m;
+  }
+
+  function updateVisuals(mask) {
+    document.querySelectorAll('[data-btn]').forEach((b) => {
+      b.classList.toggle('pressed', (mask & Number(b.dataset.btn)) !== 0);
+    });
+    dpad.classList.toggle('p-up', !!(mask & BTN.UP));
+    dpad.classList.toggle('p-down', !!(mask & BTN.DOWN));
+    dpad.classList.toggle('p-left', !!(mask & BTN.LEFT));
+    dpad.classList.toggle('p-right', !!(mask & BTN.RIGHT));
+  }
+
+  function pushInput() {
+    const mask = currentMask();
+    if (mask === lastMask) return;
+    const newly = mask & ~lastMask;
+    if (newly && navigator.vibrate) navigator.vibrate(8);
+    tapLatch |= newly;
+    lastMask = mask;
+    updateVisuals(mask);
+    if (Module) Module._uri_set_buttons(mask | tapLatch);
+  }
+
+  controls.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    initAudio();
+    pointerMasks.set(e.pointerId, maskAt(e.clientX, e.clientY));
+    pushInput();
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!pointerMasks.has(e.pointerId)) return;
+    // 指をすべらせて B→A のように押しかえられる
+    pointerMasks.set(e.pointerId, maskAt(e.clientX, e.clientY));
+    pushInput();
+  }, { passive: true });
+  const release = (e) => {
+    if (pointerMasks.delete(e.pointerId)) pushInput();
+  };
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
+  window.addEventListener('blur', () => { pointerMasks.clear(); keyMask = 0; pushInput(); });
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  document.addEventListener('dblclick', (e) => e.preventDefault());
+
+  const KEYS = {
+    ArrowRight: BTN.RIGHT, ArrowLeft: BTN.LEFT, ArrowUp: BTN.UP, ArrowDown: BTN.DOWN,
+    KeyD: BTN.RIGHT, KeyA: BTN.LEFT, KeyW: BTN.UP, KeyS: BTN.DOWN,
+    KeyX: BTN.A, KeyK: BTN.A, KeyZ: BTN.B, KeyJ: BTN.B,
+    Enter: BTN.START, ShiftLeft: BTN.SELECT, ShiftRight: BTN.SELECT, Backspace: BTN.SELECT,
+  };
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyP') { togglePower(); e.preventDefault(); return; }
+    const b = KEYS[e.code];
+    if (!b) return;
+    e.preventDefault();
+    initAudio();
+    keyMask |= b;
+    pushInput();
+  });
+  window.addEventListener('keyup', (e) => {
+    const b = KEYS[e.code];
+    if (!b) return;
+    keyMask &= ~b;
+    pushInput();
+  });
+
+  // ---------------------------------------------------------------- 電源
+  let powered = false;
+  function setPower(on) {
+    powered = on;
+    powerBtn.classList.toggle('on', on);
+    powerBtn.setAttribute('aria-pressed', String(on));
+    led.classList.toggle('on', on);
+    hint.classList.toggle('hidden', on);
+    if (on) initAudio();
+    if (Module) { Module._uri_set_power(on ? 1 : 0); draw(); }
+    if (navigator.vibrate) navigator.vibrate(on ? [12, 40, 12] : 20);
+  }
+  function togglePower() { setPower(!powered); }
+  powerBtn.addEventListener('click', (e) => { e.preventDefault(); togglePower(); });
+
+  // ---------------------------------------------------------------- 描画ループ
+  let image = null;
+  function draw() {
+    const ptr = Module._uri_lcd_buffer();
+    const w = Module._uri_lcd_width(), h = Module._uri_lcd_height();
+    if (!image) image = new ImageData(w, h);
+    image.data.set(Module.HEAPU8.subarray(ptr, ptr + w * h * 4));
+    ctx.putImageData(image, 0, 0);
+  }
+
+  let last = 0;
+  let acc = 0;
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (!last) last = now;
+    acc += Math.min(250, now - last);
+    last = now;
+    let frames = 0;
+    while (acc >= FRAME_MS) { acc -= FRAME_MS; frames++; }
+    if (frames > 0 && powered) {
+      if (tapLatch) {
+        Module._uri_set_buttons(currentMask() | tapLatch);
+        Module._uri_step(1);
+        frames--;
+        tapLatch = 0;
+        Module._uri_set_buttons(currentMask());
+      }
+      if (frames > 0) Module._uri_step(frames);
+      draw();
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    last = 0; acc = 0;
+    if (document.hidden && audio) audio.suspend();
+    else if (!document.hidden && audio && powered) audio.resume();
+  });
+
+  // ---------------------------------------------------------------- 起動
+  createUriboy({
+    uriTone: (ch, f, f2, dur, vol, wave) => playTone(ch, f, f2, dur, vol, wave),
+  }).then((mod) => {
+    Module = mod;
+    mod.uriTone = (ch, f, f2, dur, vol, wave) => playTone(ch, f, f2, dur, vol, wave);
+    mod._uri_init();
+    draw();
+    loadingEl.classList.add('hidden');
+    requestAnimationFrame(loop);
+  }).catch((err) => {
+    loadingEl.textContent = 'よみこみに しっぱいしました: ' + err;
+  });
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  // テストから操作できるように
+  window.uriboy = { setPower, BTN, get powered() { return powered; } };
+})();

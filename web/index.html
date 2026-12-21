@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1b1d26">
+<meta name="description" content="手のひらのドット絵ゲーム機「うりぼーい」。電源を入れて、カセットを選んで遊ぼう。">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="うりぼーい">
+<meta property="og:title" content="うりぼーい">
+<meta property="og:description" content="手のひらのドット絵ゲーム機。電源を入れて遊ぼう。">
+<meta property="og:type" content="website">
+<meta property="og:image" content="icons/ogp.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+<title>うりぼーい</title>
+</head>
+<body>
+<main id="stage">
+  <div id="device" aria-label="うりぼーい 本体">
+    <!-- 上の縁と電源スイッチ -->
+    <div class="top-edge">
+      <button id="power" class="power" aria-label="電源" aria-pressed="false">
+        <span class="power-label">OFF</span>
+        <span class="power-knob"></span>
+        <span class="power-label">ON</span>
+      </button>
+      <div class="top-groove"></div>
+    </div>
+    <div id="power-hint" class="power-hint">▲ でんげんを いれてね</div>
+
+    <!-- 画面まわり -->
+    <div class="bezel">
+      <div class="bezel-title"><span class="line l1"></span><span class="line l2"></span><span class="txt">DOT MATRIX LCD</span></div>
+      <div class="led-wrap"><span id="led" class="led"></span><span class="led-label">POWER</span></div>
+      <div class="lcd-frame">
+        <canvas id="lcd" width="640" height="576" aria-label="ゲーム画面"></canvas>
+      </div>
+    </div>
+
+    <div class="brand"><span class="brand-main">URIBOY</span><span class="brand-sub">うりぼーい</span></div>
+
+    <!-- ボタン -->
+    <div id="controls" class="controls">
+      <div class="dpad" data-dpad>
+        <div class="dpad-h"></div><div class="dpad-v"></div><div class="dpad-center"></div>
+        <span class="tri up"></span><span class="tri down"></span><span class="tri left"></span><span class="tri right"></span>
+      </div>
+      <div class="ab">
+        <div class="btn-wrap b"><button class="round" data-btn="32" aria-label="B"></button><span>B</span></div>
+        <div class="btn-wrap a"><button class="round" data-btn="16" aria-label="A"></button><span>A</span></div>
+      </div>
+      <div class="ss">
+        <div class="pill-wrap"><button class="pill" data-btn="64" aria-label="SELECT"></button><span>SELECT</span></div>
+        <div class="pill-wrap"><button class="pill" data-btn="128" aria-label="START"></button><span>START</span></div>
+      </div>
+      <div class="speaker" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+  </div>
+  <p id="loading" class="loading">よみこみちゅう…</p>
+</main>
+<script src="uriboy.js"></script>
+<script src="shell.js"></script>
+</body>
+</html>
