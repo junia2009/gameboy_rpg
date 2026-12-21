@@ -120,29 +120,26 @@
   let tapLatch = 0; // 一瞬のタップでも最低 1 フレームは押された扱いにする
   let Module = null;
 
-  // 十字キーの方向。実機のように「腕の上 = その方向だけ」、斜めは十字の角 (腕と腕のあいだ) のときだけ。
+  // 十字キーの方向。ジョイスティックのように「中心から見た向き」で 4 方向を決める。
+  // 斜めは出さない (指をすべらせても 上→右 のように なめらかに切りかわる)。
   function dpadMaskAt(x, y) {
     const r = dpad.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const dx = x - cx, dy = y - cy;
-    const ax = Math.abs(dx), ay = Math.abs(dy);
-    const arm = r.width * 0.2;  // 腕の太さの半分 (+少し余裕)
-    if (ax > r.width * 0.75 || ay > r.height * 0.75) return 0;  // 指が離れすぎ
-    if (Math.hypot(dx, dy) < r.width * 0.1) return 0;            // 中心のくぼみは遊び
-    const h = dx > 0 ? BTN.RIGHT : BTN.LEFT;
-    const v = dy > 0 ? BTN.DOWN : BTN.UP;
-    if (ay <= arm && ax > ay) return h;   // 左右の腕の上
-    if (ax <= arm && ay >= ax) return v;  // 上下の腕の上
-    if (ax <= arm) return v;
-    if (ay <= arm) return h;
-    return h | v;                         // 十字の角 (すべらせたときだけ届く)
+    const d = Math.hypot(dx, dy);
+    if (d > r.width * 1.1) return 0;   // 指が はなれすぎ
+    if (d < r.width * 0.08) return 0;  // 中心のくぼみは遊び
+    if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? BTN.RIGHT : BTN.LEFT;
+    return dy > 0 ? BTN.DOWN : BTN.UP;
   }
 
-  // 十字キーの「十字」の上か (四隅の空いたところは含めない)
+  // 十字キーを触り始めたと みなす範囲: 十字 (少し太め) + 腕のつけねの まるい範囲。
+  // 十字キーから はなれた所では反応しない。
   function onDpadCross(x, y) {
     const r = dpad.getBoundingClientRect();
     const dx = Math.abs(x - (r.left + r.width / 2)), dy = Math.abs(y - (r.top + r.height / 2));
-    const half = r.width / 2, arm = r.width * 0.2;  // 腕の太さの半分 (+少し余裕)
+    const half = r.width * 0.56, arm = r.width * 0.26;
+    if (Math.hypot(dx, dy) <= r.width * 0.42) return true;
     return (dx <= half && dy <= arm) || (dy <= half && dx <= arm);
   }
 
