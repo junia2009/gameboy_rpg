@@ -6,14 +6,16 @@ import sys, pathlib
 
 CART = pathlib.Path(__file__).resolve().parent.parent   # src/carts/rpg
 ROOT = CART.parent.parent.parent
-SRC = CART / "assets" / "chibigami.txt"
+# じゅんばん = SpeciesId の じゅんばん。手がき のあとに shape_chibigami.py の ぶん
+SRCS = [CART / "assets" / "chibigami.txt", CART / "assets" / "chibigami_shapes.txt"]
 OUT = CART / "chibigami_art.inc"
 OUT_BACK = CART / "chibigami_back.inc"
 
 
 def load():
     mons, cur = [], None
-    for line in SRC.read_text(encoding="utf-8").splitlines():
+    lines = [l for src in SRCS if src.exists() for l in src.read_text(encoding="utf-8").splitlines()]
+    for line in lines:
         if not line or line.startswith("#"):
             continue
         if line.startswith("@"):
@@ -73,8 +75,9 @@ def emit(mons):
 def preview(mons, path, back=False):
     from PIL import Image
     s = 6
-    img = Image.new("RGB", (len(mons) * 34 * s, 34 * s), (90, 140, 90))
-    for i, m in enumerate(mons):
+    cols = min(len(mons), 10)
+    img = Image.new("RGB", (cols * 34 * s, ((len(mons) + cols - 1) // cols) * 34 * s), (90, 140, 90))
+    for k, m in enumerate(mons):
         for y, row in enumerate(m["rows"] if not back else back_rows(m)):
             for x, ch in enumerate(row):
                 if ch == ".":
@@ -83,7 +86,7 @@ def preview(mons, path, back=False):
                 rgb = tuple(int(c[j:j + 2], 16) for j in (0, 2, 4))
                 for dy in range(s):
                     for dx in range(s):
-                        img.putpixel(((i * 34 + 1 + x) * s + dx, (1 + y) * s + dy), rgb)
+                        img.putpixel((((k % cols) * 34 + 1 + x) * s + dx, ((k // cols) * 34 + 1 + y) * s + dy), rgb)
     img.save(path)
 
 

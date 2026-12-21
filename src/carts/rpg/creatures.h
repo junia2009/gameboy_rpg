@@ -11,7 +11,8 @@
 
 namespace uri::rpg {
 
-enum class Type : int { Normal = 0, Fire, Water, Grass, Wind, Earth, Count };
+// 12 タイプ (docs/chibigami_zukan.md)。Normal = さと、Grass = き
+enum class Type : int { Normal = 0, Fire, Water, Grass, Wind, Earth, Thunder, Snow, Metal, Light, Night, Spirit, Count };
 std::string_view typeName(Type t);
 Color typeColor(Type t);
 // こうげき側 → ぼうぎょ側 の ばいりつ (×100: 200 = こうかばつぐん, 50 = いまひとつ)
@@ -21,6 +22,8 @@ enum class MoveId : int {
     None = -1,
     Tackle = 0, Growl, Leer, Ember, WaterGun, LeafCutter, Peck, Gust, MudSlap, Scratch,
     Curl, Roll, Fireball, WaterPulse, VineWhip,
+    Kitsunebi, Homura, Takiotoshi, Mizubashira, Konohamai, MoriNoIbuki, Tsubute, Jinari, Habataki, Mochitsuki,
+    Hatsuhi,
     Count
 };
 enum class MoveEffect : int { Damage, LowerAtk, LowerDef, RaiseDef };
@@ -33,7 +36,14 @@ struct MoveDef {
 };
 const MoveDef& moveDef(MoveId m);
 
-enum class SpeciesId : int { Honoko = 0, Shizumaru, Mebuki, Koromochi, Chunpi, Donguri, Moguchi, Count };
+// じゅんばんは assets の ドット絵と おなじ (セーブにも はいるので かえない。ふやすときは うしろに)
+enum class SpeciesId : int {
+    None = -1,
+    Honoko = 0, Shizumaru, Mebuki, Koromochi, Chunpi, Donguri, Moguchi,
+    Homurako, Ukanobi, Mikumaru, Mizuhame, Kodamaru, Himorogi, Kagamimochi, Toshigami, Fukurasuzu, Kashiwamori,
+    Moguradon, Haniyasu,
+    Count
+};
 struct LearnEntry {
     int level;
     MoveId move;
@@ -45,6 +55,8 @@ struct SpeciesDef {
     int baseExp;
     std::string_view about;  // せつめい (2 行まで)
     std::vector<LearnEntry> learn;
+    SpeciesId evolvesTo = SpeciesId::None;  // しんかさき (しない なら None)
+    int evolveLevel = 0;                    // この レベルに なったら しんか
 };
 const SpeciesDef& speciesDef(SpeciesId s);
 
@@ -68,6 +80,16 @@ struct Chibi {
 };
 
 Chibi makeChibi(SpeciesId s, int level);
+// しんかできる? (レベルが とどいている)
+bool canEvolve(const Chibi& c);
+// しんかさせる (HP は へった ぶんを のこす)
+void evolve(Chibi& c);
+// わざを おぼえる。あいていれば いれる。いっぱいなら いちばん よわい わざと いれかえる (よわいのが なければ おぼえない)
+struct LearnResult {
+    bool learned = false;
+    MoveId forgot = MoveId::None;
+};
+LearnResult learnMove(Chibi& c, MoveId m);
 int expForLevel(int level);  // その レベルに なるのに ひつような けいけんち (合計)
 constexpr int kMaxLevel = 100;
 constexpr int kPartyMax = 6;

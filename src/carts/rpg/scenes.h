@@ -2,6 +2,7 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 
 #include "../../core/scene.h"
 #include "battle.h"
@@ -12,5 +13,7 @@ namespace uri::rpg {
 std::unique_ptr<Scene> makeTitle();
 std::unique_ptr<Scene> makeIntro();
 std::unique_ptr<Scene> makeField(const GameState& g, bool showBanner = true, FieldEvent ev = FieldEvent::None);
+// しんか (party の ばんごう じゅんに)。おわったら makeField(g, false, ev)
+std::unique_ptr<Scene> makeEvolve(const GameState& g, std::vector<int> who, FieldEvent ev);
 
 }  // namespace uri::rpg

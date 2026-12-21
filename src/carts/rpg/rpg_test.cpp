@@ -4,6 +4,7 @@
 
 #include "../../platform/native/cart_test.h"
 #include "music.h"
+#include "battle.h"
 #include "scenes.h"
 
 namespace uri::rpg {
@@ -33,8 +34,78 @@ void checkMusic(Context& ctx) {
     }
 }
 
+// ちびがみの データ: しんかの つながり・タイプ相性・セーブ
+void checkSpecies(Context& ctx) {
+    for (int i = 0; i < static_cast<int>(SpeciesId::Count); ++i) {
+        const auto sp = static_cast<SpeciesId>(i);
+        const SpeciesDef& d = speciesDef(sp);
+        if (d.evolvesTo != SpeciesId::None) {
+            const SpeciesDef& n = speciesDef(d.evolvesTo);
+            if (d.evolvesTo == sp || d.evolveLevel < 2 || d.evolveLevel > kMaxLevel)
+                ctx.fail("bad evolution: " + std::string(d.name));
+            if (n.evolvesTo != SpeciesId::None && n.evolveLevel <= d.evolveLevel)
+                ctx.fail("evolution levels not increasing: " + std::string(d.name));
+            if (n.hp + n.atk + n.def + n.spd <= d.hp + d.atk + d.def + d.spd)
+                ctx.fail("evolved form is not stronger: " + std::string(n.name));
+        }
+        if (d.learn.empty() || d.learn[0].level != 1) ctx.fail("no level 1 move: " + std::string(d.name));
+    }
+    Chibi c = makeChibi(SpeciesId::Honoko, 16);
+    if (!canEvolve(c)) ctx.fail("honoko 16 cannot evolve");
+    c.hp = 10;
+    evolve(c);
+    if (c.species != SpeciesId::Homurako || c.hp <= 10) ctx.fail("evolve() wrong");
+    const auto back = deserializeParty(serializeParty({c, makeChibi(SpeciesId::Haniyasu, 50)}));
+    if (back.size() != 2 || back[0].species != SpeciesId::Homurako || back[1].species != SpeciesId::Haniyasu)
+        ctx.fail("party save roundtrip");
+    // あいしょう: ひ → き → みず → ひ
+    if (effectiveness(Type::Fire, Type::Grass) != 200 || effectiveness(Type::Grass, Type::Water) != 200 ||
+        effectiveness(Type::Water, Type::Fire) != 200 || effectiveness(Type::Grass, Type::Fire) != 50 ||
+        effectiveness(Type::Spirit, Type::Spirit) != 200 || effectiveness(Type::Normal, Type::Normal) != 100)
+        ctx.fail("type chart");
+}
+
+// レベル 15 の ほのこが かって レベル 16 → しんか。stop = B で とめる
+void evolveBattle(Context& ctx, bool stop, const char* prefix) {
+    GameState g;
+    g.name = "ウリ";
+    g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+    g.party = {makeChibi(SpeciesId::Honoko, 15)};
+    g.party[0].exp = expForLevel(16) - 1;
+    g.map = MapId::Route1;
+    g.x = 4;
+    g.y = 16;
+    BattleSetup b;
+    b.enemies = {makeChibi(SpeciesId::Koromochi, 3)};
+    ctx.console.goTo(makeBattle(g, b), 1);
+    ctx.play({{0, 0, 120, nullptr}});
+    const std::string p(prefix);
+    // バトルが おわって しんかの がめんに なるまで A
+    bool evo = false;
+    for (int i = 0; i < 40 && !evo; ++i) {
+        ctx.play({{kA, 2, 40, nullptr}});
+        const uint8_t* px = ctx.console.rgba();
+        evo = px[0] < 80 && px[1] < 80 && px[2] > 70 && px[2] < 120;  // こい あおむらさきの そら
+    }
+    if (!evo) {
+        ctx.fail(p + ": no evolution scene");
+        return;
+    }
+    ctx.play({{0, 0, 30, (p + "_a_intro").c_str()}, {kA, 2, 60, (p + "_b_anim").c_str()}});
+    if (stop) {
+        ctx.play({{kB, 40, 60, (p + "_c_stopped").c_str()}});
+    } else {
+        ctx.play({{0, 0, 150, (p + "_c_anim2").c_str()}, {0, 0, 110, (p + "_d_flash").c_str()},
+                  {0, 0, 90, (p + "_e_done").c_str()}});
+    }
+    ctx.play(Context::spamA(4, 60, (p + "_f_field").c_str()));
+    ctx.play({{kStart, 2, 20, nullptr}, {kA, 2, 30, (p + "_g_party").c_str()}, {kB, 2, 20, nullptr},
+              {kB, 2, 20, nullptr}});
+}
+
 void run(Context& ctx) {
     checkMusic(ctx);
+    checkSpecies(ctx);
     if (!ctx.bootCart("やおよろず")) return;
     ctx.shot("13_cart_title");
 
@@ -210,6 +281,10 @@ void run(Context& ctx) {
         ctx.play({{kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
     }
 
+
+    // --- しんか -------------------------------------------------------------------
+    evolveBattle(ctx, false, "a0_evolve");
+    evolveBattle(ctx, true, "a1_evolve_stop");
 
     if (!ctx.storage.count(kSaveKey)) ctx.fail("no save written");
     else std::printf("  save: %s\n", ctx.storage[kSaveKey].c_str());

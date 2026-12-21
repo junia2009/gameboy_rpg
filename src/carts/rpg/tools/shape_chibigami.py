@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+"""かたち (だえん・たかっけい) を くみあわせて ちびがみの ドット絵を かく 下書きツール。
+   python3 src/carts/rpg/tools/shape_chibigami.py   → assets/chibigami_shapes.txt
+   そのあと gen_chibigami.py で .inc に する。
+
+   1 ぴき = 1 つの かんすう。Canvas に かいて、さいごに outline() で ふちどりする。
+   パレットの きまり (手がきの assets/chibigami.txt と おなじ):
+     1 = ふちどり, 2 = からだ, 3 = かげ, 4 = ハイライト, 7 = め, 8 = めの ひかり, 9 = ほっぺ
+"""
+import math
+import pathlib
+
+CART = pathlib.Path(__file__).resolve().parent.parent
+OUT = CART / "assets" / "chibigami_shapes.txt"
+
+
+class Canvas:
+    def __init__(self):
+        self.px = [["."] * 32 for _ in range(32)]
+
+    def set(self, x, y, c):
+        x, y = int(x), int(y)
+        if 0 <= x < 32 and 0 <= y < 32:
+            self.px[y][x] = c
+
+    def get(self, x, y):
+        return self.px[y][x] if 0 <= x < 32 and 0 <= y < 32 else "."
+
+    # だえん。shade = したみぎの かげの いろ、light = ひだりうえの ひかりの いろ
+    def ell(self, cx, cy, rx, ry, c, shade=None, light=None, k=0.55, only=None):
+        for y in range(32):
+            for x in range(32):
+                dx, dy = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
+                if dx * dx + dy * dy > 1:
+                    continue
+                if only and self.px[y][x] not in only:
+                    continue
+                col = c
+                if shade and dy * 0.85 + dx * 0.25 > k:
+                    col = shade
+                if light and dy * 0.8 + dx * 0.4 < -0.62:
+                    col = light
+                self.px[y][x] = col
+
+    def poly(self, pts, c, only=None):
+        n = len(pts)
+        for y in range(32):
+            for x in range(32):
+                px, py = x + 0.5, y + 0.5
+                inside = False
+                for i in range(n):
+                    x1, y1 = pts[i]
+                    x2, y2 = pts[(i + 1) % n]
+                    if (y1 > py) != (y2 > py) and px < (x2 - x1) * (py - y1) / (y2 - y1) + x1:
+                        inside = not inside
+                if inside and (not only or self.px[y][x] in only):
+                    self.px[y][x] = c
+
+    def rect(self, x0, y0, x1, y1, c):
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                self.set(x, y, c)
+
+    def line(self, x0, y0, x1, y1, c):
+        n = int(max(abs(x1 - x0), abs(y1 - y0))) + 1
+        for i in range(n + 1):
+            t = i / n
+            self.set(round(x0 + (x1 - x0) * t), round(y0 + (y1 - y0) * t), c)
+
+    def mirror(self):
+        """ひだり はんぶんを みぎに うつす (左右対称の キャラ)。"""
+        for y in range(32):
+            for x in range(16):
+                self.px[y][31 - x] = self.px[y][x]
+
+    def outline(self, c="1"):
+        add = []
+        for y in range(32):
+            for x in range(32):
+                if self.px[y][x] != ".":
+                    continue
+                if any(self.get(x + dx, y + dy) not in (".", c) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                    add.append((x, y))
+        for x, y in add:
+            self.px[y][x] = c
+
+    def edge(self, a, b, c="1"):
+        """いろ a と b の さかいめに せんを ひく (a がわに)。"""
+        add = []
+        for y in range(32):
+            for x in range(32):
+                if self.px[y][x] == a and any(self.get(x + dx, y + dy) in b for dx, dy in ((1, 0), (0, 1), (-1, 0), (0, -1))):
+                    add.append((x, y))
+        for x, y in add:
+            self.px[y][x] = c
+
+    # かお: め (3x3 + した 1), ほっぺ。x は ひだりめの ひだりはし
+    def face(self, lx, ey, gap, blush=True, mouth=None):
+        rx = 31 - lx - 2  # みぎめ (左右対称)
+        for ex, hl in ((lx, lx), (rx, rx + 2)):
+            for j in range(3):
+                for i in range(3):
+                    self.set(ex + i, ey + j, "7")
+            self.set(hl, ey + 1, "8")
+        self.set(lx + 2, ey + 3, "7")
+        self.set(rx, ey + 3, "7")
+        if blush:
+            for x in (lx - 2, lx - 1, rx + 3, rx + 4):
+                self.set(x, ey + 4, "9")
+        if mouth == "smile":
+            self.set(15, ey + 4, "7"), self.set(16, ey + 4, "7")
+        elif mouth == "o":
+            self.rect(15, ey + 4, 16, ey + 5, "7")
+
+    def rows(self):
+        return ["".join(r) for r in self.px]
+
+
+def entry(name, pal, back, cv):
+    lines = [f"@{name}", "pal " + " ".join(f"{k}={v}" for k, v in pal.items())]
+    if back:
+        lines.append("back " + back)
+    lines += cv.rows()
+    return "\n".join(lines)
+
+
+# ================================================================ ひ: ほのこ の しんか
+def flame(cv, x, y, s, dir_=-1):
+    """しっぽの ほのお。(x, y) = ねもと、s = おおきさ、dir_ = むき (-1 ひだり)"""
+    tip = (x + dir_ * s * 0.9, y - s * 1.9)
+    cv.poly([(x, y + s * 0.4), (x + dir_ * s * 1.3, y - s * 0.2), tip, (x + dir_ * s * 0.1, y - s * 0.7)], "c")
+    cv.poly([(x + dir_ * s * 0.2, y + s * 0.1), (x + dir_ * s * 1.0, y - s * 0.3), (x + dir_ * s * 0.75, y - s * 1.3),
+             (x + dir_ * s * 0.25, y - s * 0.6)], "d")
+    cv.poly([(x + dir_ * s * 0.35, y - s * 0.1), (x + dir_ * s * 0.8, y - s * 0.4), (x + dir_ * s * 0.6, y - s * 0.95)], "b")
+
+
+def homurako():
+    cv = Canvas()
+    flame(cv, 7, 24, 5.5)          # ほのおの しっぽ (2ほん)
+    flame(cv, 9, 18, 4.2)
+    cv.ell(16, 22, 7.5, 6.5, "2", shade="3")                       # からだ
+    cv.ell(16, 22.5, 4, 4.5, "5")                                  # むね
+    cv.poly([(5, 2), (7, 2), (12.5, 8), (6, 10)], "2")             # みみ
+    cv.poly([(6, 4), (7, 4), (10.5, 8), (7, 9)], "a")
+    cv.ell(16, 11.5, 10.5, 7.5, "2", shade="3", light="4")         # あたま
+    cv.rect(10, 27, 12, 28, "2")
+    cv.mirror()
+    cv.outline()
+    cv.ell(16, 15.5, 3.2, 2.2, "5", only="23")                     # はなさき
+    cv.face(9, 9, 0)
+    cv.rect(15, 14, 16, 14, "7")
+    return entry("homurako", {"1": "302030", "2": "F08838", "3": "C86020", "4": "F8B868", "5": "FFF0D8", "7": "302030",
+                              "8": "FFFFFF", "9": "F87878", "a": "F8A0A0", "b": "F8E048", "c": "E83820", "d": "F89028"},
+                 "5=2 7=2 8=2 9=2 a=3", cv)
+
+
+def ukanobi():
+    cv = Canvas()
+    for (x, y, s) in ((5, 22, 5.0), (6, 15, 4.6), (9, 9, 3.8)):   # 3ぼんの ほのおの しっぽ (うしろに ひろがる)
+        flame(cv, x, y, s)
+    cv.ell(16, 22, 8, 7, "2", shade="3")
+    cv.ell(16, 22.5, 4.5, 5, "5")
+    cv.poly([(6, 0), (8, 0), (13, 7), (6.5, 9)], "2")
+    cv.poly([(7, 2), (8, 2), (11, 7), (7.5, 8)], "c")
+    cv.ell(16, 11, 10, 7.5, "2", shade="3", light="4")
+    cv.rect(9, 27, 12, 28, "2")
+    cv.mirror()
+    cv.outline()
+    # ひたいの しるし と いなほの くびかざり
+    cv.rect(15, 5, 16, 6, "c")
+    for x in range(10, 22):
+        cv.set(x, 19, "b" if x % 2 else "e")
+    cv.ell(16, 14.5, 3.5, 2.2, "5", only="234")
+    cv.face(9, 9, 0, blush=False)
+    for x in (6, 7, 24, 25):
+        cv.set(x, 12, "c")
+    cv.rect(15, 13, 16, 13, "7")
+    return entry("ukanobi", {"1": "301828", "2": "FFF4E0", "3": "E0C8A8", "4": "FFFFFF", "5": "FFFFFF", "7": "302030",
+                             "8": "FFFFFF", "9": "F87878", "a": "F8A0A0", "b": "F8D040", "c": "E83820", "d": "F89028",
+                             "e": "C89820"},
+                 "7=2 8=2 c=2:9-14", cv)
+
+
+# ================================================================ みず
+def mikumaru():
+    cv = Canvas()
+    # しずく + あたまの なみ
+    cv.poly([(16, 1), (24, 10), (27, 17), (5, 17), (8, 10)], "2")
+    cv.ell(16, 19, 11.5, 9, "2", shade="3", light="4")
+    cv.poly([(16, 1), (22, 8), (19, 9)], "4")
+    # よこの ひれ (みずを くばる て)
+    cv.ell(4, 21, 3, 2.2, "5")
+    cv.mirror()
+    cv.outline()
+    cv.edge("5", "23")
+    # ひたいの みずの もよう
+    cv.line(12, 11, 14, 9, "4"), cv.line(14, 9, 16, 11, "4"), cv.line(16, 11, 18, 9, "4"), cv.line(18, 9, 20, 11, "4")
+    cv.face(9, 15, 0, mouth="smile")
+    return entry("mikumaru", {"1": "203060", "2": "70B8F8", "3": "4888D8", "4": "C8E8FF", "5": "98D0F8", "7": "203048",
+                              "8": "FFFFFF", "9": "F8A0B8"}, "7=2 8=2 9=2", cv)
+
+
+def mizuhame():
+    cv = Canvas()
+    # ながれる かみ (みず)
+    cv.poly([(16, 2), (5, 9), (1, 28), (8, 29), (10, 18)], "5")
+    cv.ell(16, 14, 10.5, 9.5, "2", shade="3", light="4")
+    cv.ell(16, 25, 8, 5, "6", shade="3")             # ころも
+    cv.mirror()
+    cv.outline()
+    cv.edge("5", "26")
+    cv.edge("6", "2")
+    # かみかざり (しんじゅ)
+    cv.ell(16, 4.5, 2.2, 2.2, "a")
+    cv.set(15, 3, "8")
+    cv.face(9, 12, 0, mouth="smile")
+    return entry("mizuhame", {"1": "1C2C60", "2": "90D0F8", "3": "5898E0", "4": "E0F4FF", "5": "4878D8", "6": "F8F8FF",
+                              "7": "203048", "8": "FFFFFF", "9": "F8A0B8", "a": "F8E8F0"}, "7=2 8=2 9=2", cv)
+
+
+# ================================================================ き
+def kodamaru():
+    cv = Canvas()
+    cv.ell(16, 7, 8, 6, "a", shade="b")              # あたまの こんもり した は
+    cv.ell(9, 9, 4, 3.5, "a", shade="b")
+    cv.rect(15, 11, 16, 14, "c")                      # みき
+    cv.ell(16, 21, 11, 8, "2", shade="3", light="4")
+    cv.ell(4, 22, 2.5, 2, "a")                        # はっぱの て
+    cv.mirror()
+    cv.outline()
+    cv.edge("c", "2")
+    cv.face(9, 18, 0, mouth="smile")
+    return entry("kodamaru", {"1": "204020", "2": "78C858", "3": "4E9A40", "4": "B0E890", "7": "203020", "8": "FFFFFF",
+                              "9": "F8A0A0", "a": "90E070", "b": "58B048", "c": "8A6038"}, "7=2 8=2 9=2", cv)
+
+
+def himorogi():
+    cv = Canvas()
+    cv.ell(16, 6, 11, 6, "a", shade="b")              # ご神木の は
+    cv.rect(14, 9, 17, 15, "c")                       # みき
+    cv.ell(16, 22, 13, 9, "2", shade="3", light="4")
+    cv.mirror()
+    cv.outline()
+    cv.edge("c", "2")
+    # しめなわ と しで
+    for x in range(4, 28):
+        y = 17 + int(1.2 * math.cos((x - 15.5) / 6))
+        cv.set(x, y, "e")
+        cv.set(x, y + 1, "d" if x % 3 else "e")
+    for sx in (5, 15, 25):
+        cv.set(sx, 19, "f"), cv.set(sx + 1, 20, "f"), cv.set(sx, 21, "f"), cv.set(sx + 1, 22, "f")
+    cv.face(9, 21, 0)
+    return entry("himorogi", {"1": "1C3818", "2": "68B850", "3": "448C38", "4": "A8E088", "7": "203020", "8": "FFFFFF",
+                              "9": "F8A0A0", "a": "70C850", "b": "3E9838", "c": "7A5030", "d": "E8D8A0", "e": "C8B070",
+                              "f": "FFFFFF"}, "7=2 8=2 9=2", cv)
+
+
+# ================================================================ さと: ころもち
+def kagamimochi():
+    cv = Canvas()
+    cv.ell(16, 23, 12.5, 5.5, "2", shade="3")          # したの もち
+    cv.ell(16, 15.5, 9.5, 4.5, "2", shade="3", light="4")  # うえの もち
+    cv.ell(16, 8.5, 4, 3.5, "a", shade="b")           # だいだい
+    cv.ell(13, 5, 2.5, 1.5, "c")                       # は
+    cv.outline()
+    cv.edge("2", "3", "2")
+    cv.face(9, 20, 0)
+    return entry("kagamimochi", {"1": "605860", "2": "FFFFFF", "3": "D8D0E0", "4": "FFFFFF", "7": "403840", "8": "FFFFFF",
+                                 "9": "F8B0C0", "a": "F8A030", "b": "E07818", "c": "58B048"}, "7=2 9=2", cv)
+
+
+def toshigami():
+    cv = Canvas()
+    cv.ell(16, 13, 15, 12, "e")                       # うしろの ひかりの わ
+    cv.ell(16, 13, 13, 10, ".", only="e")
+    cv.rect(5, 26, 26, 29, "d")                       # さんぽう (だい)
+    cv.rect(8, 30, 23, 30, "d")
+    cv.ell(16, 21, 13, 5.5, "2", shade="3")
+    cv.ell(16, 13.5, 10, 4.5, "2", shade="3", light="4")
+    cv.ell(16, 7, 4, 3.5, "a", shade="b")
+    cv.ell(12, 3.5, 3, 1.5, "c")
+    cv.ell(20, 3.5, 3, 1.5, "c")
+    cv.outline()
+    # あかい ひも
+    for x in range(4, 28):
+        cv.set(x, 17, "d") if cv.get(x, 17) in "23" else None
+    cv.face(9, 19, 0, mouth="smile")
+    return entry("toshigami", {"1": "504850", "2": "FFFFFF", "3": "D8D0E0", "4": "FFFFFF", "7": "403840", "8": "FFFFFF",
+                               "9": "F8B0C0", "a": "F8A030", "b": "E07818", "c": "48A040", "d": "D83830", "e": "F8D850"},
+                 "7=2 9=2", cv)
+
+
+# ================================================================ かぜ: ちゅんぴ
+def fukurasuzu():
+    cv = Canvas()
+    cv.ell(16, 17, 13, 11.5, "2", shade="3")          # まんまるの からだ
+    cv.ell(16, 19, 9.5, 8, "5")                       # おなかと かお
+    cv.ell(16, 7.5, 7, 3, "2", light="4")             # あたまの ぼうし
+    cv.ell(3.5, 20, 2.5, 4, "b")                      # はね
+    cv.mirror()
+    cv.outline()
+    cv.edge("b", "235")
+    cv.face(9, 14, 0)
+    cv.poly([(14, 18), (18, 18), (16, 20)], "a")      # くちばし
+    for x in (11, 12, 19, 20):
+        cv.set(x, 29, "a")
+    return entry("fukurasuzu", {"1": "382418", "2": "A86838", "3": "805028", "4": "C88850", "5": "F8E8C8", "7": "302020",
+                                "8": "FFFFFF", "9": "F8A090", "a": "F8A030", "b": "7A4A28"},
+                 "5=2 7=2 8=2 9=2 a=2:0-24", cv)
+
+
+# ================================================================ き: どんぐりん
+def kashiwamori():
+    cv = Canvas()
+    # かしわの はっぱ (あたまの うえ)
+    cv.poly([(16, 0), (21, 3), (19, 5), (23, 6), (20, 9), (12, 9), (9, 6), (13, 5), (11, 3)], "a")
+    cv.poly([(2, 10), (8, 7), (11, 11), (7, 14)], "a")   # よこの は
+    cv.ell(16, 13, 11, 4, "b", shade="d")               # ぼうし
+    cv.ell(16, 21, 10, 8.5, "2", shade="3", light="4")
+    cv.mirror()
+    cv.outline()
+    cv.edge("a", "bd")
+    cv.edge("b", "234")
+    cv.line(16, 1, 16, 8, "c")
+    cv.face(9, 18, 0)
+    return entry("kashiwamori", {"1": "3A2410", "2": "D8A060", "3": "B07838", "4": "F0C888", "7": "302010", "8": "FFFFFF",
+                                 "9": "F8A090", "a": "68B848", "b": "8A5A30", "c": "3E8A30", "d": "6A4020"},
+                 "7=2 8=2 9=2", cv)
+
+
+# ================================================================ つち: もぐっち
+def moguradon():
+    cv = Canvas()
+    cv.ell(3.5, 22, 3.5, 3, "a")                        # おおきな つめ
+    cv.ell(16, 18, 12.5, 10, "2", shade="3", light="4")
+    cv.ell(16, 23, 8, 5, "5")
+    cv.rect(6, 8, 25, 9, "b")                           # はちまき
+    cv.mirror()
+    cv.outline()
+    for (x, y) in ((1, 20), (3, 19), (5, 20)):
+        cv.set(x, y, "1")
+    cv.set(26, 9, "b"), cv.set(27, 10, "b"), cv.set(27, 8, "b")
+    cv.face(9, 12, 0, blush=False)
+    cv.rect(14, 15, 17, 16, "9")                        # はな
+    return entry("moguradon", {"1": "2A1E18", "2": "7A5A48", "3": "5A4034", "4": "9A7A64", "5": "C8A890", "7": "181010",
+                               "8": "FFFFFF", "9": "F890A8", "a": "F0D8C0", "b": "E8E0D8"}, "5=2 7=2 8=2 9=2", cv)
+
+
+def haniyasu():
+    cv = Canvas()
+    cv.ell(3.5, 23, 3.5, 3.5, "a")
+    cv.ell(16, 17, 13.5, 11.5, "2", shade="3", light="4")
+    cv.ell(16, 23, 9, 5.5, "5")
+    cv.mirror()
+    cv.outline()
+    # じょうもんの なわ もよう
+    for x in range(5, 27):
+        if cv.get(x, 8) in "234":
+            cv.set(x, 8 + (x % 2), "b")
+    # まがたまの くびかざり
+    for x in range(9, 23, 3):
+        cv.set(x, 18, "c"), cv.set(x + 1, 18, "c"), cv.set(x, 19, "c")
+    cv.face(9, 11, 0, blush=False)
+    cv.rect(14, 15, 17, 16, "9")
+    return entry("haniyasu", {"1": "301C10", "2": "C07040", "3": "984E2C", "4": "E09868", "5": "E8C8A0", "7": "201008",
+                              "8": "FFFFFF", "9": "F890A8", "a": "F0D8C0", "b": "F0D0A0", "c": "40B070"},
+                 "5=2 7=2 8=2 9=2 c=2", cv)
+
+
+# じゅんばんが SpeciesId の じゅんばん (assets/chibigami.txt の あと)
+ALL = [homurako, ukanobi, mikumaru, mizuhame, kodamaru, himorogi, kagamimochi, toshigami, fukurasuzu, kashiwamori,
+       moguradon, haniyasu]
+
+if __name__ == "__main__":
+    head = "# shape_chibigami.py が つくった ファイル。手で なおしても いいが、つくりなおすと きえる。\n"
+    OUT.write_text(head + "\n".join(f() for f in ALL) + "\n", encoding="utf-8")
+    print(f"{len(ALL)} -> {OUT.relative_to(CART)}")

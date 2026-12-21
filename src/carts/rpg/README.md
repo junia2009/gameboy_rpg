@@ -15,14 +15,15 @@ gfx.*              人物・地形タイル・建物・やたい の ドット�
 world.*            マップ (ねっこむら・家の中・やしろ・こみち)、会話、野生の出現テーブル、みちの ひと
 game.*             進行状況・なかま・どうぐ・おかね と セーブ (localStorage の yaoyorozu.save)
 creatures.*        ちびがみの 種族・タイプ相性・わざ・能力値の 計算
-chibigami_*.inc    ちびがみの ドット絵 しょうめん / うしろすがた (assets/chibigami.txt から 生成)
+chibigami_*.inc    ちびがみの ドット絵 しょうめん / うしろすがた (assets/chibigami*.txt から 生成)
+evolve_scene.cpp   しんかの えんしゅつ (B で とめられる)
 battle_scene.cpp   ターン制バトル (わざ・相性・急所・経験値とレベルアップ・どうぐ・おだんご・いれかえ・にげる)
 ui.*               会話ウィンドウ・効果音
 music.*            BGM (MML。むら・こみち・いえ・やしろ・タイトル・バトル・かった)
 *_scene.cpp        タイトル / オープニング(なまえ入力) / フィールド(なかま画面・バッグ・だんごや・ねる・回復)
 rpg_test.cpp       ヘッドレスの 動作テスト (ネイティブ だけ)
 assets/            ちびがみの ドット絵原稿
-tools/             gen_chibigami.py (原稿 → .inc)・chibigami_plan.py (図鑑こうそう → docs/)
+tools/             gen_chibigami.py (原稿 → .inc)・shape_chibigami.py (かたちを くみあわせて かく 下書き → assets/chibigami_shapes.txt)・chibigami_plan.py (図鑑こうそう → docs/)
 docs/              chibigami_zukan.md (200しゅの ちびがみ 図鑑こうそう)
 ```
 

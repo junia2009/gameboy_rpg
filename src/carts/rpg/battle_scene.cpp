@@ -719,15 +719,16 @@ private:
             msg(std::string(m.name()) + "は\nレベル " + std::to_string(lv) + "に あがった！");
             for (const auto& l : m.def().learn) {
                 if (l.level != lv) continue;
-                for (auto& slot : m.moves) {
-                    if (slot == MoveId::None) {
-                        slot = l.move;
-                        msg(std::string(m.name()) + "は あたらしく\n" + std::string(moveDef(l.move).name) +
-                            "を おぼえた！");
-                        break;
-                    }
-                }
+                const LearnResult r = learnMove(m, l.move);
+                if (!r.learned) continue;
+                if (r.forgot != MoveId::None)
+                    msg(std::string(m.name()) + "は " + std::string(moveDef(r.forgot).name) + "を わすれて\n" +
+                        std::string(moveDef(l.move).name) + "を おぼえた！");
+                else
+                    msg(std::string(m.name()) + "は あたらしく\n" + std::string(moveDef(l.move).name) +
+                        "を おぼえた！");
             }
+            if (std::find(leveled_.begin(), leveled_.end(), me_) == leveled_.end()) leveled_.push_back(me_);
         }
         m.exp = exp;
         push(Ev::Exp, kMe, exp);
@@ -812,7 +813,14 @@ private:
             g.dir = Dir::Up;
             ev = FieldEvent::Blackout;
         }
-        c.goTo(makeField(g, false, ev), 2);
+        // レベルが あがって しんかできる ちびがみ (まけて やしろに もどる ときは しない)
+        std::vector<int> evo;
+        if (ev != FieldEvent::Blackout)
+            for (int i : leveled_)
+                if (i >= 0 && i < static_cast<int>(g.party.size()) && canEvolve(g.party[static_cast<size_t>(i)]))
+                    evo.push_back(i);
+        if (!evo.empty()) c.goTo(makeEvolve(g, evo, ev), 2);
+        else c.goTo(makeField(g, false, ev), 2);
     }
 
     // ------------------------------------------------------------ 描画
@@ -1052,6 +1060,7 @@ private:
     std::deque<Ev> q_;
     Phase phase_ = Phase::Intro;
     Phase afterEvents_ = Phase::Command;
+    std::vector<int> leveled_;  // この バトルで レベルが あがった なかま (party の ばんごう)
     bool evStarted_ = false;
     int evT_ = 0;
     int t_ = 0, introT_ = 0;

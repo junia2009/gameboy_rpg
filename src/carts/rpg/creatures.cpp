@@ -9,12 +9,18 @@ namespace uri::rpg {
 // ---------------------------------------------------------------- タイプ
 std::string_view typeName(Type t) {
     switch (t) {
-        case Type::Normal: return "ふつう";
+        case Type::Normal: return "さと";
         case Type::Fire: return "ひ";
         case Type::Water: return "みず";
-        case Type::Grass: return "くさ";
+        case Type::Grass: return "き";
         case Type::Wind: return "かぜ";
         case Type::Earth: return "つち";
+        case Type::Thunder: return "いかずち";
+        case Type::Snow: return "ゆき";
+        case Type::Metal: return "かね";
+        case Type::Light: return "ひかり";
+        case Type::Night: return "よる";
+        case Type::Spirit: return "たま";
         case Type::Count: break;
     }
     return "？";
@@ -22,42 +28,51 @@ std::string_view typeName(Type t) {
 
 Color typeColor(Type t) {
     switch (t) {
-        case Type::Normal: return hex(0xA8A090);
+        case Type::Normal: return hex(0xB09070);
         case Type::Fire: return hex(0xF06030);
         case Type::Water: return hex(0x4890F0);
         case Type::Grass: return hex(0x50B040);
-        case Type::Wind: return hex(0x70C8D8);
+        case Type::Wind: return hex(0x58B8C8);
         case Type::Earth: return hex(0xB08040);
+        case Type::Thunder: return hex(0xE0B020);
+        case Type::Snow: return hex(0x80C8E8);
+        case Type::Metal: return hex(0x8890A8);
+        case Type::Light: return hex(0xE8A830);
+        case Type::Night: return hex(0x5850A0);
+        case Type::Spirit: return hex(0xA060C0);
         case Type::Count: break;
     }
     return 0;
 }
 
-int effectiveness(Type a, Type d) {
+namespace {
+// こうかばつぐんの あいて (docs/chibigami_zukan.md の ひょう)
+bool strongAgainst(Type a, Type d) {
     using T = Type;
     switch (a) {
-        case T::Fire:
-            if (d == T::Grass) return 200;
-            if (d == T::Water || d == T::Fire || d == T::Earth) return 50;
-            break;
-        case T::Water:
-            if (d == T::Fire || d == T::Earth) return 200;
-            if (d == T::Grass || d == T::Water) return 50;
-            break;
-        case T::Grass:
-            if (d == T::Water || d == T::Earth) return 200;
-            if (d == T::Fire || d == T::Grass || d == T::Wind) return 50;
-            break;
-        case T::Wind:
-            if (d == T::Grass) return 200;
-            if (d == T::Earth) return 50;
-            break;
-        case T::Earth:
-            if (d == T::Fire) return 200;
-            if (d == T::Grass || d == T::Wind) return 50;
-            break;
-        default: break;
+        case T::Fire: return d == T::Grass || d == T::Metal || d == T::Snow;
+        case T::Water: return d == T::Fire || d == T::Earth;
+        case T::Grass: return d == T::Water || d == T::Earth;
+        case T::Earth: return d == T::Fire || d == T::Thunder || d == T::Metal;
+        case T::Wind: return d == T::Grass || d == T::Earth;
+        case T::Thunder: return d == T::Water || d == T::Wind || d == T::Metal;
+        case T::Snow: return d == T::Grass || d == T::Wind || d == T::Earth;
+        case T::Metal: return d == T::Grass || d == T::Snow;
+        case T::Light: return d == T::Night || d == T::Spirit;
+        case T::Night: return d == T::Light || d == T::Normal;
+        case T::Spirit: return d == T::Normal || d == T::Spirit;
+        case T::Normal: return d == T::Spirit;
+        case T::Count: break;
     }
+    return false;
+}
+}  // namespace
+
+// ばつぐん → 200。おなじ タイプ・あいてが こちらに ばつぐん → 50
+int effectiveness(Type a, Type d) {
+    if (strongAgainst(a, d)) return 200;
+    if (a == d && a != Type::Normal) return 50;
+    if (strongAgainst(d, a)) return 50;
     return 100;
 }
 
@@ -80,29 +95,69 @@ const MoveDef& moveDef(MoveId m) {
         {"かがりび", Type::Fire, 60, 95, E::Damage},
         {"せせらぎ", Type::Water, 60, 100, E::Damage},
         {"ふじづる", Type::Grass, 55, 100, E::Damage},
+        {"きつねび", Type::Fire, 75, 95, E::Damage},
+        {"ほむら", Type::Fire, 95, 85, E::Damage},
+        {"たきおとし", Type::Water, 75, 95, E::Damage},
+        {"みずばしら", Type::Water, 95, 85, E::Damage},
+        {"このはまい", Type::Grass, 75, 95, E::Damage},
+        {"もりのいぶき", Type::Grass, 95, 85, E::Damage},
+        {"つちつぶて", Type::Earth, 60, 95, E::Damage},
+        {"じなり", Type::Earth, 90, 85, E::Damage},
+        {"はばたき", Type::Wind, 60, 100, E::Damage},
+        {"もちつき", Type::Normal, 70, 95, E::Damage},
+        {"はつひ", Type::Light, 85, 90, E::Damage},
     };
+    static_assert(std::size(moves) == static_cast<size_t>(MoveId::Count));
     return moves[static_cast<int>(m)];
 }
 
 // ---------------------------------------------------------------- しゅぞく
+// しんかした すがたは まえの すがたの わざも おぼえている (やせいで でてきた とき用)
 const SpeciesDef& speciesDef(SpeciesId s) {
     using M = MoveId;
+    using S = SpeciesId;
     static const SpeciesDef defs[] = {
         {"ほのこ", Type::Fire, 41, 55, 40, 62, 62, "しっぽの ほのおで みんなを\nあたためる げんきな ちびがみ。",
-         {{1, M::Scratch}, {1, M::Growl}, {5, M::Ember}, {10, M::Fireball}}},
+         {{1, M::Scratch}, {1, M::Growl}, {5, M::Ember}, {10, M::Fireball}}, S::Homurako, 16},
         {"しずまる", Type::Water, 48, 45, 60, 40, 62, "あさつゆから うまれた ちびがみ。\nおっとりして がまんづよい。",
-         {{1, M::Tackle}, {1, M::Curl}, {5, M::WaterGun}, {10, M::WaterPulse}}},
+         {{1, M::Tackle}, {1, M::Curl}, {5, M::WaterGun}, {10, M::WaterPulse}}, S::Mikumaru, 16},
         {"めぶき", Type::Grass, 46, 51, 50, 44, 62, "あたまの ふたばで おひさまを\nあびるのが だいすき。",
-         {{1, M::Tackle}, {1, M::Growl}, {5, M::LeafCutter}, {10, M::VineWhip}}},
+         {{1, M::Tackle}, {1, M::Growl}, {5, M::LeafCutter}, {10, M::VineWhip}}, S::Kodamaru, 16},
         {"ころもち", Type::Normal, 50, 40, 45, 35, 45, "おもちに やどった ちびがみ。\nさわると もちもち している。",
-         {{1, M::Tackle}, {1, M::Curl}, {6, M::Roll}}},
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::Roll}, {14, M::Mochitsuki}}, S::Kagamimochi, 20},
         {"ちゅんぴ", Type::Wind, 35, 45, 35, 56, 50, "たんぼの うえを とびまわる\nにぎやかな ちびがみ。",
-         {{1, M::Peck}, {1, M::Growl}, {7, M::Gust}}},
+         {{1, M::Peck}, {1, M::Growl}, {7, M::Gust}, {15, M::Habataki}}, S::Fukurasuzu, 18},
         {"どんぐりん", Type::Grass, 40, 42, 55, 30, 50, "ぼうしを とられると\nおこって ころがりだす。",
-         {{1, M::Tackle}, {1, M::Curl}, {6, M::LeafCutter}}},
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::LeafCutter}, {16, M::VineWhip}}, S::Kashiwamori, 24},
         {"もぐっち", Type::Earth, 45, 50, 45, 35, 55, "はたけの つちを ふかふかに\nしてくれる はたらきもの。",
-         {{1, M::Scratch}, {1, M::Leer}, {6, M::MudSlap}}},
+         {{1, M::Scratch}, {1, M::Leer}, {6, M::MudSlap}, {14, M::Tsubute}}, S::Moguradon, 20},
+
+        {"ほむらこ", Type::Fire, 58, 72, 55, 80, 142, "ほのおの しっぽが 2ほんに ふえた。\nいたずらずきで すばしっこい。",
+         {{1, M::Scratch}, {1, M::Growl}, {5, M::Ember}, {10, M::Fireball}, {20, M::Kitsunebi}}, S::Ukanobi, 36},
+        {"うかのび", Type::Fire, 78, 96, 72, 100, 240, "みのりの ひを ともす いなりの かみ。\nかれが いる たは よく みのる。",
+         {{1, M::Ember}, {1, M::Fireball}, {20, M::Kitsunebi}, {40, M::Homura}}},
+        {"みくまる", Type::Water, 66, 60, 78, 55, 142, "やまの みずを たんぼに\nくばって まわる ちびがみ。",
+         {{1, M::Tackle}, {1, M::Curl}, {5, M::WaterGun}, {10, M::WaterPulse}, {20, M::Takiotoshi}}, S::Mizuhame, 36},
+        {"みずはめ", Type::Water, 90, 80, 100, 70, 240, "ひとふりで かれた いどに\nみずを わかせる みずの かみ。",
+         {{1, M::WaterGun}, {1, M::WaterPulse}, {20, M::Takiotoshi}, {40, M::Mizubashira}}},
+        {"こだまる", Type::Grass, 62, 68, 66, 58, 142, "もりで よぶと こえを まねして\nかえしてくる こだまの ちびがみ。",
+         {{1, M::Tackle}, {1, M::Growl}, {5, M::LeafCutter}, {10, M::VineWhip}, {20, M::Konohamai}}, S::Himorogi, 36},
+        {"ひもろぎ", Type::Grass, 86, 90, 88, 72, 240, "せなかの ごしんぼくに\nちいさな かみさまが あつまる。",
+         {{1, M::LeafCutter}, {1, M::VineWhip}, {20, M::Konohamai}, {40, M::MoriNoIbuki}}},
+        {"かがみもち", Type::Normal, 76, 58, 66, 45, 140, "おしょうがつに としがみさまを\nまっている めでたい ちびがみ。",
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::Roll}, {14, M::Mochitsuki}}, S::Toshigami, 38},
+        {"としがみ", Type::Normal, 100, 80, 92, 60, 230, "1ねんの しあわせを はこんでくる\nおしょうがつの かみさま。",
+         {{1, M::Roll}, {1, M::Mochitsuki}, {38, M::Hatsuhi}}},
+        {"ふくらすず", Type::Wind, 62, 68, 56, 84, 135, "ふゆに まんまるく ふくらんで\nあたたまる すずめの ちびがみ。",
+         {{1, M::Peck}, {1, M::Growl}, {7, M::Gust}, {15, M::Habataki}}},
+        {"かしわもり", Type::Grass, 70, 66, 86, 42, 140, "おおきな かしわの はっぱで\nみんなを つつみこむ。",
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::LeafCutter}, {16, M::VineWhip}, {28, M::Konohamai}}},
+        {"もぐらどん", Type::Earth, 68, 76, 66, 48, 140, "じめんの したに まちを つくる\nはちまきの おやかた。",
+         {{1, M::Scratch}, {1, M::Leer}, {6, M::MudSlap}, {14, M::Tsubute}}, S::Haniyasu, 40},
+        {"はにやす", Type::Earth, 92, 98, 88, 56, 230, "ねんどを こねて なんでも つくる\nつちの かみさま。",
+         {{1, M::MudSlap}, {1, M::Tsubute}, {42, M::Jinari}}},
     };
+    static_assert(std::size(defs) == static_cast<size_t>(SpeciesId::Count));
     return defs[static_cast<int>(s)];
 }
 
@@ -137,6 +192,42 @@ Chibi makeChibi(SpeciesId s, int level) {
     for (size_t i = start; i < learned.size(); ++i) c.moves[i - start] = learned[i];
     c.heal();
     return c;
+}
+
+bool canEvolve(const Chibi& c) {
+    const auto& d = c.def();
+    return d.evolvesTo != SpeciesId::None && c.level >= d.evolveLevel;
+}
+
+void evolve(Chibi& c) {
+    if (c.def().evolvesTo == SpeciesId::None) return;
+    const int lost = c.maxHp() - c.hp;
+    c.species = c.def().evolvesTo;
+    c.hp = std::max(c.hp > 0 ? 1 : 0, c.maxHp() - lost);
+}
+
+LearnResult learnMove(Chibi& c, MoveId m) {
+    LearnResult r;
+    for (auto slot : c.moves)
+        if (slot == m) return r;
+    for (auto& slot : c.moves) {
+        if (slot == MoveId::None) {
+            slot = m;
+            r.learned = true;
+            return r;
+        }
+    }
+    // いちばん よわい わざ (こうげきしない わざも ふくむ) と いれかえる
+    int weakest = -1;
+    for (int i = 0; i < 4; ++i) {
+        const int p = moveDef(c.moves[static_cast<size_t>(i)]).power;
+        if (p < moveDef(m).power && (weakest < 0 || p < moveDef(c.moves[static_cast<size_t>(weakest)]).power)) weakest = i;
+    }
+    if (weakest < 0) return r;
+    r.forgot = c.moves[static_cast<size_t>(weakest)];
+    c.moves[static_cast<size_t>(weakest)] = m;
+    r.learned = true;
+    return r;
 }
 
 // ---------------------------------------------------------------- ドット絵
