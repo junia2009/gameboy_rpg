@@ -57,7 +57,7 @@ struct Actor {
     }
 };
 
-enum class Mode { Walk, Talk, Menu, Card, Party, Warp, Exclaim, Choose, Sleep, Encounter };
+enum class Mode { Walk, Talk, Menu, Card, Party, Bag, Warp, Exclaim, Choose, Sleep, Encounter };
 enum class After { None, PushBack, AskReport, AskQuit, Quit, DoAction, ConfirmStarter, StartRival, AfterRival };
 
 const char* const kMenuItems[] = {"なかま", "バッグ", "{N}", "レポート", "おわる", "とじる"};
@@ -87,6 +87,7 @@ public:
                 g_.set(kFlagGotStarter);
                 if (ev == FieldEvent::RivalWon) g_.set(kFlagBeatRival);
                 g_.healParty();
+                g_.refillItems();
                 openTalk(afterRivalLines(ev == FieldEvent::RivalWon));
                 break;
             case FieldEvent::Blackout:
@@ -107,6 +108,7 @@ public:
             case Mode::Talk: updateTalk(c); break;
             case Mode::Menu: updateMenu(c); break;
             case Mode::Party: updateParty(c); break;
+            case Mode::Bag: updateBag(c); break;
             case Mode::Choose: updateChoose(c); break;
             case Mode::Sleep: updateSleep(c); break;
             case Mode::Encounter:
@@ -202,6 +204,7 @@ public:
         drawBanner(s);
         if (mode_ == Mode::Menu || mode_ == Mode::Card) drawMenu(s);
         if (mode_ == Mode::Card) drawCard(s);
+        if (mode_ == Mode::Bag) { drawMenu(s); drawBag(s); }
         if (mode_ == Mode::Party) drawParty(s);
         if (mode_ == Mode::Choose || (mode_ == Mode::Talk && after_ == After::ConfirmStarter)) drawChoose(s);
         if (mode_ == Mode::Encounter) {
@@ -576,6 +579,14 @@ private:
                 c.audio().play(sfx::save());
                 openTalk({"{N}の ちびがみは\nすっかり げんきに なった！"});
                 break;
+            case Action::Supply: {
+                g_.healParty();
+                c.audio().play(sfx::save());
+                Lines l = {"{N}の ちびがみは\nすっかり げんきに なった！"};
+                if (g_.refillItems()) l.push_back("おばば「おだんごと やくそうも\nわけてあげようね。」");
+                openTalk(l);
+                break;
+            }
             case Action::Sleep:
                 mode_ = Mode::Sleep;
                 sleepT_ = 0;
@@ -660,9 +671,9 @@ private:
         switch (menuSel_) {
             case 0:
                 if (g_.party.empty()) openTalk({"まだ なかまの ちびがみが いない。"});
-                else { mode_ = Mode::Party; partySel_ = 0; }
+                else { mode_ = Mode::Party; partySel_ = 0; partyForItem_ = false; partyNoteT_ = 0; }
                 break;
-            case 1: openTalk({"バッグの なかは からっぽだ。"}); break;
+            case 1: mode_ = Mode::Bag; break;
             case 2: mode_ = Mode::Card; break;
             case 3:
                 openTalk({"いままでの ぼうけんを\nレポートに かきますか？"}, true);
@@ -694,15 +705,94 @@ private:
         const int n = static_cast<int>(g_.party.size());
         if (in.repeat(kUp)) { partySel_ = (partySel_ + n - 1) % n; c.audio().play(uri::sfx::cursor()); }
         if (in.repeat(kDown)) { partySel_ = (partySel_ + 1) % n; c.audio().play(uri::sfx::cursor()); }
-        if (in.pressed(kB) || in.pressed(kA)) {
+        if (partyNoteT_ > 0) --partyNoteT_;
+        if (in.pressed(kB)) {
+            c.audio().play(uri::sfx::cancel());
+            mode_ = partyForItem_ ? Mode::Bag : Mode::Menu;
+            return;
+        }
+        if (!in.pressed(kA)) return;
+        Chibi& m = g_.party[static_cast<size_t>(partySel_)];
+        if (partyForItem_) {
+            // やくそうを つかう
+            if (m.fainted()) partyNote(c, std::string(m.name()) + "は めを まわしている", false);
+            else if (m.hp >= m.maxHp()) partyNote(c, std::string(m.name()) + "は げんき いっぱい", false);
+            else {
+                m.hp = std::min(m.maxHp(), m.hp + kYakusouHeal);
+                --g_.item(ItemId::Yakusou);
+                partyNote(c, std::string(m.name()) + "の HPが かいふくした！", true);
+                if (g_.item(ItemId::Yakusou) <= 0) partyForItem_ = false;
+            }
+            return;
+        }
+        // せんとうに する
+        if (partySel_ == 0) {
+            partyNote(c, std::string(m.name()) + "は もう せんとうだ", false);
+            return;
+        }
+        std::swap(g_.party[0], g_.party[static_cast<size_t>(partySel_)]);
+        partySel_ = 0;
+        partyNote(c, std::string(g_.party[0].name()) + "を せんとうに した！", true);
+    }
+
+    void partyNote(Console& c, std::string text, bool good) {
+        partyNote_ = std::move(text);
+        partyNoteT_ = 90;
+        c.audio().play(good ? sfx::save() : sfx::bump());
+    }
+
+    // ------------------------------------------------------------ バッグ
+    void updateBag(Console& c) {
+        Input& in = c.input();
+        if (in.repeat(kUp) || in.repeat(kDown)) {
+            bagSel_ = (bagSel_ + 1) % kItemCount;
+            c.audio().play(uri::sfx::cursor());
+        }
+        if (in.pressed(kB)) {
             c.audio().play(uri::sfx::cancel());
             mode_ = Mode::Menu;
+            return;
         }
+        if (!in.pressed(kA)) return;
+        const auto id = static_cast<ItemId>(bagSel_);
+        if (g_.item(id) <= 0) {
+            c.audio().play(sfx::bump());
+            return;
+        }
+        if (id == ItemId::Yakusou && !g_.party.empty()) {
+            c.audio().play(uri::sfx::confirm());
+            mode_ = Mode::Party;
+            partySel_ = 0;
+            partyForItem_ = true;
+            partyNoteT_ = 0;
+            return;
+        }
+        c.audio().play(uri::sfx::confirm());
+        openTalk({id == ItemId::Dango ? "くさむらで であった ちびがみに\nさしだしてみよう。" : "いまは つかえない。"});
+    }
+
+    void drawBag(Screen& s) const {
+        const int x = 8, y = 132, w = kScreenW - 16, h = 96;
+        ui::window(s, x, y, w, h);
+        s.text(x + 12, y + 8, "バッグ", hex(0x6A4428), hex(0xF8ECD8));
+        for (int i = 0; i < kItemCount; ++i) {
+            const auto id = static_cast<ItemId>(i);
+            const int cy = y + 26 + i * 16;
+            const Color tc = g_.item(id) > 0 ? ui::kText : hex(0xA0A0A8);
+            s.text(x + 24, cy, itemDef(id).name, tc, kClear);
+            const std::string n = "x" + std::to_string(g_.item(id));
+            s.text(x + 120 - Screen::textWidth(n), cy, n, tc, kClear);
+        }
+        ui::cursor(s, x + 12, y + 26 + bagSel_ * 16, frame_);
+        s.hline(x + 8, y + 60, w - 16, hex(0xD8C8B0));
+        s.text(x + 12, y + 66, itemDef(static_cast<ItemId>(bagSel_)).desc, ui::kText, kClear, 14);
     }
 
     void drawParty(Screen& s) const {
         s.gradientV(0, 0, kScreenW, kScreenH, hex(0xF0E4C8), hex(0xD8C49C));
-        s.text(12, 8, "なかまの ちびがみ", hex(0x6A4428), hex(0xF8ECD8));
+        s.text(12, 8, partyForItem_ ? "だれに やくそうを つかう？" : "なかまの ちびがみ", hex(0x6A4428), hex(0xF8ECD8));
+        const std::string hint = partyForItem_ ? "A:つかう B:もどる" : "A:せんとうに";
+        s.text(kScreenW - 10 - Screen::textWidth(hint), 8, hint, hex(0x8A6A48), kClear);
         const int n = static_cast<int>(g_.party.size());
         for (int i = 0; i < n; ++i) {
             const Chibi& m = g_.party[static_cast<size_t>(i)];
@@ -733,6 +823,11 @@ private:
             const MoveId id = m.moves[static_cast<size_t>(i)];
             if (id == MoveId::None) continue;
             s.text(20 + (i % 2) * 110, y + 34 + (i / 2) * 18, moveDef(id).name, ui::kText, ui::kTextShadow);
+        }
+        if (partyNoteT_ > 0) {
+            const int nw = Screen::textWidth(partyNote_) + 24;
+            s.roundRect((kScreenW - nw) / 2, y - 22, nw, 18, hex(0xFFF8E0), ui::kAccent);
+            s.text((kScreenW - nw) / 2 + 12, y - 17, partyNote_, ui::kText, kClear);
         }
     }
 
@@ -813,7 +908,9 @@ private:
     Action pendingAction_ = Action::None;
     bool askedLast_ = false;
     BattleSetup pendingBattle_;
-    int encT_ = 0, sleepT_ = 0, chooseSel_ = 0, partySel_ = 0;
+    int encT_ = 0, sleepT_ = 0, chooseSel_ = 0, partySel_ = 0, bagSel_ = 0, partyNoteT_ = 0;
+    bool partyForItem_ = false;
+    std::string partyNote_;
     bool bannerNext_ = false;
     const MapDef* map_ = nullptr;
     Actor player_;

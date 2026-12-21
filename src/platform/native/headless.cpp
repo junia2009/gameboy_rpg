@@ -191,6 +191,53 @@ int main(int argc, char** argv) {
         play({{0, 0, 60, "64_after_wild"}});
     }
 
+    // --- どうぐ: いれかえ → おだんごを さしだして なかまに する ---------------------
+    {
+        rpg::GameState g;
+        g.name = "ウリ";
+        g.flags = rpg::kFlagTalkedMom | rpg::kFlagMetObaba | rpg::kFlagDay2 | rpg::kFlagGotStarter;
+        g.party = {rpg::makeChibi(rpg::SpeciesId::Mebuki, 12), rpg::makeChibi(rpg::SpeciesId::Honoko, 9)};
+        g.item(rpg::ItemId::Dango) = 8;
+        g.item(rpg::ItemId::Yakusou) = 2;
+        g.party[0].hp -= 9;
+        g.map = rpg::MapId::Route1;
+        g.x = 4;
+        g.y = 16;
+        g.playFrames = 777;
+        console.goTo(rpg::makeField(g, false), 1);
+        play({{0, 0, 40, nullptr}, {S, 2, 20, nullptr}, {D, 2, 10, nullptr}, {A, 2, 30, "70_field_bag"}});
+        play({{D, 2, 10, nullptr}, {A, 2, 30, "71_field_yakusou"}, {A, 2, 30, "72_field_healed"}});
+        play({{kB, 2, 20, nullptr}, {kB, 2, 20, nullptr}, {kB, 2, 20, nullptr}});
+        bool met = false;
+        for (int i = 0; i < 60 && !met; ++i) {
+            play({{(i % 2) ? U : D, 18, 4, nullptr}});
+            const uint8_t* px = console.rgba();
+            met = px[2] > 200 && px[1] > 180 && px[0] < 200;
+        }
+        std::printf("wild encounter 2: %s\n", met ? "yes" : "no");
+        play({{0, 0, 90, nullptr}});
+        play(spamA(2, 80, "73_command"));
+        // なかま → ほのこに いれかえ
+        play({{R, 2, 20, nullptr}, {A, 2, 30, "74_switch"}, {D, 2, 10, nullptr}, {A, 2, 120, "75_switching"}});
+        play({{0, 0, 400, "76_switched"}});
+        // どうぐ → おだんご を なんども さしだす
+        play({{D, 2, 10, nullptr}, {L, 2, 10, nullptr}, {A, 2, 30, "77_battle_bag"}});
+        for (int i = 0; i < 8; ++i) {
+            if (i > 0) play({{A, 2, 30, nullptr}});
+            play({{A, 2, 0, nullptr}});
+            static const char* const film[] = {"78a", "78b", "78c", "78d", "78e", "78f", "78g", "78h", "78i", "78j",
+                                               "78k", "78l", "78m", "78n", "78o", "78p", "78q", "78r", "78s", "78t"};
+            for (int k = 0; k < 20; ++k) play({{0, 0, 26, i == 0 ? film[k] : nullptr}});
+            const uint8_t* px = console.rgba();
+            const bool inBattle = px[2] > 200 && px[1] > 180 && px[0] < 200;
+            if (!inBattle) {
+                std::printf("caught after %d offers\n", i + 1);
+                break;
+            }
+        }
+        play({{0, 0, 120, "80_after_catch"}, {S, 2, 20, nullptr}, {A, 2, 30, "81_party"}});
+    }
+
     const std::string save = storage.count("yaoyorozu.save") ? storage["yaoyorozu.save"] : "";
     std::printf("save: %s\n", save.c_str());
     std::printf("ok: %d tones played\n", tones);

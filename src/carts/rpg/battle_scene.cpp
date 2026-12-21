@@ -66,6 +66,27 @@ const Sfx& win() {
     };
     return s;
 }
+const Sfx& toss() {
+    static const Sfx s = {{0, {2, 3000.f, 0, 0.04f, 0.15f, Wave::Noise}}, {3, {0, 500.f, 1100.f, 0.14f, 0.18f, Wave::Pulse50}}};
+    return s;
+}
+const Sfx& munch() {
+    static const Sfx s = {{0, {0, 330.f, 260.f, 0.05f, 0.25f, Wave::Pulse25}}, {6, {0, 300.f, 240.f, 0.05f, 0.25f, Wave::Pulse25}}};
+    return s;
+}
+const Sfx& friendJingle() {
+    static const Sfx s = {
+        {0, {0, 784.f, 0, 0.10f, 0.3f, Wave::Pulse50}}, {8, {0, 659.f, 0, 0.10f, 0.3f, Wave::Pulse50}},
+        {8, {0, 784.f, 0, 0.10f, 0.3f, Wave::Pulse50}}, {8, {0, 1047.f, 0, 0.10f, 0.3f, Wave::Pulse50}},
+        {8, {0, 1319.f, 0, 0.45f, 0.3f, Wave::Pulse50}}, {0, {1, 523.f, 0, 0.45f, 0.18f, Wave::Pulse25}},
+    };
+    return s;
+}
+const Sfx& heal() {
+    static const Sfx s = {{0, {0, 523.f, 0, 0.06f, 0.25f, Wave::Pulse50}}, {5, {0, 784.f, 0, 0.06f, 0.25f, Wave::Pulse50}},
+                          {5, {0, 1047.f, 0, 0.12f, 0.25f, Wave::Pulse50}}};
+    return s;
+}
 const Sfx& run() {
     static const Sfx s = {{0, {2, 2000.f, 0, 0.05f, 0.2f, Wave::Noise}}, {4, {2, 2400.f, 0, 0.05f, 0.2f, Wave::Noise}},
                           {4, {2, 2800.f, 0, 0.05f, 0.2f, Wave::Noise}}};
@@ -90,14 +111,14 @@ struct Disp {
 };
 
 struct Ev {
-    enum Kind { Msg, Hp, Exp, Faint, Send, Flash, Wait, Call, End } kind;
+    enum Kind { Msg, Hp, Exp, Faint, Send, Flash, Wait, Call, End, Withdraw, Toss, Munch, Hearts } kind;
     int side = 0;
     int value = 0;
     std::string text;
     std::function<void()> fn;
 };
 
-enum class Phase { Intro, Events, Command, Moves, Done };
+enum class Phase { Intro, Events, Command, Moves, Bag, Switch, Done };
 
 class BattleScene final : public Scene {
 public:
@@ -124,6 +145,8 @@ public:
             case Phase::Events: updateEvents(c); break;
             case Phase::Command: updateCommand(c); break;
             case Phase::Moves: updateMoves(c); break;
+            case Phase::Bag: updateBag(c); break;
+            case Phase::Switch: updateSwitch(c); break;
             case Phase::Done: break;
         }
     }
@@ -135,7 +158,9 @@ public:
             if (disp_[kFoe].visible && disp_[kFoe].drop < 40) drawFoeBox(s);
             if (disp_[kMe].visible && disp_[kMe].drop < 40) drawMeBox(s);
         }
+        drawDango(s);
         drawBottom(s);
+        if (phase_ == Phase::Switch) drawSwitch(s);
     }
 
 private:
@@ -246,6 +271,17 @@ private:
                 case Ev::Call:
                     if (e.fn) e.fn();
                     break;
+                case Ev::Toss:
+                    c.audio().play(bsfx::toss());
+                    dango_ = 1;
+                    dangoBites_ = 0;
+                    break;
+                case Ev::Munch:
+                    c.audio().play(bsfx::munch());
+                    break;
+                case Ev::Hearts:
+                    c.audio().play(bsfx::friendJingle());
+                    break;
                 case Ev::End:
                     finish(c);
                     return;
@@ -304,6 +340,30 @@ private:
             case Ev::Call:
                 done = true;
                 break;
+            case Ev::Withdraw:
+                // ひかりに なって もどる
+                disp_[e.side].drop = std::min(48, evT_ * 4);
+                done = evT_ >= 14;
+                if (done) disp_[e.side].visible = false;
+                break;
+            case Ev::Toss:
+                tossT_ = evT_;
+                done = evT_ >= 26;
+                if (done) dango_ = 2;
+                break;
+            case Ev::Munch:
+                wiggle_ = (evT_ / 4) % 2 ? 2 : -2;
+                done = evT_ >= 32;
+                if (done) {
+                    wiggle_ = 0;
+                    ++dangoBites_;
+                }
+                break;
+            case Ev::Hearts:
+                heartsT_ = evT_;
+                done = evT_ >= 60;
+                if (done) heartsT_ = 0;
+                break;
             case Ev::End:
                 break;
         }
@@ -331,12 +391,16 @@ private:
                 moveSel_ = std::min(moveSel_, me().moveCount() - 1);
                 break;
             case 1:
-                msg(aliveCount() > 1 ? "いまは いれかえられない！" : "ほかに たたかえる\nちびがみが いない！");
-                startEvents(Phase::Command);
+                if (aliveCount() > 1) {
+                    phase_ = Phase::Switch;
+                    swSel_ = me_;
+                } else {
+                    msg("ほかに たたかえる\nちびがみが いない！");
+                    startEvents(Phase::Command);
+                }
                 break;
             case 2:
-                msg("どうぐを もっていない！");
-                startEvents(Phase::Command);
+                phase_ = Phase::Bag;
                 break;
             case 3: tryRun(c); break;
         }
@@ -362,6 +426,141 @@ private:
             c.audio().play(uri::sfx::confirm());
             doTurn(c, me().moves[static_cast<size_t>(moveSel_)]);
         }
+    }
+
+    // ------------------------------------------------------------ どうぐ
+    void updateBag(Console& c) {
+        Input& in = c.input();
+        if (in.repeat(kUp) || in.repeat(kDown)) {
+            bagSel_ = (bagSel_ + 1) % kItemCount;
+            c.audio().play(uri::sfx::cursor());
+        }
+        if (in.pressed(kB)) {
+            c.audio().play(uri::sfx::cancel());
+            phase_ = Phase::Command;
+            return;
+        }
+        if (!in.pressed(kA)) return;
+        c.audio().play(uri::sfx::confirm());
+        useItem(static_cast<ItemId>(bagSel_));
+    }
+
+    void useItem(ItemId id) {
+        const std::string name = itemDef(id).name;
+        if (g_.item(id) <= 0) {
+            msg(name + "を もっていない！");
+            startEvents(Phase::Bag);
+            return;
+        }
+        if (id == ItemId::Dango) {
+            if (setup_.trainer) {
+                msg("ひとの ちびがみには\nさしだせない！");
+                startEvents(Phase::Bag);
+                return;
+            }
+            if (static_cast<int>(g_.party.size()) >= kPartyMax) {
+                msg("なかまが いっぱいで\nもう つれていけない！");
+                startEvents(Phase::Bag);
+                return;
+            }
+            --g_.item(id);
+            offerDango();
+            return;
+        }
+        // やくそう
+        Chibi& m = me();
+        if (m.hp >= m.maxHp()) {
+            msg(std::string(m.name()) + "は\nげんき いっぱいだ！");
+            startEvents(Phase::Bag);
+            return;
+        }
+        --g_.item(id);
+        m.hp = std::min(m.maxHp(), m.hp + kYakusouHeal);
+        msg("{N}は やくそうを つかった！");
+        call([this] { sfxQueue_ = &bsfx::heal(); });
+        push(Ev::Hp, kMe, m.hp);
+        msg(std::string(m.name()) + "の\nHPが かいふくした！");
+        faintedThisTurn_ = false;
+        act(kFoe, chooseFoeMove());
+        startEvents(over_ ? Phase::Done : Phase::Command);
+    }
+
+    // おだんごを さしだす: よわっているほど なかまに なりやすい
+    void offerDango() {
+        Chibi& f = foe();
+        const std::string n(f.name());
+        const int mx = std::max(1, f.maxHp());
+        int chance = 75 * (3 * mx - 2 * f.hp) / (3 * mx);           // まんたんで 25%、ぎりぎりで 75%
+        chance += std::clamp((me().level - f.level) * 3, -15, 15);  // レベルの さ
+        chance = std::clamp(chance, 5, 95);
+        const bool ok = static_cast<int>(rand() % 100) < chance;
+        const int bites = ok ? 3 : static_cast<int>(rand() % 3);
+
+        msg("{N}は おだんごを\nさしだした！");
+        push(Ev::Toss, kFoe);
+        for (int i = 0; i < bites; ++i) push(Ev::Munch, kFoe);
+        if (ok) {
+            push(Ev::Hearts, kFoe);
+            msg(n + "は うれしそうに\nすりよってきた！");
+            msg("やったね！\n" + n + "が なかまに なった！");
+            call([this] { dango_ = 0; });
+            g_.party.push_back(f);
+            over_ = true;
+            result_ = Result::Caught;
+            push(Ev::End, 0);
+            startEvents(Phase::Done);
+            return;
+        }
+        call([this] { dango_ = 0; });
+        msg(bites == 0 ? n + "は ぷいっと\nそっぽを むいた！" : n + "は おだんごを たべると\nそっぽを むいた！");
+        faintedThisTurn_ = false;
+        act(kFoe, chooseFoeMove());
+        startEvents(over_ ? Phase::Done : Phase::Command);
+    }
+
+    // ------------------------------------------------------------ いれかえ
+    void updateSwitch(Console& c) {
+        Input& in = c.input();
+        const int n = static_cast<int>(g_.party.size());
+        if (in.repeat(kUp)) { swSel_ = (swSel_ + n - 1) % n; c.audio().play(uri::sfx::cursor()); }
+        if (in.repeat(kDown)) { swSel_ = (swSel_ + 1) % n; c.audio().play(uri::sfx::cursor()); }
+        if (in.pressed(kB)) {
+            c.audio().play(uri::sfx::cancel());
+            phase_ = Phase::Command;
+            return;
+        }
+        if (!in.pressed(kA)) return;
+        c.audio().play(uri::sfx::confirm());
+        const Chibi& pick = g_.party[static_cast<size_t>(swSel_)];
+        if (swSel_ == me_) {
+            msg(std::string(pick.name()) + "は\nもう でている！");
+            startEvents(Phase::Switch);
+            return;
+        }
+        if (pick.fainted()) {
+            msg(std::string(pick.name()) + "は\nめを まわしている！");
+            startEvents(Phase::Switch);
+            return;
+        }
+        msg("もどって、" + std::string(me().name()) + "！");
+        push(Ev::Withdraw, kMe);
+        const int next = swSel_;
+        const int hp = pick.hp;
+        call([this, next, hp] {
+            me_ = next;
+            syncDisp(kMe);
+            disp_[kMe].hp = hp;
+            disp_[kMe].visible = true;
+            disp_[kMe].drop = 0;
+            disp_[kMe].appear = 1;
+        });
+        msg("たのんだよ、" + std::string(pick.name()) + "！");
+        push(Ev::Send, kMe);
+        atkStage_[kMe] = defStage_[kMe] = 0;
+        me_ = next;  // けいさん上は すぐ いれかえる
+        faintedThisTurn_ = false;
+        act(kFoe, chooseFoeMove());
+        startEvents(over_ ? Phase::Done : Phase::Command);
     }
 
     int aliveCount() const {
@@ -567,9 +766,11 @@ private:
         for (size_t i = 0; i < g_.party.size(); ++i) {
             if (g_.party[i].fainted()) continue;
             const int next = static_cast<int>(i);
-            call([this, next] {
+            const int hp = g_.party[i].hp;
+            call([this, next, hp] {
                 me_ = next;
                 syncDisp(kMe);
+                disp_[kMe].hp = hp;
                 disp_[kMe].visible = true;
                 disp_[kMe].drop = 0;
                 disp_[kMe].appear = 1;
@@ -593,7 +794,7 @@ private:
     }
 
     // ------------------------------------------------------------ おわり
-    enum class Result { None, Won, Lost, Ran };
+    enum class Result { None, Won, Lost, Ran, Caught };
 
     void finish(Console& c) {
         phase_ = Phase::Done;
@@ -640,7 +841,9 @@ private:
         // あいて (トレーナーは ちびがみを だす前と しょうぶの あと に うつる)
         if (setup_.trainer && !disp_[kFoe].visible && (!trainerOut_ || trainerBack_))
             drawPersonBig(s, setup_.trainerLook, 152 + slide, 30, 3, false);
-        drawMon(s, disp_[kFoe], 144 + slide, 44, false);
+        // なかまに なるときは ぴょんぴょん はねる
+        const int hop = heartsT_ > 0 ? -static_cast<int>(6 * std::fabs(std::sin(heartsT_ * 0.2f))) : 0;
+        drawMon(s, disp_[kFoe], 144 + slide + wiggle_, 44 + hop, false);
         // みかた (ちびがみを だす前は しゅじんこうの うしろすがた)
         if (!disp_[kMe].visible && disp_[kMe].drop == 0) drawPersonBig(s, Look::Hero, 30 - slide, 120, 3, true);
         drawMon(s, disp_[kMe], 34, 124, true);
@@ -662,6 +865,89 @@ private:
         // みかたは うしろすがた (あいてを みている)、あいては こちらを むく
         if (back) drawChibiBack(s, d.sp, x, y + d.drop + bob, 2, kClear, y + 64);
         else drawChibi(s, d.sp, x, y + d.drop + bob, 2, false, kClear, y + 64);
+    }
+
+    // みたらし… ではなく さんしょく だんご
+    // さんしょく だんご (ドット 1つ = 2x2)
+    static void dangoSprite(Screen& s, int x, int y, int balls) {
+        static const char* ball[] = {".111.", "12221", "13222", "12222", ".122."};
+        s.fillRect(x, y + 4, 36, 2, hex(0x8A5A30));  // くし
+        const Color cols[3] = {hex(0x78C060), hex(0xFFF8F0), hex(0xF8A0B8)};
+        for (int i = 0; i < balls; ++i) {
+            const int bx = x + 4 + i * 10;
+            for (int j = 0; j < 5; ++j)
+                for (int k = 0; k < 5; ++k) {
+                    const char ch = ball[j][k];
+                    if (ch == '.') continue;
+                    const Color c = ch == '1' ? mix(cols[i], 0, 12) : ch == '3' ? hex(0xFFFFFF) : cols[i];
+                    s.fillRect(bx + k * 2, y + j * 2, 2, 2, c);
+                }
+        }
+    }
+
+    void drawDango(Screen& s) const {
+        if (dango_ == 0) return;
+        int x = 176, y = 100;
+        if (dango_ == 1) {
+            // てまえから ふわっと なげる
+            const float t = std::min(1.f, tossT_ / 26.f);
+            x = static_cast<int>(60 + (176 - 60) * t);
+            y = static_cast<int>(150 + (100 - 150) * t - 60 * std::sin(t * 3.14159f));
+        }
+        dangoSprite(s, x - 18, y - 5, std::max(0, 3 - dangoBites_));
+        if (heartsT_ > 0) {
+            for (int i = 0; i < 3; ++i) {
+                const int hy = 70 - heartsT_ / 2 - i * 10;
+                const int hx = 160 + i * 16 + ((heartsT_ / 6 + i) % 2) * 2;
+                heart(s, hx, hy);
+            }
+        }
+    }
+
+    static void heart(Screen& s, int x, int y) {
+        static const char* h[] = {".11.11.", "1221221", "1222221", ".12221.", "..121..", "...1..."};
+        for (int j = 0; j < 6; ++j)
+            for (int i = 0; i < 7; ++i) {
+                const char ch = h[j][i];
+                if (ch == '.') continue;
+                s.fillRect(x + i * 2, y + j * 2, 2, 2, ch == '1' ? hex(0xC83858) : hex(0xF87898));
+            }
+    }
+
+    void drawBag(Screen& s, int y, int h) const {
+        ui::window(s, 4, y, kScreenW - 8, h);
+        for (int i = 0; i < kItemCount; ++i) {
+            const auto id = static_cast<ItemId>(i);
+            const int cy = y + 12 + i * 16;
+            s.text(24, cy, itemDef(id).name, ui::kText, ui::kTextShadow);
+            const std::string n = "x" + std::to_string(g_.item(id));
+            s.text(120 - Screen::textWidth(n), cy, n, ui::kText, ui::kTextShadow);
+        }
+        ui::cursor(s, 12, y + 12 + bagSel_ * 16, static_cast<uint32_t>(t_));
+        s.text(140, y + 12, "A:つかう", hex(0x808088), kClear);
+        s.text(140, y + 28, "B:もどる", hex(0x808088), kClear);
+        s.hline(12, y + 44, kScreenW - 24, hex(0xD8C8B0));
+        s.text(16, y + 50, itemDef(static_cast<ItemId>(bagSel_)).desc, ui::kText, kClear, 14);
+    }
+
+    void drawSwitch(Screen& s) const {
+        const int n = static_cast<int>(g_.party.size());
+        const int x = 8, y = 8, w = kScreenW - 16, h = n * 26 + 30;
+        ui::window(s, x, y, w, h);
+        s.text(x + 12, y + 8, "だれと いれかえる？", ui::kText, ui::kTextShadow);
+        for (int i = 0; i < n; ++i) {
+            const Chibi& m = g_.party[static_cast<size_t>(i)];
+            const int cy = y + 26 + i * 26;
+            if (i == swSel_) s.fillRect(x + 6, cy - 2, w - 12, 24, hex(0xFFF0C8));
+            drawChibi(s, m.species, x + 20, cy - 10, 1);
+            const Color tc = m.fainted() ? hex(0xA0A0A8) : ui::kText;
+            s.text(x + 56, cy + 2, m.name(), tc, kClear);
+            s.text(x + 120, cy + 2, "Lv" + std::to_string(m.level), tc, kClear);
+            const std::string hp = m.fainted() ? "めを まわしている" : std::to_string(m.hp) + "/" + std::to_string(m.maxHp());
+            s.text(x + w - 12 - Screen::textWidth(hp), cy + 12, hp, tc, kClear);
+            if (i == me_) s.text(x + 120, cy + 12, "でている", hex(0x4878C8), kClear);
+        }
+        ui::cursor(s, x + 10, y + 28 + swSel_ * 26, static_cast<uint32_t>(t_));
     }
 
     void drawHpBar(Screen& s, int x, int y, int w, int hp, int maxHp) const {
@@ -708,6 +994,10 @@ private:
         const int y = 200, h = kScreenH - y - 4;
         if (phase_ == Phase::Moves) {
             drawMoveMenu(s, y, h);
+            return;
+        }
+        if (phase_ == Phase::Bag) {
+            drawBag(s, y, h);
             return;
         }
         ui::window(s, 4, y, kScreenW - 8, h);
@@ -765,7 +1055,8 @@ private:
     int t_ = 0, introT_ = 0;
     std::string text_;
     int shown_ = 0, msgHold_ = 0;
-    int cmd_ = 0, moveSel_ = 0, runTries_ = 0;
+    int cmd_ = 0, moveSel_ = 0, runTries_ = 0, bagSel_ = 0, swSel_ = 0;
+    int dango_ = 0, dangoBites_ = 0, tossT_ = 0, wiggle_ = 0, heartsT_ = 0;  // おだんごの アニメ
     bool over_ = false;
     bool faintedThisTurn_ = false;
     bool trainerOut_ = false, trainerBack_ = false;

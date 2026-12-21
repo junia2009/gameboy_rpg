@@ -20,6 +20,7 @@ enum class Action : int {
     Sleep,          // ふとんで ねる (はい/いいえ)
     Heal,           // ちびがみを やすませる
     ChooseStarter,  // ぎしき: さいしょの ちびがみを えらぶ
+    Supply,         // おばば: やすませて、おだんごと やくそうを わけてくれる
 };
 
 struct Talk {

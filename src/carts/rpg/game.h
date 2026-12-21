@@ -27,6 +27,17 @@ enum Flag : uint32_t {
 
 enum class MapId : int { Town = 0, Home, Neighbor, Shrine, Route1, Count };
 
+// どうぐ
+enum class ItemId : int { Dango = 0, Yakusou, Count };
+constexpr int kItemCount = static_cast<int>(ItemId::Count);
+struct ItemDef {
+    const char* name;
+    const char* desc;  // 2ぎょうまで
+};
+const ItemDef& itemDef(ItemId id);
+constexpr int kYakusouHeal = 20;   // やくそうで かいふくする HP
+constexpr int kItemMax = 99;
+
 struct GameState {
     std::string name = "ウリ";
     MapId map = MapId::Home;
@@ -36,6 +47,17 @@ struct GameState {
     uint32_t flags = 0;
     uint32_t playFrames = 0;  // プレイじかん (フレーム)
     std::vector<Chibi> party; // なかまの ちびがみ (さいだい 6)
+    int items[kItemCount] = {}; // どうぐの かず
+
+    int& item(ItemId id) { return items[static_cast<int>(id)]; }
+    int item(ItemId id) const { return items[static_cast<int>(id)]; }
+    // おばばが わけてくれる (たりない ぶんだけ)。ふえたら true
+    bool refillItems() {
+        bool added = false;
+        if (item(ItemId::Dango) < 5) { item(ItemId::Dango) = 5; added = true; }
+        if (item(ItemId::Yakusou) < 3) { item(ItemId::Yakusou) = 3; added = true; }
+        return added;
+    }
 
     bool has(Flag f) const { return (flags & f) != 0; }
     void set(Flag f) { flags |= f; }

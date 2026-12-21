@@ -37,7 +37,7 @@ Talk talkObaba(GameState& g) {
             "きょうは むらを ゆっくり みて\nはやめに ねるんだよ。",
         };
     }
-    if (g.has(kFlagGotStarter)) return Talk({"おや、つかれているね。\nやすんでいきな。"}, Action::Heal);
+    if (g.has(kFlagGotStarter)) return Talk({"おや、つかれているね。\nやすんでいきな。"}, Action::Supply);
     if (g.has(kFlagDay2)) {
         return Talk({"おはよう {N}。\nミナモも きているね。", "では『であいの ぎしき』を\nはじめるとしよう。",
                      "さいだんの みっつの たまには\nちびがみが ねむっている。", "{N}、ひとつ えらびなさい。"},
@@ -354,7 +354,11 @@ Lines afterRivalLines(bool won) {
     l.push_back("おばば「ふたりとも みごとだったよ。\nどれ、やすませてあげよう。」");
     l.push_back("おばば「ちびがみは たたかうほど\nつよく なっていく。」");
     l.push_back("おばば「きたの『ささやきの こみち』には\nのやまの ちびがみが すんでいる。」");
-    l.push_back("おばば「じぶんの めで\nせかいを みておいで！」");
+    l.push_back("おばば「それと、これを もっていきな。」");
+    l.push_back("{N}は おだんごを 5こと\nやくそうを 3こ もらった！");
+    l.push_back("おばば「のやまの ちびがみに おだんごを\nさしだすと なかまに なってくれる。」");
+    l.push_back("おばば「げんきな うちは しらんぷり。\nすこし よわらせてから さしだすんだよ。」");
+    l.push_back("おばば「たりなくなったら また おいで。\nじぶんの めで せかいを みておいで！」");
     return l;
 }
 
