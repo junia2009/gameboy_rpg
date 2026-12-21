@@ -1,4 +1,4 @@
-// うりぼーい: 240x160 / 32768色 (RGB555) の画面
+// うりぼーい: 240x288 / 32768色 (RGB555) の画面
 #pragma once
 
 #include <array>
@@ -10,7 +10,7 @@
 namespace uri {
 
 constexpr int kScreenW = 240;
-constexpr int kScreenH = 160;
+constexpr int kScreenH = 288;  // 縦長 (16ドットのマスで 15x18)
 
 // 15bit カラー (GBA と同じ RGB555: 0bbbbbgggggrrrrr)。最上位ビットは「透明」の印に使う。
 using Color = uint16_t;
@@ -64,6 +64,8 @@ public:
 
     // UTF-8 文字列を 8x8 フォントで描く。'\n' で改行。shadow を指定すると右下に影 (エメラルド風)。
     int text(int x, int y, std::string_view utf8, Color fg, Color shadow = kClear, int lineHeight = 12);
+    // 拡大文字 (時計など)。scale 倍のドットで描く。
+    int bigText(int x, int y, std::string_view utf8, Color fg, Color shadow, int scale);
     static int textWidth(std::string_view utf8);
 
     // RPG の会話ウィンドウ風の枠

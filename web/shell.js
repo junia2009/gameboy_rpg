@@ -25,8 +25,12 @@
   function fit() {
     const r = stage.getBoundingClientRect();
     const vw = r.width || window.innerWidth, vh = r.height || window.innerHeight;
-    const s = Math.min(vw / 360, vh / 610) * 0.98;
+    // 上画面 (449) + 下画面 (最低 190) が入る大きさにし、余った高さは下画面を伸ばして使う
+    const LID = 449, BASE_MIN = 190, BASE_MAX = 300;
+    const s = Math.min(vw / 360, vh / (LID + BASE_MIN)) * 0.98;
+    const baseH = Math.max(BASE_MIN, Math.min(BASE_MAX, vh / s / 1.005 - LID));
     document.documentElement.style.setProperty('--s', s.toFixed(4));
+    document.documentElement.style.setProperty('--base-h', baseH.toFixed(1) + 'px');
   }
   window.addEventListener('resize', fit);
   window.addEventListener('orientationchange', () => setTimeout(fit, 300));

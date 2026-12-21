@@ -1,6 +1,6 @@
 // オフラインでも遊べるようにするサービスワーカー。
 // 更新がすぐ反映されるよう「ネットワーク優先・失敗したらキャッシュ」。
-const CACHE = 'uriboy-v2';
+const CACHE = 'uriboy-v3';
 const FILES = ['./', 'index.html', 'style.css', 'shell.js', 'uriboy.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png'];
 

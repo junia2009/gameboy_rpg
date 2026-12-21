@@ -51,9 +51,9 @@ public:
         s.text(6, 3, "せってい", kWhite, mix(th.main, 0, 8));
         s.blit(art::gear(), kScreenW - 20, 18);
 
-        s.window(4, 18, kScreenW - 30, 112, th.main);
+        s.window(4, 22, kScreenW - 30, kScreenH - 22 - 36, th.main);
         constexpr int kLabelX = 26, kValueX = 120;
-        static constexpr int kRowY[kRows] = {30, 54, 74, 102};
+        static constexpr int kRowY[kRows] = {42, 90, 124, 176};
 
         // テーマカラー: 見本の色つき
         s.text(kLabelX, kRowY[0], "テーマカラー", kInk, kInkShadow);
@@ -61,9 +61,9 @@ public:
         s.text(kValueX, kRowY[0], th.name, kInk, kInkShadow);
         art::drawArrow(s, kValueX + 8 * 6 + 2, kRowY[0], 0, th.main);
         for (int i = 0; i < static_cast<int>(kThemes.size()); ++i) {
-            const int x = kLabelX + i * 14, y = kRowY[0] + 11;
-            s.fillRect(x, y, 11, 6, kThemes[static_cast<size_t>(i)].main);
-            if (i == st.theme) s.rect(x - 1, y - 1, 13, 8, kInk);
+            const int x = kLabelX + i * 18, y = kRowY[0] + 16;
+            s.fillRect(x, y, 14, 10, kThemes[static_cast<size_t>(i)].main);
+            if (i == st.theme) s.rect(x - 2, y - 2, 18, 14, kInk);
         }
 
         s.text(kLabelX, kRowY[1], "サウンド", kInk, kInkShadow);
@@ -75,8 +75,8 @@ public:
         // カーソル
         if ((t_ / 16) % 4 != 3) art::drawArrow(s, 14, kRowY[row_], 0, hex(0xE05050));
 
-        s.window(2, 134, kScreenW - 4, 24, th.main);
-        s.text(12, 142, "←→:かえる  A:けってい  B:もどる", kInk, kInkShadow);
+        s.window(2, kScreenH - 30, kScreenW - 4, 28, th.main);
+        s.text(12, kScreenH - 20, "←→:かえる  A:けってい  B:もどる", kInk, kInkShadow);
     }
 
 private:

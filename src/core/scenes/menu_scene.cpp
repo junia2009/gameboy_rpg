@@ -15,8 +15,9 @@ namespace {
 
 constexpr const char* kWeekdays[] = {"日", "月", "火", "水", "木", "金", "土"};
 constexpr int kBarH = 14;
-constexpr int kCardW = 46, kCardH = 42, kCardGap = 58, kCardY = 40;
-constexpr int kBoxY = 108;
+constexpr int kInfoBottom = 132;  // 上: 時計エリア / 下: カセット選択 (DS の2画面のイメージ)
+constexpr int kCardW = 46, kCardH = 42, kCardGap = 58, kCardY = 166;
+constexpr int kBoxY = 222;
 
 class MenuScene final : public Scene {
 public:
@@ -73,7 +74,8 @@ public:
         drawTopBar(c, s, th);
 
         const char* head = "カセットを えらんでね";
-        s.text((kScreenW - Screen::textWidth(head)) / 2, kBarH + 7, head, kInk, kInkShadow);
+        drawInfo(c, s, th);
+        s.text((kScreenW - Screen::textWidth(head)) / 2, kInfoBottom + 12, head, kInk, kInkShadow);
 
         // カセットを横に並べる。選択中のものが真ん中に来るようにスクロール。
         for (int i = 0; i < static_cast<int>(items_.size()); ++i) {
@@ -123,10 +125,41 @@ private:
 
     void drawBackground(Screen& s, const Theme& th) const {
         s.clear(th.bg);
-        // DS メニューのような方眼。ゆっくり斜めに流れる。
+        // 上: 空のようなグラデーション
+        s.gradientV(0, kBarH, kScreenW, kInfoBottom - kBarH, mix(th.light, kWhite, 6), th.light);
+        // 下: DS メニューのような方眼。ゆっくり斜めに流れる。
         const int o = (t_ / 4) % 12;
-        for (int y = kBarH + o - 12; y < kBoxY; y += 12) s.hline(0, y, kScreenW, th.light);
-        for (int x = o; x < kScreenW; x += 12) s.fillRect(x, kBarH, 1, kBoxY - kBarH, th.light);
+        for (int y = kInfoBottom + o; y < kBoxY; y += 12) s.hline(0, y, kScreenW, th.light);
+        for (int x = o; x < kScreenW; x += 12) s.fillRect(x, kInfoBottom, 1, kBoxY - kInfoBottom, th.light);
+        // 上下の仕切り (ヒンジのような帯)
+        s.gradientV(0, kInfoBottom - 2, kScreenW, 5, mix(th.main, kWhite, 6), mix(th.main, 0, 4));
+    }
+
+    // 上のエリア: 大きな時計と日付、てくてく歩くウリボー
+    void drawInfo(Console& c, Screen& s, const Theme& th) const {
+        const std::tm tm = c.localTime();
+        char clock[8];
+        const bool colon = (t_ / 30) % 2 == 0;
+        std::snprintf(clock, sizeof clock, "%02d%c%02d", tm.tm_hour, colon ? ':' : ' ', tm.tm_min);
+        constexpr int kScale = 4;
+        const int cw = Screen::textWidth(clock) * kScale;
+        s.bigText((kScreenW - cw) / 2, 30, clock, th.main, mix(th.light, th.main, 6), kScale);
+
+        char date[48];
+        std::snprintf(date, sizeof date, "%d年%d月%d日(", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+        std::string d = date;
+        d += kWeekdays[tm.tm_wday % 7];
+        d += ")";
+        s.text((kScreenW - Screen::textWidth(d)) / 2, 72, d, kInk, kInkShadow);
+
+        // 地面とウリボー (左右に行ったり来たり)
+        const int groundY = kInfoBottom - 12;
+        s.hline(0, groundY + 1, kScreenW, mix(th.main, kWhite, 8));
+        const int span = kScreenW + 40;
+        const int p = (t_ / 2) % (span * 2);
+        const bool right = p < span;
+        const int ux = right ? p - 20 : span * 2 - p - 20;
+        s.blit(art::uribo((t_ / 6) & 1), ux, groundY - 12 + ((t_ / 6) & 1), {.flipX = !right});
     }
 
     void drawTopBar(Console& c, Screen& s, const Theme& th) const {

@@ -20,7 +20,7 @@ public:
 
         // ロゴのスクロール (1 フレーム 1 ドット)
         if (t_ >= kScrollStart && !landed_) {
-            logoY_ = std::min(kLogoTargetY, -logo.h * kLogoScale + (t_ - kScrollStart));
+            logoY_ = std::min(kLogoTargetY, -logo.h * kLogoScale + (t_ - kScrollStart) * 2);  // 1 フレーム 2 ドット
             if (logoY_ == kLogoTargetY) {
                 landed_ = true;
                 landedAt_ = t_;
@@ -92,9 +92,9 @@ private:
     };
     static constexpr int kScrollStart = 24;
     static constexpr int kLogoScale = 2;
-    static constexpr int kLogoTargetY = 38;
+    static constexpr int kLogoTargetY = 96;
     static constexpr int kUriboDelay = 40;
-    static constexpr int kUriboY = 108;
+    static constexpr int kUriboY = 172;
     static constexpr int kHoldAfterSubtitle = 75;
 
     int t_ = 0;

@@ -47,38 +47,38 @@ public:
 
     void draw(Console&, Screen& s) override {
         // 空のグラデーション
-        s.gradientV(0, 0, kScreenW, 70, hex(0x5AA8F0), hex(0xC8E8FF));
+        s.gradientV(0, 0, kScreenW, 150, hex(0x5AA8F0), hex(0xC8E8FF));
         // 雲がゆっくり流れる
         for (int i = 0; i < 3; ++i) {
             const int x = ((i * 97 + t_ / 3) % (kScreenW + 40)) - 20;
-            const int y = 10 + i * 14;
+            const int y = 20 + i * 26;
             s.fillRect(x, y, 22, 5, kWhite);
             s.fillRect(x + 4, y - 3, 12, 3, kWhite);
         }
         // 太陽
-        s.fillRect(190, 14, 14, 14, hex(0xFFE060));
-        s.fillRect(188, 17, 18, 8, hex(0xFFE060));
+        s.fillRect(186, 34, 16, 16, hex(0xFFE060));
+        s.fillRect(184, 38, 20, 8, hex(0xFFE060));
         // 遠くの山 / 近くの山
         for (int x = 0; x < kScreenW; ++x) {
-            const int far = 56 - static_cast<int>(10 * std::sin(x * 0.035) + 6 * std::sin(x * 0.11));
-            s.vline(x, far, 80 - far, hex(0x7AA8C8));
-            const int nearH = 66 - static_cast<int>(8 * std::sin(x * 0.05 + 2) + 4 * std::sin(x * 0.17));
-            s.vline(x, nearH, 80 - nearH, hex(0x3E8A58));
+            const int far = 116 - static_cast<int>(10 * std::sin(x * 0.035) + 6 * std::sin(x * 0.11));
+            s.vline(x, far, 140 - far, hex(0x7AA8C8));
+            const int nearH = 126 - static_cast<int>(8 * std::sin(x * 0.05 + 2) + 4 * std::sin(x * 0.17));
+            s.vline(x, nearH, 140 - nearH, hex(0x3E8A58));
         }
         // 草原
-        s.fillRect(0, 76, kScreenW, 84, hex(0x78C850));
-        for (int y = 80; y < kScreenH; y += 6)
+        s.fillRect(0, 136, kScreenW, kScreenH - 136, hex(0x78C850));
+        for (int y = 140; y < kScreenH; y += 6)
             for (int x = (y / 6) % 2 * 6; x < kScreenW; x += 12) s.hline(x, y, 3, hex(0x58A838));
-        s.blit(art::uribo((t_ / 6) & 1), uriboX_, 64);
+        s.blit(art::uribo((t_ / 6) & 1), uriboX_, 150, {.scale = 2});
 
-        s.window(14, 90, kScreenW - 28, 52, hex(0x5A8CD8));
+        s.window(14, 194, kScreenW - 28, 56, hex(0x5A8CD8));
         const char* title = "あたらしい ぼうけん";
-        s.text((kScreenW - Screen::textWidth(title)) / 2, 100, title, hex(0x2850A0), kInkShadow);
-        s.text(30, 116, "このカセットは いま つくっているよ！", kInk, kInkShadow);
+        s.text((kScreenW - Screen::textWidth(title)) / 2, 206, title, hex(0x2850A0), kInkShadow);
+        s.text(30, 224, "このカセットは いま つくっているよ！", kInk, kInkShadow);
 
         if ((t_ / 30) % 2 == 0) {
             const char* hint = "B:メニューへ もどる";
-            s.text((kScreenW - Screen::textWidth(hint)) / 2, 147, hint, kWhite, hex(0x306830));
+            s.text((kScreenW - Screen::textWidth(hint)) / 2, kScreenH - 22, hint, kWhite, hex(0x306830));
         }
     }
 

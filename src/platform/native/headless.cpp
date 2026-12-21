@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
     // 電源 ON から順に: 起動ロゴ → メニュー → 右 → 右(せってい) → A → 右(色変更) → B → 左左 → A(カセット)
     const std::vector<Shot> shots = {
         {0, "00_power_off"},  {60, "01_logo_scroll"}, {110, "02_logo_landed"},
-        {150, "03_uribo_run"}, {300, "04_subtitle"},   {380, "05_menu"},
+        {150, "03_uribo_run"}, {320, "04_subtitle"},   {380, "05_menu"},
         {420, "06_menu_empty"}, {470, "07_menu_settings"}, {520, "08_settings"},
         {560, "09_settings_palette"}, {640, "10_menu_back"}, {700, "11_loading"},
         {790, "12_loaded"},   {900, "13_cart_title"},

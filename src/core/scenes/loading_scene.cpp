@@ -29,7 +29,7 @@ public:
         const Theme& th = kThemes[static_cast<size_t>(c.settings().theme)];
         s.clear(th.bg);
         // スロットの口
-        constexpr int kSlotY = 66;
+        constexpr int kSlotY = 120;
         const int slotX = (kScreenW - 50) / 2;
         const Color slot = hex(0x384058);
 
@@ -43,16 +43,16 @@ public:
         s.blendRect(slotX - 6, kSlotY + 6, 62, 3, 0, 3);
 
         const auto title = cart_.title();
-        s.text((kScreenW - Screen::textWidth(title)) / 2, 84, title, kInk, kInkShadow);
+        s.text((kScreenW - Screen::textWidth(title)) / 2, 144, title, kInk, kInkShadow);
 
         if (t_ >= kInsertEnd) {
             const bool done = t_ >= kBarEnd;
             const char* msg = done ? "じゅんび OK！" : "よみこみちゅう";
-            int x = s.text((kScreenW - Screen::textWidth("よみこみちゅう...")) / 2, 104, msg, kInk, kInkShadow);
+            int x = s.text((kScreenW - Screen::textWidth("よみこみちゅう...")) / 2, 172, msg, kInk, kInkShadow);
             if (!done)
-                for (int i = 0; i < (t_ / 10) % 4; ++i) x = s.text(x, 104, ".", kInk, kInkShadow);
+                for (int i = 0; i < (t_ / 10) % 4; ++i) x = s.text(x, 172, ".", kInk, kInkShadow);
             // プログレスバー
-            const int bw = 140, bx = (kScreenW - bw) / 2, by = 122;
+            const int bw = 140, bx = (kScreenW - bw) / 2, by = 192;
             s.roundRect(bx, by, bw, 10, kWhite, th.main);
             const int fill = std::clamp((t_ - kInsertEnd) * (bw - 4) / (kBarEnd - kInsertEnd), 0, bw - 4);
             s.gradientV(bx + 2, by + 2, fill, 6, mix(th.main, kWhite, 6), th.main);

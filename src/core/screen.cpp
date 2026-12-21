@@ -158,6 +158,25 @@ int Screen::text(int x, int y, std::string_view utf8, Color fg, Color shadow, in
     return x;
 }
 
+int Screen::bigText(int x, int y, std::string_view utf8, Color fg, Color shadow, int scale) {
+    size_t i = 0;
+    while (i < utf8.size()) {
+        const uint32_t cp = nextCodepoint(utf8, i);
+        const Glyph* g = findGlyph(cp);
+        if (!g) g = findGlyph('?');
+        for (int pass = 0; pass < 2; ++pass) {
+            if (pass == 0 && (shadow & kClear)) continue;
+            const Color c = pass == 0 ? shadow : fg;
+            const int o = pass == 0 ? scale / 2 + 1 : 0;
+            for (int gy = 0; gy < 8; ++gy)
+                for (int gx = 0; gx < 8; ++gx)
+                    if (g->rows[gy] & (0x80 >> gx)) fillRect(x + gx * scale + o, y + gy * scale + o, scale, scale, c);
+        }
+        x += 8 * scale;
+    }
+    return x;
+}
+
 int Screen::textWidth(std::string_view utf8) {
     int w = 0, best = 0;
     size_t i = 0;
