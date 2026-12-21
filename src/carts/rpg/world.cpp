@@ -24,6 +24,8 @@ Talk talkMom(GameState& g) {
 }
 
 Talk talkObaba(GameState& g) {
+    // さきに ねて 2にちめに なっていたら、そのまま ぎしきを はじめる
+    if (!g.has(kFlagMetObaba) && g.has(kFlagDay2)) g.set(kFlagMetObaba);
     if (!g.has(kFlagMetObaba)) {
         g.set(kFlagMetObaba);
         return {
@@ -101,10 +103,13 @@ Talk readAltar(GameState& g) {
 }
 Talk readWindow(GameState&) { return {"まどの そとに\nあおい そらが みえる。"}; }
 Talk readFuton(GameState& g) {
-    if (g.has(kFlagMetObaba) && !g.has(kFlagDay2))
+    // ぎしきの まえの よる: ねると 2にちめの あさに なる (おばばに あう まえでも ねられる)
+    if (!g.has(kFlagDay2))
         return Talk({"ふかふかの ふとん。", "ねむりますか？"}, Action::Sleep, true);
-    if (!g.has(kFlagMetObaba)) return {"ふかふかの ふとん。\nまだ ねむくない。"};
-    return {"ふかふかの ふとん。"};
+    // そのあとは ひとやすみして なかまを かいふくできる
+    if (g.has(kFlagGotStarter))
+        return Talk({"ふかふかの ふとん。", "すこし やすみますか？"}, Action::Heal, true);
+    return {"ふかふかの ふとん。\nいまは ねむくない。"};
 }
 Talk readRouteSign(GameState&) { return {"ささやきの こみち\n↑ ちびがみの もり  ↓ ねっこむら"}; }
 Talk readRockSign(GameState&) {

@@ -126,6 +126,21 @@ int main(int argc, char** argv) {
         return v;
     };
 
+    // --- いえの ふとんで ねる -------------------------------------------------
+    {
+        rpg::GameState g;
+        g.name = "ウリ";
+        g.flags = 0;  // おばばに あう まえでも ねられること
+        g.map = rpg::MapId::Home;
+        g.x = 8;
+        g.y = 3;
+        g.dir = rpg::Dir::Up;
+        console.goTo(rpg::makeField(g, false), 1);
+        play({{0, 0, 60, "30_home_futon"}});
+        play({{kA, 2, 60, "31_futon_a"}, {kA, 2, 60, "32_futon_ask"}, {kA, 2, 140, "33_slept"}});
+        play(spamA(2, 60, "34_morning"));
+    }
+
     // --- ぎしきの ひ: やしろで おばばに はなしかける -----------------------------
     {
         rpg::GameState g;
