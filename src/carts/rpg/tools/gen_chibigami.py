@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""assets/chibigami.txt から src/carts/rpg/chibigami_art.inc をつくる。
-   --preview out.png で 一覧の画像も出せる (Pillow が必要)。"""
+"""src/carts/rpg/assets/chibigami.txt から chibigami_art.inc / chibigami_back.inc をつくる。
+   python3 src/carts/rpg/tools/gen_chibigami.py [--preview out.png]
+   --preview で 一覧の画像も出せる (Pillow が必要)。"""
 import sys, pathlib
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-SRC = ROOT / "assets" / "chibigami.txt"
-OUT = ROOT / "src" / "carts" / "rpg" / "chibigami_art.inc"
-OUT_BACK = ROOT / "src" / "carts" / "rpg" / "chibigami_back.inc"
+CART = pathlib.Path(__file__).resolve().parent.parent   # src/carts/rpg
+ROOT = CART.parent.parent.parent
+SRC = CART / "assets" / "chibigami.txt"
+OUT = CART / "chibigami_art.inc"
+OUT_BACK = CART / "chibigami_back.inc"
 
 
 def load():
@@ -52,7 +54,7 @@ def back_rows(m):
 
 
 def emit_one(path, mons, rows_of):
-    out = ["// tools/gen_chibigami.py が assets/chibigami.txt から つくったファイル。手で書きかえない。"]
+    out = ["// src/carts/rpg/tools/gen_chibigami.py が assets/chibigami.txt から つくったファイル。手で書きかえない。"]
     for m in mons:
         pal = ["kClear"] * 16
         for k, v in m["pal"].items():

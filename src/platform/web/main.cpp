@@ -6,7 +6,7 @@
 #include <memory>
 #include <string>
 
-#include "../../carts/rpg/rpg_cart.h"
+#include "../../core/cart_registry.h"
 #include "../../core/console.h"
 
 EM_JS_DEPS(uriboy, "$UTF8ToString,$lengthBytesUTF8,$stringToUTF8");
@@ -91,7 +91,7 @@ EMSCRIPTEN_KEEPALIVE void uri_init() {
     platform.save = [](const std::string& k, const std::string& v) { js_save(k.c_str(), v.c_str()); };
     platform.load = loadValue;
     g_console = std::make_unique<uri::Console>(platform);
-    g_console->insertCartridge(uri::rpg::makeCartridge());
+    uri::insertRegisteredCartridges(*g_console);  // src/carts/ の カセットが じぶんで とうろくしている
     renderLcd();
 }
 

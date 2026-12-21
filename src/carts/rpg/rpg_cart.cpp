@@ -1,3 +1,4 @@
+#include "../../core/cart_registry.h"
 #include "rpg_cart.h"
 
 #include "../../core/screen.h"
@@ -39,5 +40,8 @@ public:
 }  // namespace
 
 std::unique_ptr<Cartridge> makeCartridge() { return std::make_unique<RpgCartridge>(); }
+
+// 本体に とうろく (メニューの いちばん ひだり)
+URI_REGISTER_CARTRIDGE(10, "rpg", makeCartridge);
 
 }  // namespace uri::rpg

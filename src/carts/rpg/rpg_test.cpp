@@ -1,0 +1,222 @@
+// やおよろず の どうさテスト (ヘッドレス)。
+//   ./build/native/uriboy_headless shots   → shots/rpg/*.ppm
+#include <cstdio>
+
+#include "../../platform/native/cart_test.h"
+#include "music.h"
+#include "scenes.h"
+
+namespace uri::rpg {
+namespace {
+
+using test::Context;
+using test::Step;
+
+// バトル画面 (上が空色) か 画素で しらべる
+bool inBattle(const Context& ctx) {
+    const uint8_t* px = ctx.console.rgba();
+    return px[2] > 200 && px[1] > 180 && px[0] < 200;
+}
+
+// BGM: メロディ・ベース・ドラムの ながさが そろっているか
+void checkMusic(Context& ctx) {
+    for (const Song* song : music::all()) {
+        const auto tracks = compileSong(*song);
+        for (const auto& t : tracks) {
+            if (t.total != tracks[0].total || t.total % 192 != 0) {
+                std::string why = "music length mismatch: bpm " + std::to_string(song->bpm) + ", tracks";
+                for (const auto& u : tracks) why += " " + std::to_string(u.total);
+                ctx.fail(why);
+                break;
+            }
+        }
+    }
+}
+
+void run(Context& ctx) {
+    checkMusic(ctx);
+    if (!ctx.bootCart("やおよろず")) return;
+    ctx.shot("13_cart_title");
+
+    const uint16_t A = kA, U = kUp, D = kDown, L = kLeft, R = kRight, S = kStart;
+    // --- はじめから: なまえ → いえ → むら → きたの もん → メニュー → レポート ---------
+    std::vector<Step> script = {
+        {S, 2, 30, "20_title_menu"},
+        {A, 2, 80, "21_intro"},
+        {A, 2, 90, nullptr}, {A, 2, 90, "22_intro_spirit"}, {A, 2, 90, nullptr}, {A, 2, 90, nullptr},
+        {A, 2, 30, "23_name_entry"},
+        {R, 2, 8, nullptr}, {R, 2, 8, nullptr}, {A, 2, 8, nullptr},              // ウ
+        {D, 2, 8, nullptr}, {D, 2, 8, nullptr}, {D, 2, 8, nullptr}, {D, 2, 8, nullptr},
+        {L, 2, 8, nullptr}, {A, 2, 20, "24_name_typed"},                          // リ
+        {S, 2, 8, nullptr}, {A, 2, 90, "25_name_done"},
+        {A, 2, 90, nullptr}, {A, 2, 120, "26_home"},
+        {D, 16, 10, nullptr},                                                     // (8,4) へ
+        {L, 23, 10, "27_near_mom"},                                               // (7,4) へ
+        {A, 2, 80, "28_talk_mom"}, {A, 2, 80, nullptr}, {A, 2, 80, nullptr}, {A, 2, 20, nullptr},
+        {D, 23, 10, nullptr},                                                     // (7,5)
+        {L, 55, 10, "29_on_mat"},                                                 // (4,5)
+        {D, 10, 60, "30_town"},
+        {D, 33, 0, nullptr}, {D, 12, 0, "31_jump"}, {0, 0, 30, nullptr},          // だんさを とびおりる
+        {L, 87, 10, nullptr},                                                     // (13,11)
+        {U, 152, 10, "32_gate_exclaim"},
+        {0, 0, 40, nullptr}, {A, 2, 60, "33_gate_talk"}, {A, 2, 80, nullptr}, {A, 2, 80, nullptr},
+        {A, 2, 40, "34_pushed_back"},
+        {S, 2, 20, "35_menu"},
+        {U, 2, 8, nullptr}, {U, 2, 8, nullptr}, {U, 2, 8, nullptr}, {U, 2, 8, nullptr},  // じぶんの なまえ
+        {A, 2, 20, "36_card"}, {kB, 2, 10, nullptr},
+        {D, 2, 8, nullptr}, {A, 2, 60, "37_report_ask"},
+        {A, 2, 80, "38_report_done"}, {A, 2, 30, nullptr},
+    };
+    ctx.play(script);
+
+    // --- いえの ふとんで ねる -------------------------------------------------
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = 0;  // おばばに あう まえでも ねられること
+        g.map = MapId::Home;
+        g.x = 8;
+        g.y = 3;
+        g.dir = Dir::Up;
+        ctx.console.goTo(makeField(g, false), 1);
+        ctx.play({{0, 0, 60, "30_home_futon"}});
+        ctx.play({{kA, 2, 60, "31_futon_a"}, {kA, 2, 60, "32_futon_ask"}, {kA, 2, 140, "33_slept"}});
+        ctx.play(Context::spamA(2, 60, "34_morning"));
+    }
+
+    // --- ぎしきの ひ: やしろで おばばに はなしかける -----------------------------
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2;
+        g.map = MapId::Shrine;
+        g.x = 4;
+        g.y = 3;
+        g.dir = Dir::Up;
+        ctx.console.goTo(makeField(g, false), 1);
+        ctx.play({{0, 0, 60, "40_shrine_day2"}});
+        ctx.play(Context::spamA(5, 70, "41_choose"));
+        ctx.play({{R, 2, 20, "42_choose_right"}, {A, 2, 70, "43_confirm"}, {A, 2, 80, "44_got_starter"}});
+        ctx.play(Context::spamA(4, 80, "45_rival_lines"));
+        ctx.play({{0, 0, 100, "46_battle_intro"}});
+        ctx.play(Context::spamA(4, 80, "47_battle_command"));
+        ctx.play({{A, 2, 20, "48_moves"}});
+        // あとは A を おしつづけて しょうぶを すすめる
+        for (int i = 0; i < 40; ++i) ctx.play({{A, 2, 60, i == 3 ? "49_battle_mid" : nullptr}});
+        ctx.play({{0, 0, 60, "50_after_rival"}});
+        ctx.play(Context::spamA(16, 80, "51_after_rival_end"));
+        ctx.play({{S, 2, 20, nullptr}, {A, 2, 30, "52_party"}, {kB, 2, 20, nullptr}, {kB, 2, 20, nullptr}});
+    }
+    // --- こみちの くさむらで やせいの ちびがみ ----------------------------------
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.party = {makeChibi(SpeciesId::Mebuki, 6)};
+        g.map = MapId::Route1;
+        g.x = 4;
+        g.y = 16;
+        g.dir = Dir::Down;
+        ctx.console.goTo(makeField(g, true), 1);
+        ctx.play({{0, 0, 60, "60_route"}});
+        // くさむらを いったり きたり して であうまで
+        bool met = false;
+        for (int i = 0; i < 40 && !met; ++i) {
+            ctx.play({{(i % 2) ? U : D, 18, 4, nullptr}});
+            met = inBattle(ctx);
+        }
+        if (!met) ctx.fail("no wild encounter");
+        ctx.play({{0, 0, 90, "61_wild_intro"}});
+        ctx.play(Context::spamA(2, 80, "62_wild_command"));
+        for (int i = 0; i < 30; ++i) ctx.play({{A, 2, 60, i == 2 ? "63_wild_mid" : nullptr}});
+        ctx.play({{0, 0, 60, "64_after_wild"}});
+    }
+
+    // --- どうぐ: いれかえ → おだんごを さしだして なかまに する ---------------------
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.party = {makeChibi(SpeciesId::Mebuki, 12), makeChibi(SpeciesId::Honoko, 9)};
+        g.item(ItemId::Dango) = 8;
+        g.item(ItemId::Yakusou) = 2;
+        g.party[0].hp -= 9;
+        g.map = MapId::Route1;
+        g.x = 4;
+        g.y = 16;
+        g.playFrames = 777;
+        ctx.console.goTo(makeField(g, false), 1);
+        ctx.play({{0, 0, 40, nullptr}, {S, 2, 20, nullptr}, {D, 2, 10, nullptr}, {A, 2, 30, "70_field_bag"}});
+        ctx.play({{D, 2, 10, nullptr}, {A, 2, 30, "71_field_yakusou"}, {A, 2, 30, "72_field_healed"}});
+        ctx.play({{kB, 2, 20, nullptr}, {kB, 2, 20, nullptr}, {kB, 2, 20, nullptr}});
+        bool met = false;
+        for (int i = 0; i < 60 && !met; ++i) {
+            ctx.play({{(i % 2) ? U : D, 18, 4, nullptr}});
+            met = inBattle(ctx);
+        }
+        if (!met) ctx.fail("no wild encounter (2)");
+        ctx.play({{0, 0, 90, nullptr}});
+        ctx.play(Context::spamA(2, 80, "73_command"));
+        // なかま → ほのこに いれかえ
+        ctx.play({{R, 2, 20, nullptr}, {A, 2, 30, "74_switch"}, {D, 2, 10, nullptr}, {A, 2, 120, "75_switching"}});
+        ctx.play({{0, 0, 400, "76_switched"}});
+        // どうぐ → おだんご を なんども さしだす
+        ctx.play({{D, 2, 10, nullptr}, {L, 2, 10, nullptr}, {A, 2, 30, "77_battle_bag"}});
+        for (int i = 0; i < 8; ++i) {
+            if (i > 0) ctx.play({{A, 2, 30, nullptr}});
+            ctx.play({{A, 2, 0, nullptr}});
+            static const char* const film[] = {"78a", "78b", "78c", "78d", "78e", "78f", "78g", "78h", "78i", "78j",
+                                               "78k", "78l", "78m", "78n", "78o", "78p", "78q", "78r", "78s", "78t"};
+            for (int k = 0; k < 20; ++k) ctx.play({{0, 0, 26, i == 0 ? film[k] : nullptr}});
+            if (!inBattle(ctx)) {
+                std::printf("  caught after %d offers\n", i + 1);
+                break;
+            }
+        }
+        ctx.play({{0, 0, 120, "80_after_catch"}, {S, 2, 20, nullptr}, {A, 2, 30, "81_party"}});
+    }
+
+    // --- だんごやで かいもの → こみちで ケンタに みつかる ----------------------------
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.party = {makeChibi(SpeciesId::Mebuki, 12)};
+        g.map = MapId::Town;
+        g.x = 10;
+        g.y = 6;
+        g.dir = Dir::Up;
+        ctx.console.goTo(makeField(g, false), 1);
+        ctx.play({{0, 0, 40, "82_stall"}, {U, 4, 30, nullptr}, {A, 2, 60, "83_merchant"}, {A, 2, 30, "84_shop"}});
+        ctx.play({{A, 2, 20, nullptr}, {U, 2, 10, nullptr}, {U, 2, 10, "85_qty"}, {A, 2, 20, "86_bought"}});
+        ctx.play({{kB, 2, 30, nullptr}, {A, 2, 30, nullptr}, {A, 2, 30, nullptr}});
+        ctx.play({{S, 2, 20, nullptr}, {D, 2, 10, nullptr}, {D, 2, 10, nullptr}, {A, 2, 30, "87_card"}});
+        ctx.play({{kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
+
+        GameState r = g;
+        r.map = MapId::Route1;
+        r.x = 9;
+        r.y = 10;
+        ctx.console.goTo(makeField(r, false), 1);
+        ctx.play({{0, 0, 40, nullptr}, {U, 50, 0, nullptr}, {0, 0, 20, "88_spotted"}, {0, 0, 50, "89_approach"}});
+        ctx.play(Context::spamA(3, 60, "90_trainer_talk"));
+        ctx.play({{0, 0, 120, "91_trainer_battle"}});
+        static const char* const bfilm[] = {"95a", "95b", "95c", "95d", "95e", "95f", "95g", "95h", "95i", "95j",
+                                            "95k", "95l", "95m", "95n", "95o", "95p", "95q", "95r", "95s", "95t",
+                                            "95u", "95v", "95w", "95x", "95y"};
+        for (int i = 0; i < 50; ++i) ctx.play({{A, 2, 50, (i % 2) ? bfilm[i / 2] : nullptr}});
+        ctx.play({{0, 0, 80, "92_after_trainer"}, {L, 2, 20, nullptr}, {A, 2, 80, "93_talk_again"}, {A, 2, 40, nullptr}, {A, 2, 40, nullptr}});
+        ctx.play({{S, 2, 20, nullptr}, {D, 2, 10, nullptr}, {D, 2, 10, nullptr}, {A, 2, 30, "94_card_after"}});
+        ctx.play({{kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
+    }
+
+
+    if (!ctx.storage.count(kSaveKey)) ctx.fail("no save written");
+    else std::printf("  save: %s\n", ctx.storage[kSaveKey].c_str());
+}
+
+}  // namespace
+
+URI_CART_TEST("rpg", run);
+
+}  // namespace uri::rpg

@@ -1,4 +1,4 @@
-// tools/gen_chibigami.py が assets/chibigami.txt から つくったファイル。手で書きかえない。
+// src/carts/rpg/tools/gen_chibigami.py が assets/chibigami.txt から つくったファイル。手で書きかえない。
 // honoko
 {{kClear, hex(0x302030), hex(0xF08838), hex(0xC86020), hex(0xF8B868), hex(0xFFF0D8), kClear, hex(0x302030), hex(0xFFFFFF), hex(0xF87878), hex(0xF8A0A0), hex(0xF8E048), hex(0xE83820), hex(0xF89028), kClear, kClear},
  {"................................",
