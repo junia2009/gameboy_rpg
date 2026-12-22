@@ -571,6 +571,27 @@ void run(Context& ctx) {
                   {kA, 2, 30, "j9b_card"}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
     }
 
+    // --- ちびがみの おやしろ (3かしょ おなじ みため) ---
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.party = {makeChibi(SpeciesId::Honoko, 10)};
+        const struct { MapId m; int x, y; const char* shot; } spots[] = {
+            {MapId::Shrine, 1, 2, "k0_hokora_shrine"}, {MapId::Kawase, 10, 7, "k1_hokora_kawase"},
+            {MapId::Hinomoto, 11, 13, "k2_hokora_hinomoto"}};
+        for (const auto& sp : spots) {
+            g.map = sp.m;
+            g.x = sp.x;
+            g.y = sp.y;
+            g.dir = Dir::Up;
+            ctx.console.goTo(makeField(g, false), 1);
+            ctx.play({{0, 0, 40, sp.shot}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}});
+            const std::string b = std::string(sp.shot) + "_box";
+            ctx.play({{kA, 2, 40, nullptr}, {0, 0, 20, b.c_str()}, {kB, 2, 30, nullptr}});
+        }
+    }
+
     if (!ctx.storage.count(kSaveKey)) ctx.fail("no save written");
     else std::printf("  save: %s\n", ctx.storage[kSaveKey].c_str());
 }

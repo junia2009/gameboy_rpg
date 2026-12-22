@@ -104,7 +104,7 @@ Talk readMailbox(GameState& g) {
 Talk readHearth(GameState&) { return {"いろりの ひが\nぱちぱち もえている。"}; }
 Talk readChest(GameState&) { return {"たんすの なかは\nきれいに たたまれた ふくで いっぱい。"}; }
 Talk readBoxShrine(GameState&) {
-    return Talk({"ちいさな おやしろが ある。", "ちびがみを あずけたり\nつれだしたり できる。"}, Action::Box);
+    return Talk({"ちびがみの おやしろ", "ちびがみを あずけたり\nつれだしたり できる。"}, Action::Box);
 }
 Talk readAltar(GameState& g) {
     if (g.has(kFlagGotStarter)) return {"ちびがみさまへの おそなえものが\nならんでいる。"};
@@ -140,9 +140,6 @@ Talk talkElder(GameState&) {
 }
 
 // ---------------------------------------------------------------- かわせの さと
-Talk readBoxSign(GameState&) {
-    return Talk({"ちびがみ あずかりどころ", "ちびがみを あずけたり\nつれだしたり できる。"}, Action::Box);
-}
 Talk readKawaseSign(GameState&) { return {"かわせの さと\nー かわの せせらぎと しれんの さと ー"}; }
 Talk readTrialSign(GameState&) {
     return {"みずの やしろ", "ここで しれんを のりこえた ものに\n『みずの しるし』を さずける。"};
@@ -204,7 +201,7 @@ MapDef makeKawase() {
         {15, 5, PropKind::Stall, readStall},
         {16, 5, PropKind::Hidden, readStall},
         {21, 8, PropKind::Sign, readKawaseSign},
-        {10, 6, PropKind::Sign, readBoxSign},
+        {10, 6, PropKind::Hokora, readBoxShrine},
         {8, 7, PropKind::Sign, readTrialSign},
         {11, 20, PropKind::Sign, readSouthSign},
     };
@@ -406,7 +403,7 @@ MapDef makeHinomoto() {
     m.props = {
         {12, 2, PropKind::Sign, readHinomotoSign},
         {9, 7, PropKind::Sign, readFireShrineSign},
-        {11, 12, PropKind::Sign, readBoxSign},
+        {11, 12, PropKind::Hokora, readBoxShrine},
         {16, 12, PropKind::Stall, readStall},
         {17, 12, PropKind::Hidden, readStall},
         {19, 12, PropKind::Stall, readMaskStall},
@@ -662,8 +659,7 @@ MapDef makeShrine() {
         {6, 3, Dir::Left, Look::Girl, false, talkMinamoShrine, minamoAtShrine},
     };
     m.props = {
-        {0, 1, PropKind::Hidden, readBoxShrine},
-        {8, 1, PropKind::Hidden, readBoxShrine},
+        {1, 1, PropKind::Hokora, readBoxShrine},
         {3, 1, PropKind::Hidden, readAltar},
         {4, 1, PropKind::Hidden, readAltar},
         {5, 1, PropKind::Hidden, readAltar},

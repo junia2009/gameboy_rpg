@@ -28,6 +28,8 @@ enum class Look : int {
 
 // だんごやの やたい (2マス はば。x,y は ひだりの マス)
 void drawStall(Screen& s, int x, int y);
+// ちびがみの おやしろ (あずかりどころ)
+void drawHokora(Screen& s, int x, int y);
 
 // 人物 (16x20) を描く。x,y は足元のマスの左上。step: 0=立ち 1,2=歩き
 void drawPerson(Screen& s, Look look, Dir dir, int step, int x, int y);

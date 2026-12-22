@@ -1042,6 +1042,34 @@ void drawSign(Screen& s, int x, int y) {
     s.hline(x + 4, y + 6, 6, hex(0x8A5A38));
 }
 
+// ちびがみの おやしろ (あずかりどころ の ちいさな ほこら)。 1マスの うえに すこし はみだす
+void drawHokora(Screen& s, int x, int y) {
+    static const Pal pal = {kClear,          hex(0x302020), hex(0x3A7A78), hex(0x58A8A0), hex(0x285858),
+                            hex(0xC88850),   hex(0xA06838), hex(0x704020), hex(0xE04040), hex(0xF8D060),
+                            hex(0x9098A0),   hex(0x707880), hex(0xF8F0E0), kClear,        kClear,        kClear};
+    static const Sprite sp = Sprite::fromArt({
+        ".......11.......",
+        ".....113311.....",
+        "...1133333311...",
+        ".11333333333311.",
+        "1222222222222221",
+        "1444444444444441",
+        ".17556666665571.",
+        ".17561111116571.",
+        ".1756c9cc9c6571.",
+        ".1756cc99cc6571.",
+        ".17561111116571.",
+        ".17588888888571.",
+        ".17555555555571.",
+        ".11111111111111.",
+        "1aaaaaaaaaaaaaa1",
+        "1bbbbbbbbbbbbbb1",
+        ".11111111111111.",
+    }, pal);
+    s.blendRect(x + 1, y + 13, 14, 3, 0, 5);
+    s.blit(sp, x, y - 2);
+}
+
 void drawMailbox(Screen& s, int x, int y) {
     s.blendRect(x + 4, y + 13, 8, 2, 0, 5);
     s.fillRect(x + 7, y + 9, 2, 6, hex(0x404048));

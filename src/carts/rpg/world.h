@@ -75,7 +75,7 @@ struct BadgeDef {
 const std::vector<BadgeDef>& badges();
 int badgeCount(const GameState& g);
 
-enum class PropKind { Sign, Mailbox, Hidden, Stall };  // Hidden = 絵はなく しらべられるだけ
+enum class PropKind { Sign, Mailbox, Hidden, Stall, Hokora };  // Hokora = ちびがみの おやしろ  // Hidden = 絵はなく しらべられるだけ
 struct PropDef {
     int x, y;
     PropKind kind;

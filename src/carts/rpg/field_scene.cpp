@@ -190,6 +190,7 @@ public:
                     const auto& p = map_->props[static_cast<size_t>(it.index)];
                     if (p.kind == PropKind::Sign) drawSign(s, p.x * kTile - camX, p.y * kTile - camY);
                     else if (p.kind == PropKind::Stall) drawStall(s, p.x * kTile - camX, p.y * kTile - camY);
+                    else if (p.kind == PropKind::Hokora) drawHokora(s, p.x * kTile - camX, p.y * kTile - camY);
                     else drawMailbox(s, p.x * kTile - camX, p.y * kTile - camY);
                     break;
                 }
