@@ -115,6 +115,33 @@ void evolveBattle(Context& ctx, bool stop, const char* prefix, bool bench = fals
               {kB, 2, 20, nullptr}});
 }
 
+// わざの えんしゅつ: タイプごとに 1こずつ つかって コマを とる
+void moveFx(Context& ctx) {
+    const MoveId list[] = {MoveId::Tackle,  MoveId::Kitsunebi, MoveId::Mizubashira, MoveId::Konohamai,
+                           MoveId::Kazakiri, MoveId::Tsubute,  MoveId::Inabikari,  MoveId::Hikarinoya,
+                           MoveId::Yamiuchi, MoveId::Tatari,   MoveId::Curl,       MoveId::Growl};
+    int n = 0;
+    for (MoveId mv : list) {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.party = {makeChibi(SpeciesId::Mikumaru, 70)};
+        g.party[0].moves = {mv, MoveId::None, MoveId::None, MoveId::None};
+        BattleSetup b;
+        b.enemies = {makeChibi(SpeciesId::Haniyasu, 40)};
+        ctx.console.goTo(makeBattle(g, b), 1);
+        ctx.play({{0, 0, 120, nullptr}});
+        ctx.play(Context::spamA(2, 70, nullptr));
+        ctx.play({{kA, 2, 20, nullptr}, {kA, 2, 20, nullptr}, {kA, 2, 4, nullptr}});
+        char name[32];
+        for (int k = 0; k < 5; ++k) {
+            std::snprintf(name, sizeof name, "m%02d_%d", n, k);
+            ctx.play({{0, 0, 8, name}});
+        }
+        ++n;
+    }
+}
+
 void run(Context& ctx) {
     checkMusic(ctx);
     checkSpecies(ctx);
@@ -299,6 +326,7 @@ void run(Context& ctx) {
     evolveBattle(ctx, false, "a0_evolve");
     evolveBattle(ctx, true, "a1_evolve_stop");
     evolveBattle(ctx, false, "a2_evolve_bench", true);
+    moveFx(ctx);
 
     // --- わざが いっぱいの ときに あたらしい わざ → わすれる わざを えらぶ ---------------------
     {

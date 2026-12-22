@@ -105,7 +105,7 @@ struct Disp {
 };
 
 struct Ev {
-    enum Kind { Msg, Hp, Exp, Faint, Send, Flash, Wait, Call, End, Withdraw, Toss, Munch, Hearts, Learn } kind;
+    enum Kind { Msg, Hp, Exp, Faint, Send, Flash, Wait, Call, End, Withdraw, Toss, Munch, Hearts, Learn, Anim } kind;
     int side = 0;
     int value = 0;
     std::string text;
@@ -131,6 +131,7 @@ public:
 
     void update(Console& c) override {
         ++t_;
+        if (shake_ > 0) --shake_;
         for (auto& d : disp_) {
             if (d.flash > 0) --d.flash;
             if (d.appear > 0 && d.appear < 16) ++d.appear;
@@ -149,6 +150,8 @@ public:
     void draw(Console&, Screen& s) override {
         drawField(s);
         drawMons(s);
+        if (anim_.on) drawMoveFx(s);
+        if (shake_ > 0) shakeArea(s);
         if (phase_ != Phase::Intro || introT_ > 30) {
             if (disp_[kFoe].visible && disp_[kFoe].drop < 40) drawFoeBox(s);
             if (disp_[kMe].visible && disp_[kMe].drop < 40) drawMeBox(s);
@@ -265,6 +268,16 @@ private:
                     break;
                 case Ev::Flash:
                     disp_[e.side].flash = 24;
+                    shake_ = e.value >= 2 ? 18 : e.value == 1 ? 10 : 0;
+                    shakeBig_ = e.value >= 2;
+                    break;
+                case Ev::Anim:
+                    anim_.on = true;
+                    anim_.side = e.side;
+                    anim_.type = static_cast<Type>(e.value & 0xFF);
+                    anim_.power = (e.value >> 8) & 0xFF;
+                    anim_.kind = (e.value >> 16) & 0xFF;
+                    anim_.t = 0;
                     break;
                 case Ev::Call:
                     if (e.fn) e.fn();
@@ -337,6 +350,11 @@ private:
                 break;
             case Ev::Flash:
                 done = evT_ >= 24;
+                break;
+            case Ev::Anim:
+                anim_.t = evT_;
+                done = evT_ >= anim_.length();
+                if (done) anim_.on = false;
                 break;
             case Ev::Wait:
                 done = evT_ >= e.value;
@@ -654,6 +672,7 @@ private:
             msg("でも あたらなかった！");
             return;
         }
+        const int typeBits = static_cast<int>(m.type) & 0xFF;
         switch (m.effect) {
             case MoveEffect::LowerAtk:
             case MoveEffect::LowerDef: {
@@ -662,6 +681,7 @@ private:
                 if (st <= -6) {
                     msg(label(other) + "の " + what + "は\nもう さがらない！");
                 } else {
+                    push(Ev::Anim, side, typeBits | (2 << 16));
                     --st;
                     call([this] { sfxQueue_ = &bsfx::statDown(); });
                     msg(label(other) + "の\n" + what + "が さがった！");
@@ -672,6 +692,7 @@ private:
                 if (defStage_[side] >= 6) {
                     msg(label(side) + "の ぼうぎょは\nもう あがらない！");
                 } else {
+                    push(Ev::Anim, side, typeBits | (1 << 16));
                     ++defStage_[side];
                     call([this] { sfxQueue_ = &bsfx::statUp(); });
                     msg(label(side) + "の\nぼうぎょが あがった！");
@@ -694,9 +715,10 @@ private:
         dmg = std::max(1, dmg);
         d.hp = std::max(0, d.hp - dmg);
 
+        push(Ev::Anim, side, typeBits | (std::min(255, m.power) << 8));
         const Sfx* hit = eff > 100 ? &bsfx::superHit() : eff < 100 ? &bsfx::weakHit() : &bsfx::hit();
         call([this, hit] { sfxQueue_ = hit; });
-        push(Ev::Flash, other);
+        push(Ev::Flash, other, eff > 100 || crit ? 2 : 1);
         push(Ev::Hp, other, d.hp);
         if (crit) msg("いいところに はいった！");
         if (eff > 100) msg("とても よく きいている！");
@@ -890,10 +912,288 @@ private:
             drawPersonBig(s, setup_.trainerLook, 152 + slide, 30, 3, false);
         // なかまに なるときは ぴょんぴょん はねる
         const int hop = heartsT_ > 0 ? -static_cast<int>(6 * std::fabs(std::sin(heartsT_ * 0.2f))) : 0;
-        drawMon(s, disp_[kFoe], 144 + slide + wiggle_, 44 + hop, false);
+        const int lf = lunge(kFoe);
+        drawMon(s, disp_[kFoe], 144 + slide + wiggle_ - lf, 44 + hop + lf / 2, false);
         // みかた (ちびがみを だす前は しゅじんこうの うしろすがた)
         if (!disp_[kMe].visible && disp_[kMe].drop == 0) drawPersonBig(s, Look::Hero, 30 - slide, 120, 3, true);
-        drawMon(s, disp_[kMe], 34, 124, true);
+        const int lm = lunge(kMe);
+        drawMon(s, disp_[kMe], 34 + lm, 124 - lm / 2, true);
+    }
+
+    // ------------------------------------------------------------ わざの えんしゅつ
+    // つかった がわが あいてに むかって ふみこむ (ドット)
+    int lunge(int side) const {
+        if (!anim_.on || anim_.side != side || anim_.kind == 1) return 0;
+        if (anim_.t >= 12) return 0;
+        return static_cast<int>(12 * std::sin(3.14159f * static_cast<float>(anim_.t) / 12.f));
+    }
+
+    // こうげきを うけた ときの ゆれ: たたかいの ばめん (うえの ぶぶん) を よこに ずらす
+    void shakeArea(Screen& s) const {
+        const int amp = shakeBig_ ? 4 : 2;
+        const int dx = ((shake_ / 2) % 2 ? amp : -amp) * (shake_ > 4 ? 1 : 0);
+        if (dx == 0) return;
+        for (int y = 0; y < 198; ++y) {
+            if (dx > 0)
+                for (int x = kScreenW - 1; x >= dx; --x) s.pset(x, y, s.get(x - dx, y));
+            else
+                for (int x = 0; x < kScreenW + dx; ++x) s.pset(x, y, s.get(x - dx, y));
+        }
+    }
+
+    static uint32_t fxHash(uint32_t i) {
+        i ^= i >> 16;
+        i *= 0x7feb352d;
+        i ^= i >> 15;
+        i *= 0x846ca68b;
+        i ^= i >> 16;
+        return i;
+    }
+    // 0..1 の らんすう (i ばんめの つぶ、 k ばんめの あたい)
+    static float fxRand(int i, int k) { return static_cast<float>(fxHash(static_cast<uint32_t>(i * 7919 + k * 104729 + 17)) % 1000) / 1000.f; }
+
+    static void disc(Screen& s, int cx, int cy, int r, Color c) {
+        for (int y = -r; y <= r; ++y) {
+            const int w = static_cast<int>(std::sqrt(static_cast<float>(r * r - y * y)));
+            s.hline(cx - w, cy + y, w * 2 + 1, c);
+        }
+    }
+    static void blendDisc(Screen& s, int cx, int cy, int r, Color c, int t16) {
+        for (int y = -r; y <= r; ++y) {
+            const int w = static_cast<int>(std::sqrt(static_cast<float>(r * r - y * y)));
+            s.blendRect(cx - w, cy + y, w * 2 + 1, 1, c, t16);
+        }
+    }
+    static void ring(Screen& s, int cx, int cy, int r, Color c) {
+        const int n = std::max(12, r * 6);
+        for (int i = 0; i < n; ++i) {
+            const float a = 6.2832f * static_cast<float>(i) / static_cast<float>(n);
+            const int x = cx + static_cast<int>(std::cos(a) * r), y = cy + static_cast<int>(std::sin(a) * r);
+            s.fillRect(x, y, 2, 2, c);
+        }
+    }
+    static void thickLine(Screen& s, int x0, int y0, int x1, int y1, int w, Color c) {
+        const int n = std::max(std::abs(x1 - x0), std::abs(y1 - y0));
+        for (int i = 0; i <= n; ++i) {
+            const int x = x0 + (x1 - x0) * i / std::max(1, n), y = y0 + (y1 - y0) * i / std::max(1, n);
+            s.fillRect(x - w / 2, y - w / 2, w, w, c);
+        }
+    }
+
+    void drawMoveFx(Screen& s) const {
+        const int t = anim_.t;
+        // あいて (こうか を うける がわ) の まんなか
+        const int target = anim_.kind == 1 ? anim_.side : 1 - anim_.side;
+        const int cx = target == kFoe ? 176 : 66;
+        const int cy = target == kFoe ? 80 : 160;
+        if (anim_.kind == 1 || anim_.kind == 2) {  // のうりょくが あがる / さがる
+            const bool up = anim_.kind == 1;
+            const Color c = up ? hex(0xFFB040) : hex(0x5890F0);
+            const Color c2 = up ? hex(0xFFF0A0) : hex(0xC0E0FF);
+            const float u = static_cast<float>(t) / static_cast<float>(anim_.length());
+            blendDisc(s, cx, cy, 30, c, static_cast<int>(7 * std::sin(u * 3.14f)));
+            for (int i = 0; i < 5; ++i) {
+                const int x = cx - 24 + i * 12;
+                int y = static_cast<int>((t * 3 + i * 23) % 60);
+                y = up ? cy + 28 - y : cy - 30 + y;
+                // やじるし
+                for (int k = 0; k < 5; ++k) {
+                    const int kk = up ? k : 4 - k;
+                    s.hline(x - kk, y + k, 1 + kk * 2, c2);
+                }
+                s.fillRect(x - 1, up ? y + 5 : y - 5, 3, 5, c2);
+            }
+            return;
+        }
+        // ダメージわざ: ふみこんだ あと (6フレームめ) から
+        const int f = t - 6;
+        if (f < 0) return;
+        const int dur = anim_.length() - 6;
+        const float u = static_cast<float>(f) / static_cast<float>(dur);  // 0..1
+        const int n = 4 + anim_.power / 12;                                // いりょくで つぶの かず
+        const float big = 0.8f + static_cast<float>(anim_.power) / 100.f;
+        switch (anim_.type) {
+            case Type::Fire: {
+                for (int i = 0; i < n * 2; ++i) {
+                    const float st = fxRand(i, 0) * 0.5f;
+                    const float k = (u - st) / 0.5f;
+                    if (k < 0 || k > 1) continue;
+                    const int x = cx - 28 + static_cast<int>(fxRand(i, 1) * 56) + static_cast<int>(std::sin((k + i) * 6) * 3);
+                    const int y = cy + 28 - static_cast<int>(k * 56 * big);
+                    const int r = static_cast<int>((1 - k) * 5 * big) + 1;
+                    disc(s, x, y, r, k < 0.3f ? hex(0xFFF0A0) : k < 0.6f ? hex(0xFFA030) : hex(0xE04020));
+                }
+                break;
+            }
+            case Type::Water: {
+                for (int i = 0; i < n * 2; ++i) {
+                    const float a = fxRand(i, 0) * 3.1416f;
+                    const float sp = (20 + fxRand(i, 1) * 30) * big;
+                    const int x = cx + static_cast<int>(std::cos(a) * sp * u * 1.2f);
+                    const int y = cy + 10 - static_cast<int>(std::sin(a) * sp * u * 1.6f) + static_cast<int>(u * u * 60);
+                    const int r = u < 0.8f ? 3 : 2;
+                    disc(s, x, y, r, i % 3 ? hex(0x58A8F8) : hex(0xE0F4FF));
+                }
+                if (u < 0.4f) ring(s, cx, cy + 10, static_cast<int>(u * 70), hex(0xC0E4FF));
+                break;
+            }
+            case Type::Grass: {
+                for (int i = 0; i < n * 2 + 4; ++i) {
+                    const float a = fxRand(i, 0) * 6.28f + u * 7;
+                    const float r = (44 - u * 34) * big * (0.7f + fxRand(i, 1) * 0.5f);
+                    const int x = cx + static_cast<int>(std::cos(a) * r);
+                    const int y = cy + static_cast<int>(std::sin(a) * r * 0.7f);
+                    s.fillRect(x - 3, y - 1, 7, 3, hex(0x58B848));
+                    s.fillRect(x - 2, y - 2, 4, 1, hex(0x98E070));
+                    s.fillRect(x - 1, y + 2, 3, 1, hex(0x387830));
+                    s.pset(x + 4, y, hex(0x387830));
+                }
+                break;
+            }
+            case Type::Thunder: {
+                if ((f / 3) % 2 == 0 && u < 0.7f) {
+                    int x = cx + static_cast<int>(fxRand(f / 6, 0) * 10) - 5, y = 0;
+                    while (y < cy + 10) {
+                        const int nx = x + static_cast<int>(fxRand(y, f / 6) * 24) - 12;
+                        const int ny = y + 12;
+                        thickLine(s, x, y, nx, ny, 4 + anim_.power / 40, hex(0xFFF060));
+                        thickLine(s, x, y, nx, ny, 2, hex(0xFFFFFF));
+                        x = nx;
+                        y = ny;
+                    }
+                    s.blendRect(0, 0, kScreenW, 198, hex(0xFFFFC0), 3);
+                }
+                if (u > 0.5f)
+                    for (int i = 0; i < n; ++i) {
+                        const float a = fxRand(i, 2) * 6.28f;
+                        const int r = static_cast<int>((u - 0.5f) * 80);
+                        s.fillRect(cx + static_cast<int>(std::cos(a) * r), cy + static_cast<int>(std::sin(a) * r), 3, 3, hex(0xFFE040));
+                    }
+                break;
+            }
+            case Type::Wind: {
+                const int lines = 2 + anim_.power / 35;
+                for (int i = 0; i < lines; ++i) {
+                    const float st = static_cast<float>(i) / static_cast<float>(lines) * 0.6f;
+                    const float k = (u - st) / 0.35f;
+                    if (k < 0 || k > 1) continue;
+                    const int off = (i - lines / 2) * 14;
+                    const int x0 = cx - 40 + off, y0 = cy - 36, x1 = cx + 30 + off, y1 = cy + 34;
+                    const int ex = x0 + static_cast<int>((x1 - x0) * k), ey = y0 + static_cast<int>((y1 - y0) * k);
+                    const int sx = x0 + static_cast<int>((x1 - x0) * std::max(0.f, k - 0.4f));
+                    const int sy = y0 + static_cast<int>((y1 - y0) * std::max(0.f, k - 0.4f));
+                    thickLine(s, sx + 2, sy, ex + 2, ey, 5, hex(0x90D8B0));
+                    thickLine(s, sx, sy, ex, ey, 3, hex(0xF8FFF8));
+                }
+                break;
+            }
+            case Type::Earth: {
+                for (int i = 0; i < n + 2; ++i) {
+                    const float st = fxRand(i, 0) * 0.5f;
+                    const float k = (u - st) / 0.4f;
+                    if (k < 0) continue;
+                    const int x = cx - 30 + static_cast<int>(fxRand(i, 1) * 60);
+                    const int r = static_cast<int>((3 + fxRand(i, 2) * 4) * big);
+                    int y = static_cast<int>(-10 + k * (cy + 30));
+                    if (k > 1) y = cy + 26 - static_cast<int>(std::sin(std::min(1.f, k - 1) * 3.14f) * 8);
+                    if (k > 2) continue;
+                    s.fillRect(x - r, y - r, r * 2, r * 2, hex(0x8A6038));
+                    s.fillRect(x - r, y - r, r * 2, 2, hex(0xB88A58));
+                    s.rect(x - r, y - r, r * 2, r * 2, hex(0x503418));
+                }
+                break;
+            }
+            case Type::Snow: {
+                blendDisc(s, cx, cy, 40, hex(0xC8E8FF), std::min(6, f / 3));
+                for (int i = 0; i < n * 2; ++i) {
+                    const int x = cx - 36 + static_cast<int>(fxRand(i, 0) * 72) + static_cast<int>(std::sin(u * 8 + i) * 5);
+                    const int y = cy - 40 + static_cast<int>(std::fmod(fxRand(i, 1) * 80 + u * 70, 80.f));
+                    const Color c = hex(0xFFFFFF);
+                    s.hline(x - 2, y, 5, c);
+                    s.vline(x, y - 2, 5, c);
+                    s.pset(x - 1, y - 1, c);
+                    s.pset(x + 1, y + 1, c);
+                    s.pset(x + 1, y - 1, c);
+                    s.pset(x - 1, y + 1, c);
+                }
+                break;
+            }
+            case Type::Metal: {
+                for (int i = 0; i < n + 4; ++i) {
+                    const float a = fxRand(i, 0) * 6.28f;
+                    const float st = fxRand(i, 1) * 0.4f;
+                    const float k = (u - st) / 0.5f;
+                    if (k < 0 || k > 1) continue;
+                    const int r0 = static_cast<int>(k * 40 * big), r1 = r0 + 8;
+                    thickLine(s, cx + static_cast<int>(std::cos(a) * r0), cy + static_cast<int>(std::sin(a) * r0),
+                              cx + static_cast<int>(std::cos(a) * r1), cy + static_cast<int>(std::sin(a) * r1), 2,
+                              i % 2 ? hex(0xFFFFFF) : hex(0xC0C8D8));
+                }
+                if (u < 0.25f) disc(s, cx, cy, static_cast<int>(10 - u * 30), hex(0xFFFFFF));
+                break;
+            }
+            case Type::Light: {
+                s.blendRect(0, 0, kScreenW, 198, hex(0xFFFFE0), static_cast<int>(6 * std::sin(u * 3.14f)));
+                for (int k = 0; k < 3; ++k) {
+                    const float v = u * 1.4f - k * 0.2f;
+                    if (v < 0 || v > 1) continue;
+                    ring(s, cx, cy, static_cast<int>(v * 44 * big), k == 0 ? hex(0xFFFFFF) : hex(0xFFE880));
+                }
+                for (int i = 0; i < n; ++i) {
+                    const float a = fxRand(i, 0) * 6.28f + u * 2;
+                    const int r = static_cast<int>(20 + fxRand(i, 1) * 24);
+                    if ((f + i) % 6 < 3) s.fillRect(cx + static_cast<int>(std::cos(a) * r), cy + static_cast<int>(std::sin(a) * r), 2, 2, hex(0xFFFFFF));
+                }
+                break;
+            }
+            case Type::Night: {
+                const int r = static_cast<int>(std::sin(u * 3.14f) * 40 * big);
+                for (int y = -r; y <= r; ++y) {
+                    const int w = static_cast<int>(std::sqrt(static_cast<float>(r * r - y * y)));
+                    s.blendRect(cx - w, cy + y, w * 2 + 1, 1, hex(0x281838), 10);
+                }
+                for (int i = 0; i < n; ++i) {
+                    const float a = fxRand(i, 0) * 6.28f - u * 4;
+                    const int rr = static_cast<int>(r * 0.8f);
+                    disc(s, cx + static_cast<int>(std::cos(a) * rr), cy + static_cast<int>(std::sin(a) * rr), 2, hex(0xA070D0));
+                }
+                break;
+            }
+            case Type::Spirit: {
+                for (int i = 0; i < 3 + anim_.power / 30; ++i) {
+                    const float a = u * 9 + static_cast<float>(i) * 6.28f / static_cast<float>(3 + anim_.power / 30);
+                    const float r = 42 * (1 - u * 0.5f);
+                    const int x = cx + static_cast<int>(std::cos(a) * r);
+                    const int y = cy + static_cast<int>(std::sin(a) * r * 0.6f);
+                    for (int k = 4; k >= 1; --k) {  // しっぽ
+                        const float b = a - k * 0.25f;
+                        disc(s, cx + static_cast<int>(std::cos(b) * r), cy + static_cast<int>(std::sin(b) * r * 0.6f), 1 + (4 - k) / 2,
+                             hex(0x7058C8));
+                    }
+                    disc(s, x, y, 5, hex(0x98B8FF));
+                    disc(s, x - 1, y - 1, 2, hex(0xFFFFFF));
+                }
+                break;
+            }
+            case Type::Normal:
+            default: {
+                // ほしがたの しょうげき
+                const int hits = 1 + anim_.power / 45;
+                for (int h = 0; h < hits; ++h) {
+                    const float k = (u - h * 0.25f) / 0.45f;
+                    if (k < 0 || k > 1) continue;
+                    const int hx = cx + (h % 2 ? 12 : -8) * (h > 0), hy = cy + (h % 2 ? -10 : 8) * (h > 0);
+                    const int r = static_cast<int>((6 + k * 18) * big);
+                    for (int i = 0; i < 8; ++i) {
+                        const float a = 6.2832f * static_cast<float>(i) / 8.f;
+                        const int rr = i % 2 ? r / 2 : r;
+                        thickLine(s, hx, hy, hx + static_cast<int>(std::cos(a) * rr), hy + static_cast<int>(std::sin(a) * rr), 3,
+                                  k < 0.5f ? hex(0xFFFFFF) : hex(0xFFE070));
+                    }
+                }
+                break;
+            }
+        }
     }
 
     void drawMon(Screen& s, const Disp& d, int x, int y, bool back) const {
@@ -1115,7 +1415,15 @@ private:
     std::string text_;
     int shown_ = 0, msgHold_ = 0;
     int cmd_ = 0, moveSel_ = 0, runTries_ = 0, bagSel_ = 0, swSel_ = 0;
-    int dango_ = 0, dangoBites_ = 0, tossT_ = 0, wiggle_ = 0, heartsT_ = 0;  // おだんごの アニメ
+    int dango_ = 0, dangoBites_ = 0, tossT_ = 0, wiggle_ = 0, heartsT_ = 0;
+    struct MoveAnim {
+        bool on = false;
+        int side = 0, power = 0, kind = 0, t = 0;  // kind: 0 ダメージ / 1 あがる (じぶん) / 2 さがる (あいて)
+        Type type = Type::Normal;
+        int length() const { return kind == 0 ? 46 : 36; }
+    } anim_;
+    int shake_ = 0;
+    bool shakeBig_ = false;  // おだんごの アニメ
     bool over_ = false;
     bool faintedThisTurn_ = false;
     bool trainerOut_ = false, trainerBack_ = false;
