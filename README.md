@@ -10,6 +10,7 @@
     くわしくは [src/carts/rpg/README.md](src/carts/rpg/README.md)
   - **[GRAVITY SHIFT](src/carts/gravity/README.md)** (`src/carts/gravity/`) … L・R で重力を変えて連鎖を狙う落ち物パズル。
   - **[ABYSS](src/carts/abyss/README.md)** (`src/carts/abyss/`) … ライトを切り替えて深海生物と遺跡を観測する潜水艇アドベンチャー。
+  - **[RALLY RUSH](src/carts/rally/README.md)** (`src/carts/rally/`) … ジャストミートやダイビングで打ち合う、5モードのテニス。
 - テーマカラー・サウンド・ライトは「せってい」で変更・保存 (ライトは本体のライトボタンでも切り替え)
 
 ## 遊びかた
