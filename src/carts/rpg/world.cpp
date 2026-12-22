@@ -103,6 +103,9 @@ Talk readMailbox(GameState& g) {
 }
 Talk readHearth(GameState&) { return {"いろりの ひが\nぱちぱち もえている。"}; }
 Talk readChest(GameState&) { return {"たんすの なかは\nきれいに たたまれた ふくで いっぱい。"}; }
+Talk readBoxShrine(GameState&) {
+    return Talk({"ちいさな おやしろが ある。", "ちびがみを あずけたり\nつれだしたり できる。"}, Action::Box);
+}
 Talk readAltar(GameState& g) {
     if (g.has(kFlagGotStarter)) return {"ちびがみさまへの おそなえものが\nならんでいる。"};
     return {"みっつの ひかる たまが\nならんでいる。"};
@@ -137,6 +140,9 @@ Talk talkElder(GameState&) {
 }
 
 // ---------------------------------------------------------------- かわせの さと
+Talk readBoxSign(GameState&) {
+    return Talk({"ちびがみ あずかりどころ", "ちびがみを あずけたり\nつれだしたり できる。"}, Action::Box);
+}
 Talk readKawaseSign(GameState&) { return {"かわせの さと\nー かわの せせらぎと しれんの さと ー"}; }
 Talk readTrialSign(GameState&) {
     return {"みずの やしろ", "ここで しれんを のりこえた ものに\n『みずの しるし』を さずける。"};
@@ -198,6 +204,7 @@ MapDef makeKawase() {
         {15, 5, PropKind::Stall, readStall},
         {16, 5, PropKind::Hidden, readStall},
         {21, 8, PropKind::Sign, readKawaseSign},
+        {10, 6, PropKind::Sign, readBoxSign},
         {8, 7, PropKind::Sign, readTrialSign},
         {11, 20, PropKind::Sign, readSouthSign},
     };
@@ -454,6 +461,8 @@ MapDef makeShrine() {
         {6, 3, Dir::Left, Look::Girl, false, talkMinamoShrine, minamoAtShrine},
     };
     m.props = {
+        {0, 1, PropKind::Hidden, readBoxShrine},
+        {8, 1, PropKind::Hidden, readBoxShrine},
         {3, 1, PropKind::Hidden, readAltar},
         {4, 1, PropKind::Hidden, readAltar},
         {5, 1, PropKind::Hidden, readAltar},
@@ -627,6 +636,7 @@ Lines afterRivalLines(bool won) {
     l.push_back("{N}は おだんごを 5こと\nやくそうを 3こ もらった！");
     l.push_back("おばば「のやまの ちびがみに おだんごを\nさしだすと なかまに なってくれる。」");
     l.push_back("おばば「げんきな うちは しらんぷり。\nすこし よわらせてから さしだすんだよ。」");
+    l.push_back("おばば「てもちが いっぱいの ときは\nやしろの おやしろに あずけるんだよ。」");
     l.push_back("おばば「たりなくなったら また おいで。\nじぶんの めで せかいを みておいで！」");
     return l;
 }

@@ -22,6 +22,7 @@ enum class Action : int {
     ChooseStarter,  // ぎしき: さいしょの ちびがみを えらぶ
     Supply,         // おばば: やすませて、おだんごと やくそうを わけてくれる
     Shop,           // だんごや: かいものを する
+    Box,            // おやしろ: ちびがみを あずける / つれていく / にがす
 };
 
 struct Talk {

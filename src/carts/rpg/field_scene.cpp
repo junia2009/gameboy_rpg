@@ -59,14 +59,15 @@ struct Actor {
     }
 };
 
-enum class Mode { Walk, Talk, Menu, Card, Party, Zukan, Bag, Shop, Warp, Exclaim, Spotted, Choose, Sleep, Encounter };
+enum class Mode { Walk, Talk, Menu, Card, Party, Zukan, Box, Bag, Shop, Warp, Exclaim, Spotted, Choose, Sleep, Encounter };
 enum class After {
     None, PushBack, AskReport, AskQuit, Quit, DoAction, ConfirmStarter, StartRival, AfterRival, StartTrainer
 };
 
 const char* const kMenuItems[] = {"なかま", "バッグ", "ずかん", "{N}", "レポート", "おわる", "とじる"};
 constexpr int kMenuCount = 7;
-constexpr int kZukanRows = 10;  // ずかんの リストに みえる ぎょう
+constexpr int kZukanRows = 10;
+constexpr int kBoxRows = 10;     // おやしろの リストに みえる ぎょう  // ずかんの リストに みえる ぎょう
 
 class FieldScene final : public Scene {
 public:
@@ -116,6 +117,7 @@ public:
             case Mode::Menu: updateMenu(c); break;
             case Mode::Party: updateParty(c); break;
             case Mode::Zukan: updateZukan(c); break;
+            case Mode::Box: updateBox(c); break;
             case Mode::Bag: updateBag(c); break;
             case Mode::Shop: updateShop(c); break;
             case Mode::Spotted: updateSpotted(c); break;
@@ -218,6 +220,7 @@ public:
         if (mode_ == Mode::Bag) { drawMenu(s); drawBag(s); }
         if (mode_ == Mode::Party) drawParty(s);
         if (mode_ == Mode::Zukan) drawZukan(s);
+        if (mode_ == Mode::Box) drawBox(s);
         if (mode_ == Mode::Shop) drawShop(s);
         if (mode_ == Mode::Choose || (mode_ == Mode::Talk && after_ == After::ConfirmStarter)) drawChoose(s);
         if (mode_ == Mode::Encounter) {
@@ -688,6 +691,14 @@ private:
                 openTalk(l);
                 break;
             }
+            case Action::Box:
+                mode_ = Mode::Box;
+                boxCol_ = 0;
+                boxSel_[0] = boxSel_[1] = 0;
+                boxTop_ = 0;
+                pop_.close();
+                partyNoteT_ = 0;
+                break;
             case Action::Shop:
                 mode_ = Mode::Shop;
                 shopSel_ = 0;
@@ -778,7 +789,7 @@ private:
         switch (menuSel_) {
             case 0:
                 if (g_.party.empty()) openTalk({"まだ なかまの ちびがみが いない。"});
-                else { mode_ = Mode::Party; partySel_ = 0; partyForItem_ = false; partyNoteT_ = 0; }
+                else { mode_ = Mode::Party; partySel_ = 0; partyForItem_ = false; partyNoteT_ = 0; pop_.close(); }
                 break;
             case 1: mode_ = Mode::Bag; break;
             case 2: mode_ = Mode::Zukan; break;
@@ -904,6 +915,17 @@ private:
     }
 
     void updateParty(Console& c) {
+        if (partyNoteT_ > 0 && pop_.open) --partyNoteT_;
+        if (pop_.open) {
+            const int r = pop_.update(c);
+            if (r < 0) return;
+            if (!pop_.question.empty()) {
+                if (r == 0) doRelease(c);
+                return;
+            }
+            partyPopChosen(c, r);
+            return;
+        }
         Input& in = c.input();
         const int n = static_cast<int>(g_.party.size());
         if (in.repeat(kUp)) { partySel_ = (partySel_ + n - 1) % n; c.audio().play(uri::sfx::cursor()); }
@@ -928,14 +950,223 @@ private:
             }
             return;
         }
-        // せんとうに する
-        if (partySel_ == 0) {
-            partyNote(c, std::string(m.name()) + "は もう せんとうだ", false);
+        pop_.show({"せんとうに", "にがす", "やめる"});
+    }
+
+    // なかま がめんの ポップアップで えらんだ あと
+    void partyPopChosen(Console& c, int item) {
+        Chibi& m = g_.party[static_cast<size_t>(partySel_)];
+        if (item == 0) {
+            if (partySel_ == 0) {
+                partyNote(c, std::string(m.name()) + "は もう せんとうだ", false);
+                return;
+            }
+            std::swap(g_.party[0], g_.party[static_cast<size_t>(partySel_)]);
+            partySel_ = 0;
+            partyNote(c, std::string(g_.party[0].name()) + "を せんとうに した！", true);
+        } else if (item == 1) {
+            askRelease(c, true, partySel_);
+        }
+    }
+
+    // にがす: たしかめて から
+    void askRelease(Console& c, bool fromParty, int idx) {
+        const Chibi& m = fromParty ? g_.party[static_cast<size_t>(idx)] : g_.box[static_cast<size_t>(idx)];
+        if (fromParty && !canLeaveParty(idx)) {
+            partyNote(c, "げんきな なかまが いなくなっちゃう！", false);
             return;
         }
-        std::swap(g_.party[0], g_.party[static_cast<size_t>(partySel_)]);
-        partySel_ = 0;
-        partyNote(c, std::string(g_.party[0].name()) + "を せんとうに した！", true);
+        pop_.show({"はい", "いいえ"}, "ほんとうに " + std::string(m.name()) + "を にがす？");
+        releaseFromParty_ = fromParty;
+        releaseIdx_ = idx;
+    }
+    void doRelease(Console& c) {
+        auto& list = releaseFromParty_ ? g_.party : g_.box;
+        const std::string n(list[static_cast<size_t>(releaseIdx_)].name());
+        list.erase(list.begin() + releaseIdx_);
+        partySel_ = std::min(partySel_, static_cast<int>(g_.party.size()) - 1);
+        boxSel_[0] = std::min(boxSel_[0], std::max(0, static_cast<int>(g_.party.size()) - 1));
+        boxSel_[1] = std::min(boxSel_[1], std::max(0, static_cast<int>(g_.box.size()) - 1));
+        if (g_.box.empty()) boxCol_ = 0;
+        partyNote(c, n + "は やまへ かえっていった…", true);
+    }
+    // idx が いなくなっても げんきな なかまが のこるか
+    bool canLeaveParty(int idx) const {
+        for (int i = 0; i < static_cast<int>(g_.party.size()); ++i)
+            if (i != idx && !g_.party[static_cast<size_t>(i)].fainted()) return true;
+        return false;
+    }
+
+    // ------------------------------------------------------------ ポップアップ (ちいさな せんたく)
+    struct Pop {
+        std::vector<std::string> items;
+        std::string question;  // はい/いいえ の しつもん
+        int sel = 0;
+        bool open = false;
+        void show(std::vector<std::string> it, std::string q = {}) {
+            items = std::move(it);
+            question = std::move(q);
+            sel = 0;
+            open = true;
+        }
+        void close() { open = false; }
+        // えらんだら その ばんごう、B なら -2、まだ なら -1
+        int update(Console& c) {
+            Input& in = c.input();
+            const int n = static_cast<int>(items.size());
+            if (in.repeat(kUp)) { sel = (sel + n - 1) % n; c.audio().play(uri::sfx::cursor()); }
+            if (in.repeat(kDown)) { sel = (sel + 1) % n; c.audio().play(uri::sfx::cursor()); }
+            if (in.pressed(kB)) { c.audio().play(uri::sfx::cancel()); open = false; return -2; }
+            if (in.pressed(kA)) { c.audio().play(uri::sfx::confirm()); open = false; return sel; }
+            return -1;
+        }
+        void draw(Screen& s, int x, int y, uint32_t frame) const {
+            if (!open) return;
+            int w = 0;
+            for (const auto& it : items) w = std::max(w, Screen::textWidth(it));
+            w += 36;
+            const int h = static_cast<int>(items.size()) * 16 + 14;
+            if (!question.empty()) {
+                const int qw = Screen::textWidth(question) + 24;
+                const int qx = (kScreenW - qw) / 2;
+                ui::window(s, qx, y - 30, qw, 26);
+                s.text(qx + 12, y - 21, question, ui::kText, ui::kTextShadow);
+            }
+            x = std::min(x, kScreenW - w - 4);
+            ui::window(s, x, y, w, h);
+            for (size_t i = 0; i < items.size(); ++i)
+                s.text(x + 22, y + 9 + static_cast<int>(i) * 16, items[i], ui::kText, ui::kTextShadow);
+            ui::cursor(s, x + 10, y + 9 + sel * 16, frame);
+        }
+    };
+
+    // ------------------------------------------------------------ おやしろ (あずける・つれていく)
+    void updateBox(Console& c) {
+        if (partyNoteT_ > 0) --partyNoteT_;
+        if (pop_.open) {
+            const int r = pop_.update(c);
+            if (r < 0) return;
+            if (!pop_.question.empty()) {  // にがす？ はい/いいえ
+                if (r == 0) doRelease(c);
+                return;
+            }
+            boxPopChosen(c, r);
+            return;
+        }
+        Input& in = c.input();
+        const int nParty = static_cast<int>(g_.party.size());
+        const int nBox = static_cast<int>(g_.box.size());
+        if (in.pressed(kB)) {
+            c.audio().play(uri::sfx::cancel());
+            mode_ = Mode::Walk;
+            return;
+        }
+        if (in.pressed(kLeft) || in.pressed(kRight)) {
+            const int col = in.pressed(kLeft) ? 0 : 1;
+            if (col != boxCol_ && (col == 0 || nBox > 0)) {
+                boxCol_ = col;
+                c.audio().play(uri::sfx::cursor());
+            }
+        }
+        const int n = boxCol_ == 0 ? nParty : nBox;
+        int& sel = boxSel_[boxCol_];
+        if (n > 0) {
+            if (in.repeat(kUp)) { sel = (sel + n - 1) % n; c.audio().play(uri::sfx::cursor()); }
+            if (in.repeat(kDown)) { sel = (sel + 1) % n; c.audio().play(uri::sfx::cursor()); }
+        }
+        if (boxSel_[1] < boxTop_) boxTop_ = boxSel_[1];
+        if (boxSel_[1] >= boxTop_ + kBoxRows) boxTop_ = boxSel_[1] - kBoxRows + 1;
+        if (in.pressed(kA) && n > 0) {
+            c.audio().play(uri::sfx::confirm());
+            if (boxCol_ == 0) pop_.show({"あずける", "にがす", "やめる"});
+            else pop_.show({"つれていく", "にがす", "やめる"});
+        }
+    }
+
+    void boxPopChosen(Console& c, int item) {
+        if (item == 2) return;
+        if (boxCol_ == 0) {
+            const int i = boxSel_[0];
+            if (item == 1) { askRelease(c, true, i); return; }
+            if (!canLeaveParty(i)) { partyNote(c, "げんきな なかまが いなくなっちゃう！", false); return; }
+            if (static_cast<int>(g_.box.size()) >= kBoxMax) { partyNote(c, "おやしろが いっぱいだ！", false); return; }
+            Chibi m = g_.party[static_cast<size_t>(i)];
+            m.heal();
+            g_.box.push_back(m);
+            g_.party.erase(g_.party.begin() + i);
+            boxSel_[0] = std::min(i, static_cast<int>(g_.party.size()) - 1);
+            partyNote(c, std::string(m.name()) + "を あずけた", true);
+        } else {
+            const int i = boxSel_[1];
+            if (item == 1) { askRelease(c, false, i); return; }
+            if (static_cast<int>(g_.party.size()) >= kPartyMax) { partyNote(c, "てもちが いっぱいだ！", false); return; }
+            const Chibi m = g_.box[static_cast<size_t>(i)];
+            g_.party.push_back(m);
+            g_.box.erase(g_.box.begin() + i);
+            boxSel_[1] = std::max(0, std::min(i, static_cast<int>(g_.box.size()) - 1));
+            if (g_.box.empty()) boxCol_ = 0;
+            partyNote(c, std::string(m.name()) + "を つれていく", true);
+        }
+    }
+
+    void drawBox(Screen& s) const {
+        s.gradientV(0, 0, kScreenW, kScreenH, hex(0xE8E0F0), hex(0xC8B8D8));
+        s.text(10, 7, "ちびがみの おやしろ", hex(0x503868), hex(0xF8F0FF));
+        const std::string cnt = "あずけている " + std::to_string(g_.box.size()) + "/" + std::to_string(kBoxMax);
+        s.text(kScreenW - 10 - Screen::textWidth(cnt), 7, cnt, hex(0x705888), kClear);
+        // ひだり: てもち
+        const int ty = 22, th = kBoxRows * 14 + 22;
+        ui::window(s, 4, ty, 112, th);
+        s.text(14, ty + 8, "てもち", hex(0x8A6A48), kClear);
+        for (int i = 0; i < static_cast<int>(g_.party.size()); ++i) {
+            const Chibi& m = g_.party[static_cast<size_t>(i)];
+            const int y = ty + 22 + i * 22;
+            const bool on = boxCol_ == 0 && boxSel_[0] == i;
+            if (on) s.fillRect(10, y - 2, 100, 21, hex(0xF8E0B0));
+            s.text(26, y + 2, m.name(), ui::kText, kClear);
+            s.text(26, y + 12, "Lv" + std::to_string(m.level), hex(0x807870), kClear);
+            if (on) ui::cursor(s, 14, y + 2, frame_);
+        }
+        // みぎ: おやしろ
+        ui::window(s, 120, ty, kScreenW - 124, th);
+        s.text(130, ty + 8, "おやしろ", hex(0x8A6A48), kClear);
+        if (g_.box.empty()) s.text(130, ty + 26, "まだ だれも いない", hex(0xA8A0A0), kClear);
+        for (int r = 0; r < kBoxRows; ++r) {
+            const int i = boxTop_ + r;
+            if (i >= static_cast<int>(g_.box.size())) break;
+            const Chibi& m = g_.box[static_cast<size_t>(i)];
+            const int y = ty + 22 + r * 14;
+            const bool on = boxCol_ == 1 && boxSel_[1] == i;
+            if (on) s.fillRect(126, y - 2, kScreenW - 136, 12, hex(0xF8E0B0));
+            s.text(142, y, m.name(), ui::kText, kClear);
+            const std::string lv = "Lv" + std::to_string(m.level);
+            s.text(kScreenW - 14 - Screen::textWidth(lv), y, lv, hex(0x807870), kClear);
+            if (on) ui::cursor(s, 130, y, frame_);
+        }
+        // した: えらんでいる こ
+        const int dy = ty + th + 4;
+        ui::window(s, 4, dy, kScreenW - 8, kScreenH - dy - 4);
+        const Chibi* m = nullptr;
+        if (boxCol_ == 0 && !g_.party.empty()) m = &g_.party[static_cast<size_t>(boxSel_[0])];
+        if (boxCol_ == 1 && !g_.box.empty()) m = &g_.box[static_cast<size_t>(boxSel_[1])];
+        if (m) {
+            drawChibi(s, m->species, 14, dy + 10, 2);
+            s.text(88, dy + 14, std::string(m->name()) + "  Lv" + std::to_string(m->level), ui::kText, ui::kTextShadow);
+            const int tw = Screen::textWidth(typeName(m->def().type)) + 12;
+            s.roundRect(88, dy + 30, tw, 14, typeColor(m->def().type), mix(typeColor(m->def().type), 0, 6));
+            s.text(94, dy + 33, typeName(m->def().type), kWhite, kClear);
+            s.text(88, dy + 52, "HP " + std::to_string(m->hp) + "/" + std::to_string(m->maxHp()), ui::kText, kClear);
+        }
+        s.text(14, kScreenH - 18, "←→:きりかえ  A:えらぶ  B:おわる", hex(0x8A7A68), kClear);
+        pop_.draw(s, boxCol_ == 0 ? 60 : 150, 120, frame_);
+        drawNote(s, 116);
+    }
+
+    void drawNote(Screen& s, int y) const {
+        if (partyNoteT_ <= 0) return;
+        const int nw = Screen::textWidth(partyNote_) + 24;
+        s.roundRect((kScreenW - nw) / 2, y, nw, 18, hex(0xFFF8E0), ui::kAccent);
+        s.text((kScreenW - nw) / 2 + 12, y + 5, partyNote_, ui::kText, kClear);
     }
 
     void partyNote(Console& c, std::string text, bool good) {
@@ -1140,11 +1371,8 @@ private:
             if (id == MoveId::None) continue;
             s.text(20 + (i % 2) * 110, y + 34 + (i / 2) * 18, moveDef(id).name, ui::kText, ui::kTextShadow);
         }
-        if (partyNoteT_ > 0) {
-            const int nw = Screen::textWidth(partyNote_) + 24;
-            s.roundRect((kScreenW - nw) / 2, y - 22, nw, 18, hex(0xFFF8E0), ui::kAccent);
-            s.text((kScreenW - nw) / 2 + 12, y - 17, partyNote_, ui::kText, kClear);
-        }
+        drawNote(s, y - 22);
+        pop_.draw(s, 150, 24 + partySel_ * 30 + 4, frame_);
     }
 
     void drawCard(Screen& s) const {
@@ -1254,6 +1482,10 @@ private:
     int turnT_ = 0;
     int bumpT_ = 0;
     int menuSel_ = 0;
+    Pop pop_;
+    int boxCol_ = 0, boxSel_[2] = {0, 0}, boxTop_ = 0;
+    bool releaseFromParty_ = true;
+    int releaseIdx_ = 0;
     int zukanSel_ = 0, zukanTop_ = 0;
     int bannerT_ = 0;
     int exclaimT_ = 0;

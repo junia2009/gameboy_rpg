@@ -383,10 +383,10 @@ std::string serializeParty(const std::vector<Chibi>& party) {
     return out;
 }
 
-std::vector<Chibi> deserializeParty(const std::string& s) {
+std::vector<Chibi> deserializeParty(const std::string& s, size_t max) {
     std::vector<Chibi> out;
     size_t i = 0;
-    while (i < s.size() && out.size() < kPartyMax) {
+    while (i < s.size() && out.size() < max) {
         size_t end = s.find(',', i);
         if (end == std::string::npos) end = s.size();
         const std::string one = s.substr(i, end - i);

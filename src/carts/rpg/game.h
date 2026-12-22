@@ -50,6 +50,7 @@ struct GameState {
     uint32_t flags = 0;
     uint32_t playFrames = 0;  // プレイじかん (フレーム)
     std::vector<Chibi> party; // なかまの ちびがみ (さいだい 6)
+    std::vector<Chibi> box;   // おやしろに あずけた ちびがみ (さいだい kBoxMax)
     int items[kItemCount] = {}; // どうぐの かず
     int money = 300;          // おこづかい (もん)
     uint32_t beaten = 0;      // うでくらべで かった ひと (trainerDef の ばんごうの ビット)

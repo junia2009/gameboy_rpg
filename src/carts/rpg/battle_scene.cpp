@@ -466,8 +466,8 @@ private:
                 startEvents(Phase::Bag);
                 return;
             }
-            if (static_cast<int>(g_.party.size()) >= kPartyMax) {
-                msg("なかまが いっぱいで\nもう つれていけない！");
+            if (static_cast<int>(g_.party.size()) >= kPartyMax && static_cast<int>(g_.box.size()) >= kBoxMax) {
+                msg("てもちも おやしろも いっぱいで\nもう つれていけない！");
                 startEvents(Phase::Bag);
                 return;
             }
@@ -512,7 +512,13 @@ private:
             msg(n + "は うれしそうに\nすりよってきた！");
             msg("やったね！\n" + n + "が なかまに なった！");
             call([this] { dango_ = 0; });
-            g_.party.push_back(f);
+            if (static_cast<int>(g_.party.size()) < kPartyMax) {
+                g_.party.push_back(f);
+            } else {
+                g_.box.push_back(f);
+                g_.box.back().heal();
+                msg("てもちが いっぱい なので\n" + n + "は おやしろに おくられた！");
+            }
             g_.own(f.species);
             over_ = true;
             result_ = Result::Caught;

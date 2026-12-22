@@ -58,6 +58,16 @@ void checkSpecies(Context& ctx) {
     const auto back = deserializeParty(serializeParty({c, makeChibi(SpeciesId::Haniyasu, 50)}));
     if (back.size() != 2 || back[0].species != SpeciesId::Homurako || back[1].species != SpeciesId::Haniyasu)
         ctx.fail("party save roundtrip");
+    {
+        GameState a;
+        a.name = "ウリ";
+        a.party = {makeChibi(SpeciesId::Honoko, 5)};
+        a.box = {makeChibi(SpeciesId::Kawappa, 12), makeChibi(SpeciesId::Narukami, 44)};
+        GameState b;
+        if (!b.deserialize(a.serialize()) || b.box.size() != 2 || b.box[1].species != SpeciesId::Narukami ||
+            b.box[1].level != 44)
+            ctx.fail("box save roundtrip");
+    }
     // あいしょう: ひ → き → みず → ひ
     if (effectiveness(Type::Fire, Type::Grass) != 200 || effectiveness(Type::Grass, Type::Water) != 200 ||
         effectiveness(Type::Water, Type::Fire) != 200 || effectiveness(Type::Grass, Type::Fire) != 50 ||
@@ -424,6 +434,41 @@ void run(Context& ctx) {
         for (int i = 0; i < 8; ++i) ctx.play({{kB, 2, 40, nullptr}});
         ctx.play({{S, 2, 20, nullptr}, {D, 2, 10, nullptr}, {D, 2, 10, nullptr}, {D, 2, 10, nullptr},
                   {A, 2, 30, "e9_card_badge"}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
+    }
+
+    // --- てもちが 6たいで つかまえる → おやしろへ。おやしろの がめん、にがす ---------------------
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        for (SpeciesId sp : {SpeciesId::Honoko, SpeciesId::Mebuki, SpeciesId::Shizumaru, SpeciesId::Chunpi,
+                             SpeciesId::Donguri, SpeciesId::Moguchi})
+            g.party.push_back(makeChibi(sp, 50));
+        g.box = {makeChibi(SpeciesId::Kawappa, 12)};
+        g.item(ItemId::Dango) = 20;
+        g.map = MapId::Kawase;
+        g.x = 10;
+        g.y = 7;
+        g.dir = Dir::Up;
+        BattleSetup b;
+        b.enemies = {makeChibi(SpeciesId::Koromochi, 2)};
+        ctx.console.goTo(makeBattle(g, b), 1);
+        ctx.play({{0, 0, 120, nullptr}});
+        // どうぐ に カーソルを あわせて、あとは A だけ (なんども おだんごを さしだす)
+        ctx.play({{kA, 2, 60, nullptr}, {kA, 2, 60, nullptr}, {kB, 2, 20, nullptr}, {kDown, 2, 20, nullptr}});
+        for (int i = 0; i < 200 && inBattle(ctx); ++i) ctx.play({{kA, 2, 40, i == 2 ? "g0_dango" : nullptr}});
+        if (inBattle(ctx)) ctx.fail("box catch battle did not end");
+        ctx.play({{0, 0, 60, "g1_after"}, {kB, 2, 20, nullptr}, {kB, 2, 20, nullptr}});
+        // かんばんを しらべて おやしろへ
+        ctx.play({{kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}, {0, 0, 20, "g2_box"}});
+        ctx.play({{kRight, 2, 20, "g3_box_right"}, {kDown, 2, 10, nullptr}, {kA, 2, 20, "g4_box_pop"},
+                  {kDown, 2, 10, nullptr}, {kA, 2, 20, "g5_release_ask"}, {kA, 2, 20, "g6_released"}});
+        // ひだり: あずける
+        ctx.play({{kLeft, 2, 10, nullptr}, {kDown, 2, 10, nullptr}, {kA, 2, 20, nullptr}, {kA, 2, 20, "g7_deposit"},
+                  {0, 0, 100, "g8_box_after"}, {kB, 2, 30, nullptr}});
+        // なかま がめんの ポップアップ
+        ctx.play({{kStart, 2, 20, nullptr}, {kA, 2, 30, nullptr}, {kDown, 2, 10, nullptr}, {kA, 2, 20, "g9_party_pop"},
+                  {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
     }
 
     if (!ctx.storage.count(kSaveKey)) ctx.fail("no save written");

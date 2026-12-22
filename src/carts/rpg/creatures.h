@@ -103,6 +103,7 @@ LearnResult learnMove(Chibi& c, MoveId m);
 int expForLevel(int level);  // その レベルに なるのに ひつような けいけんち (合計)
 constexpr int kMaxLevel = 100;
 constexpr int kPartyMax = 6;
+constexpr int kBoxMax = 120;  // おやしろに あずけられる かず
 
 // ドット絵 (32x32)。しょうめん むき。flip = 左右反転。solid = シルエットの色。
 // clipBottom より下は かかない (たおれて しずむ アニメ用)
@@ -113,6 +114,6 @@ void drawChibiBack(Screen& s, SpeciesId sp, int x, int y, int scale = 1, Color s
 
 // セーブ用
 std::string serializeParty(const std::vector<Chibi>& party);
-std::vector<Chibi> deserializeParty(const std::string& s);
+std::vector<Chibi> deserializeParty(const std::string& s, size_t max = kPartyMax);
 
 }  // namespace uri::rpg
