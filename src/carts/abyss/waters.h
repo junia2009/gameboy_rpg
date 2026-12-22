@@ -92,6 +92,7 @@ inline void waters(Screen& s,const Dive& d) {
     }
 }
 inline void chart(Screen& s,const Dive& d,int limit,int left,int top,int zoom) {
+    if(limit>1860) zoom=13;
     int w=width/zoom,h=limit/zoom;
     s.roundRect(left-3,top-3,w+7,h+7,navy,aqua);
     for(auto a:reefs) if (a.y<limit)
@@ -102,6 +103,12 @@ inline void chart(Screen& s,const Dive& d,int limit,int left,int top,int zoom) {
         int x=left+e.x/zoom,y=top+e.depth/zoom;
         if ((d.scans|d.known)&(1<<i)) s.pset(x,y,blue);
         else s.fillRect(x-1,y-1,3,3,e.dark?aqua:gold);
+    }
+    for(int i=0;i<mysteryCount;++i) {
+        auto m=mysteries[i];
+        if(m.y>limit || ((d.rare|d.archived)&(1<<i))) continue;
+        int u=left+m.x/zoom,v=top+m.y/zoom;
+        s.rect(u-2,v-2,5,5,lilac);
     }
     int x=left+d.x/zoom,y=top+d.depth/zoom;
     s.rect(x-3,y-3,7,7,ice);
