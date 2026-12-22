@@ -47,7 +47,8 @@ void runCoreTest(uri::test::Context& ctx) {
     ctx.play({{0, 0, 60, "01_logo_scroll"}, {0, 0, 50, "02_logo_landed"}, {0, 0, 40, "03_uribo_run"},
               {0, 0, 170, "04_subtitle"}, {0, 0, 60, "05_menu"}});
     // カセットの つぎは からの スロット、その つぎが せってい
-    for (int i = 0; i < carts; ++i) ctx.play({{uri::kRight, 3, 20, i == carts - 1 ? "06_menu_empty" : nullptr}});
+    for (int i = 0; i < carts; ++i) ctx.play({{uri::kRight, 3, 20, i == carts - 1 ? "06_menu_guide" : nullptr}});
+    ctx.play({{uri::kA, 3, 30, "06_menu_guide_native"}, {uri::kRight, 3, 20, "06_menu_empty"}});
     ctx.play({{uri::kRight, 3, 30, "07_menu_settings"}, {uri::kA, 3, 40, "08_settings"},
               {uri::kRight, 3, 40, "09_settings_palette"}, {uri::kB, 3, 60, "10_menu_back"}});
     for (int i = 0; i <= carts; ++i) ctx.play({{uri::kLeft, 3, 10, nullptr}});

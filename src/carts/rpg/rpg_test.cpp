@@ -1048,6 +1048,16 @@ void run(Context& ctx) {
             for (int i = 0; i < 12; ++i) ctx.play({{kB, 2, 40, nullptr}});
         };
         (void)trial;
+        // もじの なかに「\」が まじって いないか (かいぎょうの かきまちがい)
+        for (int i = 0; i < static_cast<int>(SpeciesId::Count); ++i)
+            if (speciesDef(static_cast<SpeciesId>(i)).about.find('\\') != std::string_view::npos) ctx.fail("backslash in species text");
+        for (int t = 0; t <= kTrainerMinamo5 + 2; ++t) {
+            const auto& d = trainerDef(t);
+            std::string all = d.lose + d.prize;
+            for (const auto& l : d.before) all += l;
+            for (const auto& l : d.after) all += l;
+            if (all.find('\\') != std::string::npos) ctx.fail("backslash in trainer text " + std::to_string(t));
+        }
         at(MapId::FireMt, 3, 22, Dir::Up);
         ctx.play({{0, 0, 10, "w0_before_clear"}});
         g.beaten.set(kClearBit);

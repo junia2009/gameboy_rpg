@@ -8,6 +8,7 @@ namespace uri::art {
 const Sprite& logo();              // 「うりぼーい」ロゴ (カラー・縁取り付き)
 const Sprite& uribo(int frame);    // 走るウリボー (frame 0/1)
 const Sprite& gear();              // せってい アイコン
+const Sprite& book();              // こうりゃくぼん アイコン
 const Sprite& sparkle(int frame);  // キラッ (frame 0..2)
 const Sprite& puff(int frame);     // 足元の土けむり (frame 0..1)
 

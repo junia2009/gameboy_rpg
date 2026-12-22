@@ -1,9 +1,9 @@
 // オフラインでも遊べるようにするサービスワーカー。
 // 更新がすぐ反映されるよう「ネットワーク優先・失敗したらキャッシュ」。
 // さらに index.html の CSS / JS には build_web.sh が ?v=<版> を付けるので、古いファイルが混ざらない。
-const CACHE = 'uriboy-v11';
+const CACHE = 'uriboy-v12';
 const FILES = ['./', 'index.html', 'style.css', 'shell.js', 'uriboy.js', 'manifest.webmanifest',
-  'icons/icon-192.png', 'icons/icon-512.png'];
+  'icons/icon-192.png', 'icons/icon-512.png', 'guide/index.html', 'guide/book.css', 'guide/book.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

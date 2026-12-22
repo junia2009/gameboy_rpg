@@ -11,6 +11,7 @@ cmake --build build/web -j"$(nproc 2>/dev/null || echo 4)"
 rm -rf dist
 mkdir -p dist
 cp -r web/. dist/
+rm -f dist/guide/template.html  # こうりゃくぼんの ひながた (公開しない)
 cp build/web/uriboy.js dist/
 # CSS / JS の URL に版をつけて、スマホのキャッシュに古いファイルが残っても混ざらないようにする
 VER="$(git rev-parse --short HEAD 2>/dev/null || date +%s)-$(date +%s)"

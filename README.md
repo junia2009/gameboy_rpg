@@ -25,6 +25,9 @@
 
 スマホではホーム画面に追加すると全画面のアプリのように遊べます (PWA)。
 
+ホーム画面の カセットの となりにある **こうりゃくぼん** (赤い本) を えらぶと、「やおよろず」の
+かんぜん こうりゃくぼん が ひらきます。ページは ◀ ▶ / スワイプ / ← → キーで めくれます (`guide/` で ちょくせつ ひらくことも できます)。
+
 ## 構成
 
 ```
@@ -40,6 +43,8 @@ src/carts/<id>/      カセット 1 本ぶん (コード・素材・テスト。
 src/platform/web/    Emscripten 用のエントリポイント
 src/platform/native/ ヘッドレス実行 (スクリーンショットを撮る動作テスト。カセットごとの テストを よぶ)
 web/                 パールブルーの SP 風外装 (HTML/CSS/JS)、PWA
+web/guide/           やおよろず こうりゃくぼん (ページを めくる 本。index.html と img/ は じどうで つくる)
+tools/guide/         こうりゃくぼんの 文章 (content.py) と ページを つくる スクリプト (build_guide.py)
 tools/               本体の フォント・アイコンの 生成スクリプト
 assets/fonts/        美咲フォント
 ```
@@ -58,6 +63,9 @@ cd dist && python3 -m http.server 8000   # http://localhost:8000
 cmake -S . -B build/native && cmake --build build/native
 ./build/native/uriboy_headless shots/          # ぜんぶ
 ./build/native/uriboy_headless shots/ rpg      # やおよろず だけ
+
+# こうりゃくぼんを つくりなおす (ゲームの データ・マップ・ドット絵を エンジンから かきだして ページに する)
+python3 tools/guide/build_guide.py
 ```
 
 ## 公開

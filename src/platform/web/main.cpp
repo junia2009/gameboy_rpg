@@ -16,6 +16,10 @@ EM_JS(void, js_play_tone, (int ch, float freq, float freqEnd, float dur, float v
     if (Module.uriTone) Module.uriTone(ch, freq, freqEnd, dur, vol, wave);
 });
 
+EM_JS(void, js_open_guide, (), {
+    if (Module.uriOpenGuide) Module.uriOpenGuide();
+});
+
 EM_JS(void, js_save, (const char* key, const char* value), {
     try { localStorage.setItem('uriboy.' + UTF8ToString(key), UTF8ToString(value)); } catch (e) {}
 });
@@ -90,6 +94,7 @@ EMSCRIPTEN_KEEPALIVE void uri_init() {
     };
     platform.save = [](const std::string& k, const std::string& v) { js_save(k.c_str(), v.c_str()); };
     platform.load = loadValue;
+    platform.openGuide = [] { js_open_guide(); };
     g_console = std::make_unique<uri::Console>(platform);
     uri::insertRegisteredCartridges(*g_console);  // src/carts/ の カセットが じぶんで とうろくしている
     renderLcd();

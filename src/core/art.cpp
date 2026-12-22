@@ -201,6 +201,28 @@ const Sprite& gear() {
     return s;
 }
 
+const Sprite& book() {
+    static const Sprite s = Sprite::fromArt({
+        "..............",
+        ".333333333333.",
+        "3112111111112.",
+        "31121444441123",
+        "31121411141123",
+        "31121444441123",
+        "31121111111123",
+        "31121155551123",
+        "31121511151123",
+        "31121155551123",
+        "31121111111123",
+        "31121111111123",
+        "31126666666663",
+        "3112777777777.",
+        ".333333333333.",
+        "..............",
+    }, {0, hex(0xE05A48), hex(0x902C24), hex(0x40141C), hex(0xF8D058), hex(0xFFF4D8), hex(0xFFF8EC), hex(0xD8C8A8)});
+    return s;
+}
+
 const Sprite& sparkle(int frame) {
     static const Pal pal = {hex(0xFFFFFF), 0, hex(0xFFF090), hex(0xF8B830)};
     static const Sprite frames[3] = {

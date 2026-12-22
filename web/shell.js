@@ -270,6 +270,7 @@
     Enter: BTN.START, ShiftLeft: BTN.SELECT, ShiftRight: BTN.SELECT, Backspace: BTN.SELECT,
   };
   window.addEventListener('keydown', (e) => {
+    if (guideOpen()) return;
     if (e.code === 'KeyP') { togglePower(); e.preventDefault(); return; }
     if (e.code === 'KeyL') { toggleLight(); e.preventDefault(); return; }
     const b = KEYS[e.code];
@@ -378,12 +379,46 @@
     else if (!document.hidden && audio && powered) audio.resume();
   });
 
+  // ---------------------------------------------------------------- こうりゃくぼん
+  // ホームがめんの「こうりゃくぼん」を えらぶと、ぜんがめんで ほんを ひらく
+  let guideEl = null;
+  function releaseAll() {
+    pointerMasks.clear(); stickPointers.clear(); keyMask = 0; tapLatch = 0;
+    pushInput();
+    if (Module) Module._uri_set_buttons(0);
+  }
+  function openGuide() {
+    releaseAll();
+    if (!guideEl) {
+      guideEl = document.createElement('div');
+      guideEl.id = 'guide';
+      guideEl.innerHTML = '<iframe src="guide/index.html" title="やおよろず こうりゃくぼん" allow="autoplay"></iframe>';
+      document.body.appendChild(guideEl);
+    }
+    guideEl.classList.remove('hidden');
+    document.body.classList.add('guide-open');
+    const f = guideEl.querySelector('iframe');
+    setTimeout(() => { try { f.focus(); } catch (e) { /* なにもしない */ } }, 50);
+  }
+  function closeGuide() {
+    if (!guideEl) return;
+    guideEl.classList.add('hidden');
+    document.body.classList.remove('guide-open');
+    releaseAll();
+    window.focus();
+  }
+  window.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'uriboy-guide-close') closeGuide();
+  });
+  const guideOpen = () => guideEl && !guideEl.classList.contains('hidden');
+
   // ---------------------------------------------------------------- 起動
   createUriboy({
     uriTone: (ch, f, f2, dur, vol, wave) => playTone(ch, f, f2, dur, vol, wave),
   }).then((mod) => {
     Module = mod;
     mod.uriTone = (ch, f, f2, dur, vol, wave) => playTone(ch, f, f2, dur, vol, wave);
+    mod.uriOpenGuide = () => setTimeout(openGuide, 120);  // けっていおんを ならしてから ひらく
     mod._uri_init();
     syncLight();
     draw();

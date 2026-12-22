@@ -23,6 +23,7 @@ struct Platform {
     std::function<void(const std::string& key, const std::string& value)> save;
     std::function<std::string(const std::string& key)> load;
     std::function<std::tm()> localTime;
+    std::function<void()> openGuide;  // こうりゃくぼんを ひらく (Web だけ。ないときは nullptr)
 };
 
 struct Settings {
@@ -61,6 +62,10 @@ public:
     }
     const std::vector<std::unique_ptr<Cartridge>>& cartridges() const { return carts_; }
     std::tm localTime() const;
+    bool canOpenGuide() const { return static_cast<bool>(platform_.openGuide); }
+    void openGuide() {
+        if (platform_.openGuide) platform_.openGuide();
+    }
     uint32_t frame() const { return frame_; }
 
     // 白くフェードアウト → シーン切り替え → フェードイン

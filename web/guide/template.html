@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a1d3e">
+<title>やおよろず かんぜん こうりゃくぼん</title>
+<!-- この ファイルは tools/guide/build_guide.py が つかう ひながた。index.html は じどうで できる -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="book.css">
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <button id="close" aria-label="とじる">✕ とじる</button>
+    <button id="tocbtn">📖 もくじ</button>
+    <span id="where"></span>
+  </div>
+  <div id="stage"><div id="book" aria-live="polite"></div></div>
+  <div id="nav">
+    <button id="prev" aria-label="まえの ページ">◀</button>
+    <input id="slider" type="range" min="1" max="1" value="1" aria-label="ページ">
+    <span id="pno"></span>
+    <button id="next" aria-label="つぎの ページ">▶</button>
+  </div>
+</div>
+<div id="store" hidden>
+<!--PAGES-->
+</div>
+<div id="zoom" hidden><div class="zin"></div><button class="zclose" aria-label="とじる">✕</button></div>
+<script src="book.js"></script>
+</body>
+</html>

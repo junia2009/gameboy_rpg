@@ -26,6 +26,7 @@ public:
     void enter(Console& c) override {
         items_.clear();
         for (const auto& cart : c.cartridges()) items_.push_back({Item::Cart, cart.get()});
+        items_.push_back({Item::Guide, nullptr});
         items_.push_back({Item::Empty, nullptr});
         items_.push_back({Item::Settings, nullptr});
         if (sel_ < 0 || sel_ >= static_cast<int>(items_.size())) sel_ = 0;
@@ -59,6 +60,15 @@ public:
                 case Item::Settings:
                     c.audio().play(sfx::confirm());
                     c.goTo(makeSettings());
+                    break;
+                case Item::Guide:
+                    if (c.canOpenGuide()) {
+                        c.audio().play(sfx::confirm());
+                        c.openGuide();
+                    } else {
+                        c.audio().play(sfx::buzz());
+                        msgTimer_ = 120;
+                    }
                     break;
                 case Item::Empty:
                     c.audio().play(sfx::buzz());
@@ -96,13 +106,17 @@ public:
         const int tx = 12, ty = kBoxY + 9;
         const Item& it = items_[static_cast<size_t>(sel_)];
         if (msgTimer_ > 0) {
-            s.text(tx, ty, "カセットが ささっていません", kInk, kInkShadow, 16);
+            s.text(tx, ty, it.kind == Item::Guide ? "この きかいでは ひらけません" : "カセットが ささっていません", kInk, kInkShadow, 16);
             return;
         }
         switch (it.kind) {
             case Item::Cart:
                 s.text(tx, ty, it.cart->title(), kInk, kInkShadow);
                 s.text(tx, ty + 15, it.cart->description(), kInk, kInkShadow, 13);
+                break;
+            case Item::Guide:
+                s.text(tx, ty, "やおよろず こうりゃくぼん", kInk, kInkShadow);
+                s.text(tx, ty + 15, "マップ・ボス・ずかん かんぜんばん", kInk, kInkShadow, 13);
                 break;
             case Item::Settings:
                 s.text(tx, ty, "せってい", kInk, kInkShadow);
@@ -119,7 +133,7 @@ public:
 
 private:
     struct Item {
-        enum Kind { Cart, Settings, Empty } kind;
+        enum Kind { Cart, Guide, Settings, Empty } kind;
         Cartridge* cart;
     };
 
@@ -195,6 +209,13 @@ private:
         switch (it.kind) {
             case Item::Cart: art::drawCartridge(s, ix, iy, &it.cart->label()); break;
             case Item::Empty: art::drawEmptySlot(s, ix, iy); break;
+            case Item::Guide: {
+                const auto& b = art::book();
+                BlitOpts o;
+                o.scale = 2;
+                s.blit(b, x + (kCardW - b.w * 2) / 2, y + (kCardH - b.h * 2) / 2, o);
+                break;
+            }
             case Item::Settings: {
                 const auto& g = art::gear();
                 s.blit(g, x + (kCardW - g.w) / 2, y + (kCardH - g.h) / 2);
