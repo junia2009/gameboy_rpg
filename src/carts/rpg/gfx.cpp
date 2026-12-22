@@ -1309,7 +1309,60 @@ void drawTallGrassFront(Screen& s, int x, int y) {
 }
 
 // ---------------------------------------------------------------- 建物
+void drawTreasure(Screen& s, int x, int y, bool open) {
+    const Color line = hex(0x4A2C18), lid = hex(0xC89048), lidL = hex(0xE8B870), body = hex(0xA86C30), dark = hex(0x7A4820), cord = hex(0xD83838);
+    s.blendRect(x + 1, y + 13, 14, 2, 0, 6);
+    if (open) {
+        s.fillRect(x + 1, y + 1, 14, 5, line);  // うしろに たおれた ふた
+        s.fillRect(x + 2, y + 2, 12, 3, dark);
+        s.fillRect(x + 1, y + 6, 14, 8, line);
+        s.fillRect(x + 2, y + 7, 12, 2, hex(0x201008));
+        s.fillRect(x + 2, y + 9, 12, 4, body);
+    } else {
+        s.fillRect(x + 1, y + 3, 14, 11, line);
+        s.fillRect(x + 2, y + 4, 12, 4, lid);
+        s.hline(x + 2, y + 4, 12, lidL);
+        s.fillRect(x + 2, y + 9, 12, 4, body);
+    }
+    for (int i = 0; i < 12; i += 2) {  // あみめ
+        if (!open) s.pset(x + 2 + i, y + 6, dark);
+        s.pset(x + 3 + i, y + 10, dark);
+        s.pset(x + 2 + i, y + 12, dark);
+    }
+    if (!open) {
+        s.fillRect(x + 7, y + 3, 2, 11, cord);
+        s.fillRect(x + 5, y + 7, 6, 2, cord);
+        s.fillRect(x + 7, y + 7, 2, 2, hex(0xF8D060));
+    }
+}
+
 void drawBuilding(Screen& s, BuildingStyle style, int x, int y, int wTiles, int hTiles, int doorCol) {
+    if (style == BuildingStyle::Tower) {
+        // さんじゅうの とう: いちばん したは やしろと おなじ つくり。うえに 2だん かさねる
+        const int W = wTiles * kTile, base = 3 * kTile, by = y + (hTiles - 3) * kTile;
+        const Color wall = hex(0xF4E8D0), red = hex(0xD84830), roof = hex(0x3A7868), roofL = hex(0x78C0A8), out = hex(0x1E3C38);
+        (void)base;
+        drawBuilding(s, BuildingStyle::Shrine, x, by, wTiles, 3, doorCol);
+        int bottom = by + 3;
+        for (int k = 0; k < 2; ++k) {
+            const int w = W - 22 - k * 14, wx = x + (W - w) / 2, wh = 11, wy = bottom - wh;
+            s.fillRect(wx + 4, wy, w - 8, wh, wall);
+            for (int i = 0; i <= 3; ++i) s.fillRect(wx + 4 + i * (w - 11) / 3, wy, 3, wh, red);
+            s.fillRect(x + W / 2 - 3, wy + 3, 6, 6, hex(0x5A3420));
+            s.fillRect(x + W / 2 - 2, wy + 4, 4, 4, hex(0xF8D870));
+            const int rh = 11;
+            for (int r = 0; r < rh; ++r) {
+                const int in = (rh - 1 - r) * (w / 5) / (rh - 1);
+                s.hline(wx - 3 + in, wy - rh + r, w + 6 - in * 2, r == rh - 1 ? out : r % 4 == 0 ? roofL : roof);
+            }
+            s.fillRect(wx - 5, wy - 4, 3, 3, out);
+            s.fillRect(wx + w + 2, wy - 4, 3, 3, out);
+            bottom = wy - rh + 3;
+        }
+        s.fillRect(x + W / 2 - 1, bottom - 12, 2, 11, hex(0xC89838));  // そうりん
+        for (int i = 0; i < 3; ++i) s.hline(x + W / 2 - 3, bottom - 10 + i * 3, 6, hex(0xF8D060));
+        return;
+    }
     const int W = wTiles * kTile;
     const int H = hTiles * kTile;
     const int wallH = 26;

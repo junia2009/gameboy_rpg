@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "../../platform/native/cart_test.h"
+#include "extras.h"
 #include "music.h"
 #include "battle.h"
 #include "scenes.h"
@@ -151,6 +152,184 @@ void moveFx(Context& ctx) {
 }
 
 // じょうたいへんか・どうぐ
+// ひとや つづらを おいても みちが ふさがらず、みんなに はなしかけられるか
+void checkReach(Context& ctx) {
+    for (int mi = 0; mi < static_cast<int>(MapId::Count); ++mi) {
+        const MapDef& m = mapDef(static_cast<MapId>(mi));
+        const int W = m.w(), H = m.h();
+        std::vector<char> solid(static_cast<size_t>(W * H));
+        auto at = [&](int x, int y) -> char& { return solid[static_cast<size_t>(y * W + x)]; };
+        auto tile = [&](int x, int y) { const char t = m.at(x, y); return t == 'O' ? '.' : t; };
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) at(x, y) = tile(x, y) != '_' && tileSolid(tile(x, y));
+        for (const auto& b : m.buildings)
+            for (int y = b.y; y < b.y + b.h; ++y)
+                for (int x = b.x; x < b.x + b.w; ++x)
+                    if (!(y == b.y + b.h - 1 && x == b.x + b.doorCol && b.to != MapId::Count)) at(x, y) = 1;
+        for (const auto& t : m.toriis) at(t.x, t.y + 2) = at(t.x + 2, t.y + 2) = 1;
+        std::vector<std::pair<int, int>> things;
+        for (const auto& p : m.props) {
+            if (p.kind == PropKind::Treasure && at(p.x, p.y)) ctx.fail("treasure on a blocked tile: " + std::string(m.name));
+            things.push_back({p.x, p.y});
+        }
+        for (const auto& n : m.npcs) {
+            if (n.show || n.wander) continue;
+            for (const auto& q : quests())
+                if (static_cast<int>(q.map) == mi && q.x == n.x && q.y == n.y && at(n.x, n.y)) ctx.fail("quest npc on a blocked tile: " + std::string(m.name));
+            things.push_back({n.x, n.y});
+        }
+        for (const auto& t : things) at(t.first, t.second) = 1;
+        // 1つの いりぐちから ぜんぶの いりぐちへ いけること (とうげの だんさは おりるだけ)
+        std::vector<std::pair<int, int>> doors;
+        for (const auto& w : m.warps) doors.push_back({w.x, w.y});
+        for (const auto& e : m.exits) doors.push_back({e.x, e.y});
+        for (const auto& b : m.buildings)
+            if (b.to != MapId::Count) doors.push_back({b.x + b.doorCol, b.y + b.h - 1});
+        std::vector<char> seen(static_cast<size_t>(W * H));
+        std::vector<std::pair<int, int>> q;
+        for (const auto& d : doors) {
+            if (!seen[static_cast<size_t>(d.second * W + d.first)]) q.push_back(d);
+            seen[static_cast<size_t>(d.second * W + d.first)] = 1;
+        }
+        for (size_t i = 0; i < q.size(); ++i)
+            for (int k = 0; k < 4; ++k) {
+                const int dx = k == 0 ? 1 : k == 1 ? -1 : 0, dy = k == 2 ? 1 : k == 3 ? -1 : 0;
+                int x = q[i].first + dx, y = q[i].second + dy;
+                if (x < 0 || y < 0 || x >= W || y >= H) continue;
+                if (tile(x, y) == '_') {
+                    if (dy != 1) continue;
+                    ++y;
+                }
+                if (y >= H || at(x, y) || seen[static_cast<size_t>(y * W + x)]) continue;
+                seen[static_cast<size_t>(y * W + x)] = 1;
+                q.push_back({x, y});
+            }
+        auto touch = [&](int x, int y) {
+            for (int k = 0; k < 4; ++k) {
+                const int a = x + (k == 0) - (k == 1), b = y + (k == 2) - (k == 3);
+                if (a >= 0 && b >= 0 && a < W && b < H && seen[static_cast<size_t>(b * W + a)]) return true;
+            }
+            return false;
+        };
+        for (const auto& p : m.props)
+            if (p.kind == PropKind::Treasure && !touch(p.x, p.y))
+                ctx.fail("unreachable treasure: " + std::string(m.name) + " " + std::to_string(p.x) + "," + std::to_string(p.y));
+        for (const auto& n : m.npcs)
+            if (!n.show && !n.wander && n.trainer < 0 && !touch(n.x, n.y))
+                ctx.fail("unreachable npc: " + std::string(m.name) + " " + std::to_string(n.x) + "," + std::to_string(n.y));
+    }
+}
+
+// おねがいごと・つづら・さいせん・ためしの とう
+void extras(Context& ctx) {
+    checkReach(ctx);
+    if (quests().size() > 20 || treasures().size() > 58) ctx.fail("too many quests or treasures");
+    if (mapDef(MapId::Tower).name != "ためしの とう") ctx.fail("tower map order");
+    for (int i = 0; i < static_cast<int>(quests().size()); ++i) {
+        const QuestDef& q = quests()[static_cast<size_t>(i)];
+        GameState g;
+        g.tod = Tod::Day;
+        for (int k = 0; k < i; ++k) g.beaten.set(static_cast<size_t>(kQuestDoneBit + k));  // まえの おねがいは おわった
+        questTalk(g, i);
+        if (questDone(g, i) || !g.beat(kQuestAskedBit + i)) ctx.fail(std::string("quest done too early: ") + q.title);
+        questTalk(g, i);
+        if (questDone(g, i)) ctx.fail(std::string("quest done without goal: ") + q.title);
+        // かなえる
+        for (int sp = 0; sp < 150; ++sp) g.own(static_cast<SpeciesId>(sp));
+        g.kira.set(1);
+        g.party = {makeChibi(SpeciesId::Ootengu, 45), makeChibi(SpeciesId::Karasuten, 30), makeChibi(SpeciesId::Honoko, 9)};
+        if (std::string_view(q.title) == "よるの やくそく") g.tod = Tod::Night;
+        if (std::string_view(q.title) == "あさの おつとめ") g.tod = Tod::Morning;
+        if (q.costN > 0) g.item(q.cost) = q.costN;
+        const int before = q.cost == q.prize && q.costN > 0 ? 0 : g.item(q.prize), money = g.money;
+        const Talk t = questTalk(g, i);
+        if (!questDone(g, i) || t.action != Action::Got) ctx.fail(std::string("quest not done: ") + q.title);
+        if (g.item(q.prize) != before + q.prizeN || g.money != money + q.money) ctx.fail(std::string("quest prize: ") + q.title);
+        if (q.costN > 0 && q.cost != q.prize && g.item(q.cost) != 0) ctx.fail(std::string("quest cost: ") + q.title);
+    }
+    for (int i = 0; i < static_cast<int>(treasures().size()); ++i) {
+        GameState g;
+        const auto& t = treasures()[static_cast<size_t>(i)];
+        if (t.count > 0) {
+            g.item(t.item) = kItemMax;
+            openTreasure(g, i);
+            if (g.beat(kTreasureBit + i)) ctx.fail("treasure lost when full");
+            g.item(t.item) = 0;
+        }
+        const int money = g.money;
+        openTreasure(g, i);
+        openTreasure(g, i);
+        if ((t.count > 0 && g.item(t.item) != t.count) || g.money != money + t.money || treasureCount(g) != 1) ctx.fail("treasure " + std::to_string(i));
+    }
+    for (int f = 1; f <= 60; ++f)
+        for (uint32_t s = 1; s < 6; ++s) {
+            const BattleSetup b = towerBattle(f, s * 7919u);
+            if (b.enemies.size() < 2 || b.enemies.size() > 6 || b.enemies.back().level > kMaxLevel) ctx.fail("tower floor " + std::to_string(f));
+        }
+    GameState g;
+    g.name = "ウリ";
+    g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+    g.own(SpeciesId::Honoko);
+    for (int i = 0; i < 79; ++i) g.beaten.set(static_cast<size_t>(i));
+    g.party = {lead(SpeciesId::Amateru, 100), lead(SpeciesId::Watatsumi, 100), lead(SpeciesId::Raiji, 100)};
+    auto at = [&](MapId m, int x, int y, Dir d) {
+        GameState t = g;
+        t.map = m;
+        t.x = x;
+        t.y = y;
+        t.dir = d;
+        ctx.console.goTo(makeField(t, false), 1);
+        ctx.play({{0, 0, 40, nullptr}});
+    };
+    // みためと はなし
+    for (int i : {0, 1, 2, 3}) g.beaten.set(static_cast<size_t>(kQuestAskedBit + i));
+    for (int i : {0, 1}) g.beaten.set(static_cast<size_t>(kQuestDoneBit + i));
+    g.beaten.set(kTreasureBit + 5);
+    g.towerBest = 12;
+    at(MapId::Town, 13, 13, Dir::Right);
+    ctx.play({{kA, 2, 60, "s0_hakase"}});
+    for (int i = 0; i < 8; ++i) ctx.play({{kB, 2, 40, nullptr}});
+    ctx.play({{kStart, 2, 20, nullptr}, {kUp, 2, 10, nullptr}, {kUp, 2, 10, nullptr}, {kUp, 2, 10, nullptr}, {kUp, 2, 10, nullptr},
+              {kA, 2, 20, nullptr}, {kA, 2, 20, "s1_notebook"}});
+    at(MapId::Route1, 3, 18, Dir::Left);
+    ctx.play({{0, 0, 10, "s2_treasure"}, {kA, 2, 60, "s3_open"}});
+    at(MapId::Asahi, 18, 9, Dir::Up);
+    ctx.play({{0, 0, 10, "s4_tower_out"}, {kUp, 60, 80, "s5_lobby"}});
+    at(MapId::Tower, 4, 3, Dir::Up);
+    ctx.play({{kA, 2, 60, "s6_closed"}});
+    // クリアの あと: とう
+    g.beaten.set(kClearBit);
+    at(MapId::Tower, 4, 3, Dir::Up);
+    bool rest = false;
+    for (int i = 0; i < 1500 && !rest; ++i) {
+        ctx.play({{kA, 2, 30, nullptr}});
+        rest = ctx.console.audio().music() == &music::boss();  // 10かいの ぬし
+    }
+    if (!rest) ctx.fail("tower did not reach floor 10");
+    ctx.play({{0, 0, 50, "s7_lord"}, {0, 0, 120, "s8_lord_battle"}});
+    // まける: とうに もどって 1かいから
+    g.party = {makeChibi(SpeciesId::Koromochi, 3)};
+    at(MapId::Tower, 4, 3, Dir::Up);
+    for (int i = 0; i < 20 && !inBattle(ctx); ++i) ctx.play({{kA, 2, 40, nullptr}});
+    for (int i = 0; i < 60 && inBattle(ctx); ++i) ctx.play({{kA, 2, 40, nullptr}});
+    if (inBattle(ctx)) ctx.fail("tower loss did not end");
+    ctx.play({{0, 0, 80, "s9_lost"}});
+    // やしろの ぬしと さいせん
+    g.party = {lead(SpeciesId::Raiji, 100), lead(SpeciesId::Amateru, 100)};
+    at(MapId::Trial, 4, 3, Dir::Up);
+    ctx.play({{kA, 2, 60, nullptr}, {kA, 2, 60, "sa_rematch"}, {kA, 2, 50, nullptr}, {kA, 2, 60, "sb_rematch_cutin"}});
+    for (int i = 0; i < 20 && !inBattle(ctx); ++i) ctx.play({{kA, 2, 40, nullptr}});
+    if (!inBattle(ctx)) ctx.fail("no rematch");
+    for (int i = 0; i < 300 && inBattle(ctx); ++i) ctx.play({{kA, 2, 40, nullptr}});
+    if (inBattle(ctx)) ctx.fail("rematch did not end");
+    at(MapId::Takama, 13, 4, Dir::Right);
+    for (int i = 0; i < 20 && !inBattle(ctx); ++i) ctx.play({{kA, 2, 40, nullptr}});
+    if (!inBattle(ctx) || ctx.console.audio().music() != &music::rival()) ctx.fail("no minamo rematch");
+    GameState a, b;
+    a.towerBest = 37;
+    if (!b.deserialize(a.serialize()) || b.towerBest != 37 || b.name != a.name) ctx.fail("tower save");
+}
+
 // ばしょごとの バトルの はいけいと、カットイン
 void stages(Context& ctx) {
     const MapId maps[] = {MapId::Route1, MapId::Kawase, MapId::Forest, MapId::FireMt, MapId::Pass, MapId::Mine,
@@ -1415,9 +1594,12 @@ void runLate(Context& ctx) {
 
 }  // namespace
 
-// ながいので 4つに わけて、べつべつに (いっしょに) はしらせられるように している
+// ながいので 5つに わけて、べつべつに (いっしょに) はしらせられるように している
 URI_CART_TEST("rpg", run);
 URI_CART_TEST("rpg2", runForest);
+URI_CART_TEST("rpg5", [](Context& ctx) {
+    if (ctx.bootCart("やおよろず")) extras(ctx);
+});
 URI_CART_TEST("rpg3", runMid);
 URI_CART_TEST("rpg4", runLate);
 

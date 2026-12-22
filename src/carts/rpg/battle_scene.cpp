@@ -1053,6 +1053,15 @@ private:
         FieldEvent ev = FieldEvent::None;
         if (setup_.rival) {
             ev = result_ == Result::Won ? FieldEvent::RivalWon : FieldEvent::RivalLost;
+        } else if (setup_.tower > 0) {
+            const bool won = result_ == Result::Won;
+            ev = won ? FieldEvent::TowerWon : FieldEvent::TowerLost;
+            if (won) {
+                g.towerFloor = setup_.tower;
+                g.towerBest = std::max(g.towerBest, setup_.tower);
+            } else {
+                g.healParty();
+            }
         } else if (result_ == Result::Lost) {
             g.healParty();
             g.map = kRecoverMap;
@@ -1065,7 +1074,7 @@ private:
             g.beaten.set(static_cast<size_t>(setup_.legendBit));
         // レベルが あがって しんかできる ちびがみ (まけて やしろに もどる ときは しない)
         std::vector<int> evo;
-        if (ev != FieldEvent::Blackout)
+        if (ev != FieldEvent::Blackout && ev != FieldEvent::TowerLost)
             for (int i : leveled_)
                 if (i >= 0 && i < static_cast<int>(g.party.size()) && canEvolve(g.party[static_cast<size_t>(i)]))
                     evo.push_back(i);

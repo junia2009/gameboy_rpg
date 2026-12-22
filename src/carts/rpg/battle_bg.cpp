@@ -49,7 +49,7 @@ const Scenery& sceneryOf(MapId m) {
         case MapId::Iwayado: return iwayado;
         case MapId::Home: case MapId::Neighbor: case MapId::Shrine: case MapId::Trial: case MapId::FireTrial:
         case MapId::ThunderTrial: case MapId::MetalTrial: case MapId::WindTrial: case MapId::SnowTrial:
-        case MapId::NightTrial: case MapId::LightTrial: return hall;
+        case MapId::NightTrial: case MapId::LightTrial: case MapId::Tower: return hall;
         default: return meadow;
     }
 }
@@ -65,6 +65,7 @@ uint32_t hallColor(MapId m) {
         case MapId::SnowTrial: return 0x70B0E0;
         case MapId::NightTrial: return 0x504890;
         case MapId::LightTrial: return 0xE8B838;
+        case MapId::Tower: return 0x8848B0;
         default: return 0xC04838;
     }
 }

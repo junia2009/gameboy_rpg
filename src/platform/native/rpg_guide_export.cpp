@@ -16,6 +16,7 @@
 
 #include "../../carts/rpg/battle.h"
 #include "../../carts/rpg/creatures.h"
+#include "../../carts/rpg/extras.h"
 #include "../../carts/rpg/game.h"
 #include "../../carts/rpg/gfx.h"
 #include "../../carts/rpg/world.h"
@@ -94,6 +95,7 @@ Image renderMap(const MapDef& m) {
                     if (p.kind == PropKind::Sign) drawSign(s, x, y);
                     else if (p.kind == PropKind::Stall) drawStall(s, x, y);
                     else if (p.kind == PropKind::Hokora) drawHokora(s, x, y);
+                    else if (p.kind == PropKind::Treasure) drawTreasure(s, x, y, false);
                     else drawMailbox(s, x, y);
                 }
             }
@@ -206,6 +208,43 @@ int main(int argc, char** argv) {
         j += std::string(b ? "," : "") + "{\"trainer\":" + std::to_string(badges()[b].trainer) + ",\"name\":" +
              esc(badges()[b].name) + ",\"type\":" + std::to_string(I(badges()[b].type)) + "}";
     j += "],\n";
+    // おねがいごと
+    j += "\"quests\":[";
+    for (size_t k = 0; k < quests().size(); ++k) {
+        const auto& q = quests()[k];
+        j += std::string(k ? "," : "") + "\n{\"title\":" + esc(q.title) + ",\"goal\":" + esc(q.goal) + ",\"map\":" + std::to_string(I(q.map)) +
+             ",\"x\":" + std::to_string(q.x) + ",\"y\":" + std::to_string(q.y) + ",\"look\":" + std::to_string(I(q.look)) +
+             ",\"ask\":" + lines(q.ask) + ",\"prize\":" + esc(itemDef(q.prize).name) + ",\"prizeN\":" + std::to_string(q.prizeN) +
+             ",\"money\":" + std::to_string(q.money) + "}";
+    }
+    j += "],\n";
+    // つづら
+    j += "\"treasures\":[";
+    for (size_t k = 0; k < treasures().size(); ++k) {
+        const auto& q = treasures()[k];
+        j += std::string(k ? "," : "") + "{\"map\":" + std::to_string(I(q.map)) + ",\"x\":" + std::to_string(q.x) + ",\"y\":" + std::to_string(q.y) +
+             ",\"what\":" + esc(q.count > 0 ? std::string(itemDef(q.item).name) + " x" + std::to_string(q.count) : std::to_string(q.money) + "もん") + "}";
+    }
+    j += "],\n";
+    // さいせん
+    j += "\"rematches\":[";
+    {
+        bool f = true;
+        for (int id : {kTrainerMizuki, kTrainerHomura, kTrainerRaizou, kTrainerKanae, kTrainerSoramaru, kTrainerShizuri, kTrainerYoi, kTrainerAsahi, kTrainerMinamo5}) {
+            j += std::string(f ? "" : ",") + "{\"trainer\":" + std::to_string(id) + ",\"team\":[";
+            const auto team = rematchTeam(id);
+            for (size_t k = 0; k < team.size(); ++k)
+                j += std::string(k ? "," : "") + "[" + std::to_string(I(team[k].species)) + "," + std::to_string(team[k].level) + "]";
+            j += "]}";
+            f = false;
+        }
+    }
+    j += "],\n";
+    // とうの ごほうび
+    j += "\"tower\":[";
+    for (int f = kTowerRest; f <= kTowerRest * 6; f += kTowerRest)
+        j += std::string(f > kTowerRest ? "," : "") + "[" + std::to_string(f) + "," + esc(itemDef(towerPrize(f).item).name) + "," + std::to_string(towerPrize(f).count) + "]";
+    j += "],\n";
     // じかんで あらわれる おきゃくさん [マップ, じかんたい, ちびがみ, Lv, Lv]
     j += "\"guests\":[";
     for (size_t k = 0; k < todGuests().size(); ++k) {
@@ -231,7 +270,7 @@ int main(int argc, char** argv) {
         for (size_t k = 0; k < m.props.size(); ++k) {
             const auto& p = m.props[k];
             j += std::string(k ? "," : "") + "{\"x\":" + std::to_string(p.x) + ",\"y\":" + std::to_string(p.y) +
-                 ",\"kind\":" + std::to_string(I(p.kind)) + ",\"text\":" + talkOf(p.read) + "}";
+                 ",\"kind\":" + std::to_string(I(p.kind)) + ",\"text\":" + talkOf(p.read) + ",\"treasure\":" + std::to_string(p.treasure) + "}";
         }
         j += "],\"warps\":[";
         bool first = true;

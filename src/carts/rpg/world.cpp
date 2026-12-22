@@ -1,5 +1,7 @@
 #include "world.h"
 
+#include "extras.h"
+
 namespace uri::rpg {
 
 namespace {
@@ -1763,7 +1765,9 @@ Talk readSakaki(GameState& g) {
         return Talk({"たかまの さかき。", "…もう いちど あの あさひを\nみに いこうか？"}, Action::Ending, true);
     return Talk({"たかまの さかきに\nそっと てを ふれた…", "あまてるの ひかりが\nたかまがはらを つつみこむ！"}, Action::Ending);
 }
-Talk talkMinamoEnd(GameState&) {
+Talk talkMinamoEnd(GameState& g) {
+    if (g.beat(kClearBit))
+        return Talk({"ミナモ「{N}！ あれから わたしも\nいっぱい しゅぎょう したんだ！」", "ミナモ「ねえ、もういちど\nほんきで しょうぶ しない？」"}, Action::RematchMinamo, true);
     return {"ミナモ「さかきに さわって ごらんよ。\nきっと なにかが おこるよ！」"};
 }
 bool showMinamoEnd(const GameState& g) { return beatMinamo5(g); }
@@ -2664,11 +2668,15 @@ int badgeCount(const GameState& g) {
 }
 
 const MapDef& mapDef(MapId id) {
-    static const MapDef maps[] = {makeTown(), makeHome(), makeNeighbor(), makeShrine(), makeRoute1(), makeForest(), makeKawase(), makeTrial(),
+    static const std::vector<MapDef> maps = [] {
+        std::vector<MapDef> v = {makeTown(), makeHome(), makeNeighbor(), makeShrine(), makeRoute1(), makeForest(), makeKawase(), makeTrial(),
                                    makeInaho(),  makeHinomoto(), makeFireTrial(), makeFireMt(), makePass(),
                                    makeNarukami(), makeThunderTrial(), makeMine(), makeTatara(), makeMetalTrial(),
                                    makeKazahaya(), makeTsumuji(), makeWindTrial(), makeShirayuki(), makeYukimi(), makeSnowTrial(), makeTsukimi(), makeLake(), makeYomi(), makeNightTrial(), makeAsahi(), makeLightTrial(), makeKakehashi(), makeIwayado(), makeTakama()};
-    return maps[static_cast<int>(id)];
+        addExtras(v);  // おねがいの ひと・つづら・とう
+        return v;
+    }();
+    return maps[static_cast<size_t>(id)];
 }
 
 }  // namespace uri::rpg

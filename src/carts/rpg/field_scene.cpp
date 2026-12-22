@@ -8,6 +8,7 @@
 
 #include "../../core/console.h"
 #include "battle.h"
+#include "extras.h"
 #include "music.h"
 #include "scenes.h"
 #include "ui.h"
@@ -63,7 +64,7 @@ struct Actor {
 enum class Mode { Walk, Talk, Menu, Card, Party, Zukan, Box, Bag, Shop, Warp, Exclaim, Spotted, Choose, Sleep, Encounter };
 enum class After {
     None, PushBack, AskReport, AskQuit, Quit, DoAction, ConfirmStarter, StartRival, AfterRival, StartTrainer,
-    StartLegend
+    StartLegend, StartRematch
 };
 
 const char* const kMenuItems[] = {"なかま", "バッグ", "ずかん", "{N}", "レポート", "おわる", "とじる"};
@@ -102,6 +103,29 @@ public:
                 openTalk({"おばば「おや、だいじょうぶかい？\nちびがみは やすませておいたよ。」",
                           "おばば「むりは しないように\nするんだよ。」"});
                 break;
+            case FieldEvent::TowerWon: {
+                const int f = g_.towerFloor;
+                Lines l = {"{N}は " + std::to_string(f) + "かいを とっぱ した！"};
+                if (f % kTowerRest == 0) {
+                    const TowerPrize p = towerPrize(f);
+                    g_.item(p.item) = std::min(kItemMax, g_.item(p.item) + p.count);
+                    g_.healParty();
+                    l.push_back("ごほうびに " + std::string(itemDef(p.item).name) + "を\n" + std::to_string(p.count) + "こ もらった！");
+                    l.push_back("ひとやすみして\nちびがみが げんきに なった！");
+                }
+                l.push_back("つぎは " + std::to_string(f + 1) + "かい。" + ((f + 1) % 10 == 0 ? "\n『とうの ぬし』が まっている！" : "") );
+                l.push_back("このまま すすみますか？");
+                openTalk(l, true);
+                pendingAction_ = Action::Tower;
+                after_ = After::DoAction;
+                break;
+            }
+            case FieldEvent::TowerLost:
+                openTalk({g_.towerFloor > 0 ? "よく がんばりました！\nこんかいは " + std::to_string(g_.towerFloor) + "かいまで のぼりました。"
+                                            : std::string("ざんねん…！\nとうの しゅぎょうしゃは つよいのです。"),
+                          "ちびがみは やすませて おきました。\nまた いどんで くださいね。"});
+                g_.towerFloor = 0;
+                break;
         }
     }
 
@@ -112,6 +136,10 @@ public:
         // ばしょの きょく (バトルに はいる ときは バトルの きょく)
         if (mode_ != Mode::Encounter) c.audio().playMusic(&music::forMap(g_.map));
         ++frame_;
+        if (gotSound_) {
+            gotSound_ = false;
+            c.audio().play(sfx::save());
+        }
         if (bannerT_ > 0) --bannerT_;
 
         switch (mode_) {
@@ -134,7 +162,13 @@ public:
                 }
                 break;
             case Mode::Card:
-                if (c.input().pressed(kA) || c.input().pressed(kB)) {
+                if (c.input().pressed(kA) || c.input().pressed(kLeft) || c.input().pressed(kRight)) {
+                    cardPage_ ^= 1;
+                    c.audio().play(uri::sfx::cursor());
+                } else if (cardPage_ == 1 && (c.input().repeat(kUp) || c.input().repeat(kDown))) {
+                    const int n = static_cast<int>(knownQuests().size());
+                    noteTop_ = std::clamp(noteTop_ + (c.input().repeat(kDown) ? 1 : -1), 0, std::max(0, n - kNoteRows));
+                } else if (c.input().pressed(kB)) {
                     c.audio().play(uri::sfx::cancel());
                     mode_ = Mode::Menu;
                 }
@@ -197,6 +231,7 @@ public:
                     if (p.kind == PropKind::Sign) drawSign(s, p.x * kTile - camX, p.y * kTile - camY);
                     else if (p.kind == PropKind::Stall) drawStall(s, p.x * kTile - camX, p.y * kTile - camY);
                     else if (p.kind == PropKind::Hokora) drawHokora(s, p.x * kTile - camX, p.y * kTile - camY);
+                    else if (p.kind == PropKind::Treasure) drawTreasure(s, p.x * kTile - camX, p.y * kTile - camY, g_.beat(kTreasureBit + p.treasure));
                     else drawMailbox(s, p.x * kTile - camX, p.y * kTile - camY);
                     break;
                 }
@@ -287,6 +322,7 @@ private:
     // ------------------------------------------------------------ マップ
     void loadMap(MapId id, int x, int y, Dir dir) {
         g_.map = id;
+        if (id != MapId::Tower) g_.towerFloor = 0;  // とうを でたら 1かいから
         map_ = &mapDef(id);
         player_ = Actor{};
         player_.x = x;
@@ -544,6 +580,14 @@ private:
     void beginTrainerTalk(const Actor& n) {
         const int id = n.def->trainer;
         if (g_.beat(id)) {
+            if (canRematch(g_, id) && g_.partyAlive()) {
+                Lines l = {trainerDef(id).after.front(), "もういちど ほんきの しょうぶを\nもうしこみますか？"};
+                openTalk(l, true);
+                after_ = After::StartRematch;
+                pendingTrainer_ = id;
+                pendingTrainerLook_ = n.look;
+                return;
+            }
             openTalk(trainerDef(id).after);
             return;
         }
@@ -666,6 +710,11 @@ private:
     }
     void openTalkWithAction(const Talk& t) {
         openTalk(t.lines, t.ask);
+        if (t.action == Action::Got) {
+            gotSound_ = true;
+            after_ = After::None;
+            return;
+        }
         pendingAction_ = t.action;
         after_ = t.action == Action::None ? After::None : After::DoAction;
     }
@@ -705,6 +754,10 @@ private:
             case After::Quit: break;
             case After::DoAction:
                 if (msg_.answerYes() || !askedLast_) doAction(c, pendingAction_);
+                else if (pendingAction_ == Action::Tower && g_.towerFloor > 0) {
+                    openTalk({"おつかれさまでした！\nきろくは " + std::to_string(g_.towerFloor) + "かい です。"});
+                    g_.towerFloor = 0;
+                }
                 break;
             case After::ConfirmStarter:
                 if (msg_.answerYes()) {
@@ -739,6 +792,9 @@ private:
                 startBattle(c, b);
                 break;
             }
+            case After::StartRematch:
+                if (msg_.answerYes()) startRematch(c);
+                break;
             case After::StartTrainer: {
                 const TrainerDef& t = trainerDef(pendingTrainer_);
                 BattleSetup b;
@@ -757,9 +813,37 @@ private:
         }
     }
 
+    // クリアの あと: さいごまで しんかした つよい てもちで もういちど
+    void startRematch(Console& c) {
+        const TrainerDef& t = trainerDef(pendingTrainer_);
+        BattleSetup b;
+        b.trainer = true;
+        b.trainerName = t.name;
+        b.trainerLook = pendingTrainerLook_;
+        for (const auto& m : rematchTeam(pendingTrainer_)) b.enemies.push_back(makeChibi(m.species, m.level));
+        b.trainerId = pendingTrainer_;
+        b.loseLine = t.lose;
+        b.reward = 5000;
+        b.boss = true;
+        startBattle(c, b);
+    }
+
     void doAction(Console& c, Action a) {
         switch (a) {
-            case Action::None: break;
+            case Action::None:
+            case Action::Got: break;
+            case Action::Tower: startBattle(c, towerBattle(g_.towerFloor + 1, rand())); break;
+            case Action::RematchMinamo:
+                if (!g_.partyAlive()) {
+                    openTalk({"ちびがみが げんきに なったら\nまた おいで！"});
+                    break;
+                }
+                pendingTrainer_ = kTrainerMinamo5;
+                for (int i = 0; i < 3; ++i)
+                    if (g_.beat(kTrainerMinamo5 + i)) pendingTrainer_ = kTrainerMinamo5 + i;
+                pendingTrainerLook_ = Look::Girl;
+                startRematch(c);
+                break;
             case Action::Heal:
                 g_.healParty();
                 c.audio().play(sfx::save());
@@ -882,7 +966,7 @@ private:
                 break;
             case 1: mode_ = Mode::Bag; break;
             case 2: mode_ = Mode::Zukan; break;
-            case 3: mode_ = Mode::Card; break;
+            case 3: mode_ = Mode::Card; cardPage_ = 0; noteTop_ = 0; break;
             case 4:
                 openTalk({"いままでの ぼうけんを\nレポートに かきますか？"}, true);
                 after_ = After::AskReport;
@@ -1544,7 +1628,52 @@ private:
         pop_.draw(s, 150, 24 + partySel_ * 30 + 4, frame_);
     }
 
+    // てちょうの 2まいめ: おねがいごと・つづら・とうの きろく
+    static constexpr int kNoteRows = 6;
+    std::vector<int> knownQuests() const {
+        std::vector<int> todo, done;
+        for (int i = 0; i < static_cast<int>(quests().size()); ++i) {
+            if (questDone(g_, i)) done.push_back(i);
+            else if (g_.beat(kQuestAskedBit + i)) todo.push_back(i);
+        }
+        todo.insert(todo.end(), done.begin(), done.end());
+        return todo;
+    }
+    void drawNotebook(Screen& s) const {
+        const int x = 8, y = 28, w = kScreenW - 16, h = 232;
+        ui::window(s, x, y, w, h);
+        s.fillRect(x + 6, y + 6, w - 12, 18, hex(0xE8D0A8));
+        s.text(x + 14, y + 11, "おねがい てちょう", hex(0x6A4428), hex(0xF8ECD8));
+        const std::string cnt = std::to_string(questDoneCount(g_)) + "/" + std::to_string(quests().size());
+        s.text(x + w - 14 - Screen::textWidth(cnt), y + 11, cnt, hex(0x6A4428), kClear);
+        const auto list = knownQuests();
+        if (list.empty()) s.text(x + 16, y + 34, "まちの ひとの おねがいを\nきくと ここに のるよ。", hex(0x908880), kClear, 16);
+        for (int r = 0; r < kNoteRows && noteTop_ + r < static_cast<int>(list.size()); ++r) {
+            const int i = list[static_cast<size_t>(noteTop_ + r)];
+            const QuestDef& q = quests()[static_cast<size_t>(i)];
+            const bool done = questDone(g_, i);
+            const int cy = y + 30 + r * 26;
+            s.roundRect(x + 10, cy, 10, 10, done ? hex(0xF07040) : kWhite, hex(0x8A5A38));
+            if (done) s.text(x + 11, cy + 1, "○", kWhite, kClear);
+            s.text(x + 26, cy + 1, q.title, done ? hex(0x908880) : ui::kText, kClear);
+            const std::string sub = done ? std::string("かなえた！") : std::string(q.goal);
+            s.text(x + 26, cy + 13, sub, done ? hex(0xC06838) : hex(0x806850), kClear);
+            const std::string at(mapDef(q.map).name);
+            s.text(x + w - 12 - Screen::textWidth(at), cy + 1, at, hex(0xA09080), kClear);
+        }
+        if (noteTop_ > 0) s.text(x + w / 2, y + 23, "▲", hex(0xA08868), kClear);
+        if (noteTop_ + kNoteRows < static_cast<int>(list.size())) s.text(x + w / 2, y + 184, "▼", hex(0xA08868), kClear);
+        s.hline(x + 10, y + 194, w - 20, hex(0xD8C8B0));
+        s.text(x + 14, y + 200, "つづら " + std::to_string(treasureCount(g_)) + "/" + std::to_string(treasures().size()), ui::kText, kClear);
+        s.text(x + 110, y + 200, "とうの きろく " + (g_.towerBest > 0 ? std::to_string(g_.towerBest) + "かい" : std::string("ー")), ui::kText, kClear);
+        s.text(x + 14, y + 216, "A:もどす  B:とじる", hex(0x808088), kClear);
+    }
+
     void drawCard(Screen& s) const {
+        if (cardPage_ == 1) {
+            drawNotebook(s);
+            return;
+        }
         const int x = 12, y = 48, w = kScreenW - 24, h = 168;
         ui::window(s, x, y, w, h);
         s.fillRect(x + 6, y + 6, w - 12, 18, hex(0xE8D0A8));
@@ -1580,7 +1709,7 @@ private:
             if (!any) s.text(x + 72, y + 110, "まだ ない", hex(0x908880), kClear);
         }
         s.hline(x + 12, y + 142, w - 24, hex(0xD8C8B0));
-        s.text(x + 16, y + 150, "B:もどる", hex(0x808088), kClear);
+        s.text(x + 16, y + 150, "A:おねがい てちょう  B:もどる", hex(0x808088), kClear);
     }
 
     // ------------------------------------------------------------ ばしょ移動
@@ -1696,6 +1825,8 @@ private:
     std::string shopNote_;
     std::tm now_{};
     bool firstNight_ = false;
+    bool gotSound_ = false;
+    int cardPage_ = 0, noteTop_ = 0;
     int encT_ = 0, sleepT_ = 0, chooseSel_ = 0, partySel_ = 0, bagSel_ = 0, partyNoteT_ = 0;
     bool partyForItem_ = false;
     int partyItem_ = 0;           // つかう くすり (ItemId)

@@ -358,8 +358,25 @@ figure.map .legend { position: absolute; height: auto; filter: drop-shadow(0 0 3
 .guests td:first-child { text-align: left; }
 .guests td:not(:first-child) { white-space: nowrap; height: 26px; }
 .guests .gmini { width: 22px; height: 22px; image-rendering: pixelated; vertical-align: middle; margin-right: 1px; }
-.toc li { padding-top: 0; padding-bottom: 0; line-height: 1.32; }
+.toc li { padding-top: 0; padding-bottom: 0; line-height: 1.26; }
 .kgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
 .kpair { background: #fffaf0; border: 1.5px solid #e0b040; border-radius: 8px; padding: 4px; text-align: center; font-size: 11px; }
 .kpair > div { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .kpair i { font-style: normal; color: #d08800; }
+
+/* より道 (おねがい・つづら・さいせん・とう) */
+.mk.chest { background: #c8782c; color: #fff; border-color: #6a3a14; }
+.mk.quest { background: #7a58c8; color: #fff; }
+.qcard { display: flex; gap: 10px; align-items: center; background: #fffaf0; border: 1.5px solid #e4d2b0; border-radius: 9px; padding: 2px 10px; margin: 4px 0; }
+.qcard > div { flex: 1; min-width: 0; }
+.qcard strong { font-size: 13px; }
+.qcard small { float: right; font-size: 10.5px; color: var(--ink2); }
+.qcard p { margin: 1px 0; font-size: 11.5px; line-height: 1.4; }
+.qcard .qprize { color: #b0561c; }
+.rgrid { display: grid; grid-template-columns: 1fr; gap: 4px; }
+.rcard { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #fffaf0; border: 1.5px solid #e4d2b0; border-radius: 9px; padding: 0 8px; }
+.rcard img { width: 34px; height: 34px; }
+.rcard strong { font-size: 11px; flex: 0 0 118px; }
+.rcard > div { display: flex; gap: 3px; }
+.rcard span { display: grid; justify-items: center; }
+.rcard small { font-size: 9.5px; color: var(--ink2); line-height: 1; }

@@ -185,12 +185,17 @@ def map_figure(mi, maxw=404, maxh=380, show_legends=False, numbered=True, extra=
         if n["trainer"] >= 0 and numbered:
             boss = n["trainer"] in BOSS_IDS
             parts.append(f'<b class="pin{" boss" if boss else ""}" style="left:{cx};top:{cy}">{tr_pos[key]}</b>')
+        elif any(q["map"] == mi and (q["x"], q["y"]) == key for q in D["quests"]):
+            parts.append(f'<i class="mk quest" style="left:{cx};top:{cy}">？</i>')
         elif "やすませて" in talk or "げんきに なった" in talk:
             parts.append(f'<i class="mk heal" style="left:{cx};top:{cy}">♥</i>')
-        elif "らっしゃい" in talk:
+        elif "おだんごは いかが" in talk:
             parts.append(f'<i class="mk shop" style="left:{cx};top:{cy}">🍡</i>')
     for p in m["props"]:
         cx, cy = pct(p["x"] * 16 + 16, W), pct(p["y"] * 16 - 2, H)
+        if p["treasure"] >= 0:
+            n_ = [k for k, q in enumerate(D["treasures"]) if q["map"] == mi].index(p["treasure"])
+            parts.append(f'<i class="mk chest" style="left:{cx};top:{cy}">{"ABCDEF"[n_]}</i>')
         txt = " ".join(p["text"])
         if p["kind"] == 4:
             parts.append(f'<i class="mk box" style="left:{cx};top:{cy}">⛩</i>')
@@ -257,7 +262,10 @@ def enc_cards(mi):
 
 
 def tips_box(mi):
-    tips = C.TIPS.get(mi, [])
+    tips = list(C.TIPS.get(mi, []))
+    chests = [q["what"] for q in D["treasures"] if q["map"] == mi]
+    if chests:
+        tips.append("つづら: " + "　".join(f"{'ABCDEF'[k]} {w}" for k, w in enumerate(chests)))
     if not tips:
         return ""
     return '<div class="tips"><b>こうりゃく メモ</b><ul>' + "".join(f"<li>{html.escape(x)}</li>" for x in tips) + "</ul></div>"
@@ -265,7 +273,7 @@ def tips_box(mi):
 
 def area_pages(ch, mi):
     m = D["maps"][mi]
-    keys = [("pin", "1", "みちの ひと"), ("heal", "♥", "かいふく"), ("shop", "🍡", "だんごや"), ("box", "⛩", "おやしろ")]
+    keys = [("pin", "1", "みちの ひと"), ("heal", "♥", "かいふく"), ("shop", "🍡", "だんごや"), ("box", "⛩", "おやしろ"), ("quest", "？", "おねがい")]
     body = head(ch, mapname(mi), f'{m["w"]}×{m["h"]} マス') + map_figure(mi, show_legends=(mi == 31)) + legend_key(keys) + tips_box(mi)
     page(f"map{mi}", body, "map", ch, mapname(mi))
     # データの ページ (ながければ つづきへ)
@@ -545,6 +553,33 @@ def legend_pages():
         page(f"legend{k}", head(None, "でんせつの ちびがみ", f"{k + 1}〜{min(k + 3, len(allL))}") + cards, "data", None, "でんせつ")
 
 
+def extra_pages():
+    qs = D["quests"]
+    for k in range(0, len(qs), 7):
+        cards = "".join(f'<div class="qcard">{look(q["look"])}<div><strong>{flat(q["title"])}</strong><small>📍 {mapname(q["map"])}</small>'
+                        f'<p>▶ {flat(q["goal"])}</p><p class="qprize">🎁 {flat(q["prize"])} x{q["prizeN"]} と {q["money"]}もん</p></div></div>' for q in qs[k:k + 7])
+        page("quests" if k == 0 else f"quests{k}", head(None, "おねがいごと", f"{k + 1}〜{min(k + 7, len(qs))}") + cards +
+             ('<p class="lead small">きいた おねがいは、メニューの じぶんの なまえ → Aボタンの「おねがい てちょう」で みられるぞ。</p>' if k == 0 else ""),
+             "data", None, "おねがいごと")
+    cards = ""
+    for r in D["rematches"]:
+        tr = D["trainers"][r["trainer"]]
+        cards += (f'<div class="rcard"><strong>{flat(tr["name"])}</strong><div>' +
+                  "".join(f'<span>{chibi(s_, "gmini")}<small>{lv}</small></span>' for s_, lv in r["team"]) + "</div></div>")
+    page("rematch", head(None, "もういちど しょうぶ！", "クリアの あと") +
+         '<p class="lead small">やしろの ぬしと たかまがはらの ミナモに なんどでも いどめる。みんな ほんきの てもち！ かつと 5000もん。</p>' +
+         f'<div class="rgrid">{cards}</div><p class="lead small">ミナモの きりふだは、きみの さいしょの ちびがみに よって かわる。</p>', "data", None, "さいせん")
+    rows = "".join(f'<tr><td><b>{f}かい</b></td><td>{flat(n)} x{c}</td></tr>' for f, n, c in D["tower"])
+    page("tower", head(None, "ためしの とう", "どこまで のぼれる？") +
+         '<p class="lead">あさひの みやに そびえる さんじゅうの とう。エンディングの あとに ひらく、うでだめしの ばしょだ。かつたびに あいては つよくなる！</p>'
+         f'<div class="opart">{look(18, "look hero")}{chibi(182, "chibi hero")}{look(14, "look hero")}</div>'
+         f'<table class="moves"><tr><th>かい</th><th>ごほうび (ちびがみも かいふく！)</th></tr>{rows}</table>'
+         '<div class="tips"><b>こうりゃく メモ</b><ul><li>5かい かつごとに ひとやすみ。それまでは くすりで しのごう。</li>'
+         '<li>10かい・20かい…は「とうの ぬし」。さいごに でんせつの ちびがみを だしてくる。</li>'
+         '<li>まけても だいじょうぶ。ちびがみは げんきに なって もどってくる (きろくは のこる)。</li>'
+         '<li>31かいからは ごほうびが また さいしょから くりかえす。</li></ul></div>', "data", None, "ためしの とう")
+
+
 def where_found():
     w = {}
     for mi, m in enumerate(D["maps"]):
@@ -618,7 +653,8 @@ def toc_html():
              row("タイプ あいしょう ひょう", "types"), row("じょうたいへんか", "status"), row("どうぐ カタログ", "items"), row("とけいと つながる せかい", "clock"), row("きらめく ちびがみ", "kira"), row("ぜんたい マップ", "world")]
     for ci, ch in enumerate(C.CHAPTERS):
         items.append(row(f"だい{ci + 1}しょう　{html.escape(ch['title'])}", f"ch{ci + 1}", "chap"))
-    items += [row("でんせつの ちびがみ", "legends", "chap"), row("ちびがみ ずかん", "zukan", "chap"), row("わざ いちらん", "moves")]
+    items += [row("でんせつの ちびがみ", "legends", "chap"), row("おねがいごと", "quests", "chap"),
+              row("さいせん", "rematch"), row("ためしの とう", "tower"), row("ちびがみ ずかん", "zukan", "chap"), row("わざ いちらん", "moves")]
     return head(None, "もくじ") + '<ul class="toc">' + "".join(items) + "</ul>"
 
 
@@ -640,6 +676,7 @@ def build():
                 area_pages(ch, mi)
         boss_page(ch)
     legend_pages()
+    extra_pages()
     zukan_pages()
     move_pages()
     back_pages()

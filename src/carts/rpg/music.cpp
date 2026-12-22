@@ -184,6 +184,7 @@ const Song& forMap(MapId id) {
         case MapId::Shirayuki: return snow();
         case MapId::Yukimi: return snow();
         case MapId::SnowTrial: return shrine();
+        case MapId::Tower: return tower();
         case MapId::Count: break;
     }
     return village();

@@ -37,6 +37,8 @@ enum class Look : int {
 void drawStall(Screen& s, int x, int y);
 // ちびがみの おやしろ (あずかりどころ)
 void drawHokora(Screen& s, int x, int y);
+// つづら (たからものの はいった かご)
+void drawTreasure(Screen& s, int x, int y, bool open);
 
 // 人物 (16x20) を描く。x,y は足元のマスの左上。step: 0=立ち 1,2=歩き
 void drawPerson(Screen& s, Look look, Dir dir, int step, int x, int y);
@@ -63,7 +65,7 @@ bool tileSolid(char tile);
 void drawTallGrassFront(Screen& s, int x, int y);
 
 // 建物
-enum class BuildingStyle : int { House = 0, Farm, Shrine };
+enum class BuildingStyle : int { House = 0, Farm, Shrine, Tower };
 void drawBuilding(Screen& s, BuildingStyle style, int x, int y, int wTiles, int hTiles, int doorCol);
 
 // 鳥居 (2x3 マス相当)
