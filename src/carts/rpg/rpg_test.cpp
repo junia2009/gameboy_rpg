@@ -21,6 +21,16 @@ bool inBattle(const Context& ctx) {
 }
 
 // BGM: メロディ・ベース・ドラムの ながさが そろっているか
+// A を おしつづける テスト用: いちばん つよい わざを さいしょに おく
+Chibi lead(SpeciesId sp, int lv) {
+    Chibi c = makeChibi(sp, lv);
+    size_t b = 0;
+    for (size_t i = 0; i < 4; ++i)
+        if (c.moves[i] != MoveId::None && moveDef(c.moves[i]).power > moveDef(c.moves[b]).power) b = i;
+    std::swap(c.moves[0], c.moves[b]);
+    return c;
+}
+
 void checkMusic(Context& ctx) {
     for (const Song* song : music::all()) {
         const auto tracks = compileSong(*song);
@@ -81,9 +91,9 @@ void evolveBattle(Context& ctx, bool stop, const char* prefix, bool bench = fals
     GameState g;
     g.name = "ウリ";
     g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
-    g.party = {makeChibi(SpeciesId::Honoko, 15)};
+    g.party = {lead(SpeciesId::Honoko, 15)};
     g.party[0].exp = expForLevel(16) - 1;
-    if (bench) g.party.insert(g.party.begin(), makeChibi(SpeciesId::Mebuki, 12));
+    if (bench) g.party.insert(g.party.begin(), lead(SpeciesId::Mebuki, 12));
     g.map = MapId::Route1;
     g.x = 4;
     g.y = 16;
@@ -126,7 +136,7 @@ void moveFx(Context& ctx) {
         GameState g;
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
-        g.party = {makeChibi(SpeciesId::Mikumaru, 70)};
+        g.party = {lead(SpeciesId::Mikumaru, 70)};
         g.party[0].moves = {mv, MoveId::None, MoveId::None, MoveId::None};
         BattleSetup b;
         b.enemies = {makeChibi(SpeciesId::Haniyasu, 40)};
@@ -140,6 +150,97 @@ void moveFx(Context& ctx) {
             ctx.play({{0, 0, 8, name}});
         }
         ++n;
+    }
+}
+
+// じょうたいへんか・どうぐ
+void tactics(Context& ctx) {
+    // セーブ: じょうたいが のこる / ふるい セーブ (8こ・どうぐ 2つ) も よめる
+    {
+        Chibi c = makeChibi(SpeciesId::Honoko, 20);
+        c.status = Status::Poison;
+        const auto back = deserializeParty(serializeParty({c}));
+        if (back.size() != 1 || back[0].status != Status::Poison) ctx.fail("status save roundtrip");
+        const auto old = deserializeParty("0.5.125.10.0.1.-1.-1,1.7.343.12.0.10.4.-1");
+        if (old.size() != 2 || old[0].status != Status::None || old[1].level != 7) ctx.fail("old party save");
+        GameState a, b;
+        a.item(ItemId::Dango) = 3;
+        std::string t = a.serialize();
+        const size_t i = t.find(";i="), e = t.find(';', i + 1);
+        t = t.substr(0, i) + ";i=7.4" + t.substr(e);
+        if (!b.deserialize(t) || b.item(ItemId::Dango) != 7 || b.item(ItemId::Yakusou) != 4 || b.item(ItemId::Mannouyaku) != 0)
+            ctx.fail("old item save");
+    }
+    // くすり
+    {
+        std::string n;
+        Chibi c = makeChibi(SpeciesId::Honoko, 40);
+        c.status = Status::Burn;
+        if (applyMedicine(ItemId::Yakusou, c, n)) ctx.fail("yakusou at full hp");
+        if (!applyMedicine(ItemId::Dokudamicha, c, n) || c.status != Status::None) ctx.fail("dokudamicha");
+        c.hp = 0;
+        if (applyMedicine(ItemId::Mannouyaku, c, n)) ctx.fail("mannouyaku on fainted");
+        if (!applyMedicine(ItemId::Kitsuke, c, n) || c.hp != c.maxHp() / 2) ctx.fail("kitsuke");
+        c.status = Status::Sleep;
+        if (!applyMedicine(ItemId::Mannouyaku, c, n) || c.hp != c.maxHp() || c.status != Status::None) ctx.fail("mannouyaku");
+    }
+    // わざの おぼえる じゅんばん
+    for (int i = 0; i < static_cast<int>(SpeciesId::Count); ++i) {
+        const auto& l = speciesDef(static_cast<SpeciesId>(i)).learn;
+        bool attack = false;
+        for (size_t k = 1; k < l.size(); ++k)
+            if (l[k].level < l[k - 1].level) ctx.fail("learn order: " + std::string(speciesDef(static_cast<SpeciesId>(i)).name));
+        for (int lv : {5, 20, 40, 70}) {
+            attack = false;
+            for (auto m : makeChibi(static_cast<SpeciesId>(i), lv).moves)
+                if (m != MoveId::None && moveDef(m).power > 0) attack = true;
+            if (!attack) ctx.fail("no attack move: " + std::string(speciesDef(static_cast<SpeciesId>(i)).name) + " Lv" + std::to_string(lv));
+        }
+    }
+    // バトルで それぞれの じょうたいを つける
+    const MoveId mv[] = {MoveId::Dokukemuri, MoveId::Uzumibi, MoveId::Biribiri, MoveId::Komoriuta, MoveId::Shimobashira};
+    for (int k = 0; k < 5; ++k) {
+        GameState g;
+        g.name = "ウリ";
+        g.playFrames = 1000u + static_cast<uint32_t>(k);
+        g.party = {makeChibi(SpeciesId::Mizuhame, 60), makeChibi(SpeciesId::Honoko, 30)};
+        g.party[0].moves = {mv[k], MoveId::Hayate, MoveId::Suiageru, MoveId::Izuminomegumi};
+        g.party[0].status = static_cast<Status>(k + 1);
+        g.party[0].sleepTurns = 1;
+        g.party[0].hp = 90;
+        for (int i = 0; i < kItemCount; ++i) g.items[i] = 3;
+        BattleSetup b;
+        b.enemies = {makeChibi(SpeciesId::Kagamimochi, 55)};
+        ctx.console.goTo(makeBattle(g, b), 1);
+        ctx.play({{0, 0, 90, nullptr}});
+        ctx.play(Context::spamA(2, 90));
+        const std::string p = "x" + std::to_string(k);
+        const std::string m = p + "_menu", h = p + "_status", i1 = p + "_bag", i2 = p + "_target", i3 = p + "_healed";
+        ctx.play({{kA, 2, 30, m.c_str()}, {kA, 2, 40, nullptr}, {0, 0, 700, h.c_str()}});
+        ctx.play({{kDown, 2, 8, nullptr}, {kA, 2, 20, nullptr}, {kDown, 2, 8, nullptr}, {kDown, 2, 8, i1.c_str()},
+                  {kA, 2, 20, i2.c_str()}, {kA, 2, 700, i3.c_str()}});
+    }
+    // だんごや: しるしが ふえると しなものが ふえる。フィールドの バッグと なかま
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.party = {makeChibi(SpeciesId::Ukanobi, 60), makeChibi(SpeciesId::Mizuhame, 60)};
+        g.party[0].status = Status::Poison;
+        g.party[1].hp = 0;
+        g.money = 9000;
+        for (int i = 0; i < kItemCount; ++i) g.items[i] = 2;
+        for (int i = 0; i < 80; ++i) g.beaten.set(static_cast<size_t>(i));
+        g.map = MapId::Town;
+        g.x = 10;
+        g.y = 5;
+        g.dir = Dir::Up;
+        ctx.console.goTo(makeField(g, false), 1);
+        ctx.play({{0, 0, 40, nullptr}, {kA, 2, 60, nullptr}, {kA, 2, 60, nullptr}, {kA, 2, 30, "xa_shop"}});
+        for (int i = 0; i < 6; ++i) ctx.play({{kDown, 2, 8, nullptr}});
+        ctx.play({{kA, 2, 20, "xb_shop_qty"}, {kB, 2, 10, nullptr}, {kB, 2, 40, nullptr}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}});
+        ctx.play({{kStart, 2, 20, nullptr}, {kDown, 2, 10, nullptr}, {kA, 2, 20, nullptr}, {kDown, 2, 8, nullptr},
+                  {kDown, 2, 8, "xc_bag"}, {kA, 2, 20, "xd_party"}, {kA, 2, 20, "xe_cured"}});
     }
 }
 
@@ -223,7 +324,7 @@ void run(Context& ctx) {
         GameState g;
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
-        g.party = {makeChibi(SpeciesId::Mebuki, 6)};
+        g.party = {lead(SpeciesId::Mebuki, 6)};
         g.map = MapId::Route1;
         g.x = 4;
         g.y = 16;
@@ -248,7 +349,7 @@ void run(Context& ctx) {
         GameState g;
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
-        g.party = {makeChibi(SpeciesId::Mebuki, 12), makeChibi(SpeciesId::Honoko, 9)};
+        g.party = {lead(SpeciesId::Mebuki, 12), lead(SpeciesId::Honoko, 9)};
         g.item(ItemId::Dango) = 8;
         g.item(ItemId::Yakusou) = 2;
         g.party[0].hp -= 9;
@@ -292,7 +393,7 @@ void run(Context& ctx) {
         GameState g;
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
-        g.party = {makeChibi(SpeciesId::Mebuki, 12)};
+        g.party = {lead(SpeciesId::Mebuki, 12)};
         g.map = MapId::Town;
         g.x = 10;
         g.y = 6;
@@ -325,6 +426,7 @@ void run(Context& ctx) {
 
     // --- しんか -------------------------------------------------------------------
     evolveBattle(ctx, false, "a0_evolve");
+    tactics(ctx);
     evolveBattle(ctx, true, "a1_evolve_stop");
     evolveBattle(ctx, false, "a2_evolve_bench", true);
     moveFx(ctx);
@@ -334,7 +436,7 @@ void run(Context& ctx) {
         GameState g;
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
-        g.party = {makeChibi(SpeciesId::Homurako, 19)};
+        g.party = {lead(SpeciesId::Homurako, 19)};
         g.party[0].exp = expForLevel(20) - 1;
         g.map = MapId::Route1;
         g.x = 4;
@@ -361,7 +463,7 @@ void run(Context& ctx) {
             GameState g;
             g.name = "ウリ";
             g.flags = kFlagGotStarter;
-            g.party = {makeChibi(pairs[k][0], 40)};
+            g.party = {lead(pairs[k][0], 40)};
             BattleSetup b;
             b.enemies = {makeChibi(pairs[k][1], 10)};
             ctx.console.goTo(makeBattle(g, b), 1);
@@ -374,7 +476,7 @@ void run(Context& ctx) {
         GameState g;
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
-        g.party = {makeChibi(SpeciesId::Honoko, 15)};
+        g.party = {lead(SpeciesId::Honoko, 15)};
         g.party[0].exp = expForLevel(16) - 1;
         g.map = MapId::Route1;
         g.x = 9;
@@ -418,7 +520,7 @@ void run(Context& ctx) {
         GameState g;
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
-        g.party = {makeChibi(SpeciesId::Narukami, 30), makeChibi(SpeciesId::Himorogi, 30)};
+        g.party = {lead(SpeciesId::Narukami, 30), lead(SpeciesId::Himorogi, 30)};
         g.beaten = 0x7F;  // こみちと もりの ひとたちに かった
         g.map = MapId::Forest;
         g.x = 3;
@@ -472,7 +574,7 @@ void run(Context& ctx) {
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
         for (SpeciesId sp : {SpeciesId::Honoko, SpeciesId::Mebuki, SpeciesId::Shizumaru, SpeciesId::Chunpi,
                              SpeciesId::Donguri, SpeciesId::Moguchi})
-            g.party.push_back(makeChibi(sp, 50));
+            g.party.push_back(lead(sp, 50));
         g.box = {makeChibi(SpeciesId::Kawappa, 12)};
         g.item(ItemId::Dango) = 20;
         g.own(SpeciesId::Koromochi);  // まえにも なかまに した → おだんごの しるし
@@ -507,7 +609,7 @@ void run(Context& ctx) {
         GameState g;
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
-        g.party = {makeChibi(SpeciesId::Mizuhame, 40), makeChibi(SpeciesId::Narukami, 40)};
+        g.party = {lead(SpeciesId::Mizuhame, 40), lead(SpeciesId::Narukami, 40)};
         g.beaten = 0x1FF;  // みずの しるし まで
         auto at = [&](MapId m, int x, int y, Dir d) {
             GameState t = g;
@@ -582,7 +684,7 @@ void run(Context& ctx) {
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
         g.own(SpeciesId::Honoko);
-        g.party = {makeChibi(SpeciesId::Ukanobi, 45), makeChibi(SpeciesId::Haniyasu, 45)};
+        g.party = {lead(SpeciesId::Ukanobi, 45), lead(SpeciesId::Haniyasu, 45)};
         for (int i = 0; i <= kTrainerHidane; ++i) g.beaten.set(static_cast<size_t>(i));
         auto at = [&](MapId m, int x, int y, Dir d) {
             GameState t = g;
@@ -645,7 +747,7 @@ void run(Context& ctx) {
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
         g.own(SpeciesId::Honoko);
-        g.party = {makeChibi(SpeciesId::Ukanobi, 50), makeChibi(SpeciesId::Haniyasu, 50)};
+        g.party = {lead(SpeciesId::Ukanobi, 50), lead(SpeciesId::Haniyasu, 50)};
         for (int i = 0; i <= kTrainerRaizou; ++i) g.beaten.set(static_cast<size_t>(i));
         auto at = [&](MapId m, int x, int y, Dir d) {
             GameState t = g;
@@ -702,7 +804,7 @@ void run(Context& ctx) {
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
         g.own(SpeciesId::Honoko);
-        g.party = {makeChibi(SpeciesId::Ukanobi, 60), makeChibi(SpeciesId::Narukami, 60)};
+        g.party = {lead(SpeciesId::Ukanobi, 60), lead(SpeciesId::Narukami, 60)};
         for (int i = 0; i <= kTrainerKanae; ++i) g.beaten.set(static_cast<size_t>(i));
         auto at = [&](MapId m, int x, int y, Dir d) {
             GameState t = g;
@@ -758,8 +860,8 @@ void run(Context& ctx) {
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
         g.own(SpeciesId::Honoko);
-        g.party = {makeChibi(SpeciesId::Mikaboshi, 65), makeChibi(SpeciesId::Ukanobi, 65), makeChibi(SpeciesId::Narukami, 65),
-                   makeChibi(SpeciesId::Mizuhame, 65), makeChibi(SpeciesId::Ootengu, 65), makeChibi(SpeciesId::Iwanagame, 65)};
+        g.party = {lead(SpeciesId::Mikaboshi, 65), lead(SpeciesId::Ukanobi, 65), lead(SpeciesId::Narukami, 65),
+                   lead(SpeciesId::Mizuhame, 65), lead(SpeciesId::Ootengu, 65), lead(SpeciesId::Iwanagame, 65)};
         for (int i = 0; i <= kTrainerSoramaru; ++i) g.beaten.set(static_cast<size_t>(i));
         auto at = [&](MapId m, int x, int y, Dir d) {
             GameState t = g;
@@ -814,8 +916,8 @@ void run(Context& ctx) {
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
         g.own(SpeciesId::Honoko);
-        g.party = {makeChibi(SpeciesId::Mikaboshi, 70), makeChibi(SpeciesId::Ukanobi, 70), makeChibi(SpeciesId::Narukami, 70),
-                   makeChibi(SpeciesId::Mizuhame, 70), makeChibi(SpeciesId::Ootengu, 70), makeChibi(SpeciesId::Iwanagame, 70)};
+        g.party = {lead(SpeciesId::Mikaboshi, 70), lead(SpeciesId::Ukanobi, 70), lead(SpeciesId::Narukami, 70),
+                   lead(SpeciesId::Mizuhame, 70), lead(SpeciesId::Ootengu, 70), lead(SpeciesId::Iwanagame, 70)};
         for (int i = 0; i <= kTrainerShizuri; ++i) g.beaten.set(static_cast<size_t>(i));
         auto at = [&](MapId m, int x, int y, Dir d) {
             GameState t = g;
@@ -878,8 +980,8 @@ void run(Context& ctx) {
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
         g.own(SpeciesId::Honoko);
-        g.party = {makeChibi(SpeciesId::Mikaboshi, 80), makeChibi(SpeciesId::Ukanobi, 80), makeChibi(SpeciesId::Narukami, 80),
-                   makeChibi(SpeciesId::Mizuhame, 80), makeChibi(SpeciesId::Ootengu, 80), makeChibi(SpeciesId::Iwanagame, 80)};
+        g.party = {lead(SpeciesId::Mikaboshi, 80), lead(SpeciesId::Ukanobi, 80), lead(SpeciesId::Narukami, 80),
+                   lead(SpeciesId::Mizuhame, 80), lead(SpeciesId::Ootengu, 80), lead(SpeciesId::Iwanagame, 80)};
         for (int i = 0; i <= kTrainerYoi; ++i) g.beaten.set(static_cast<size_t>(i));
         auto at = [&](MapId m, int x, int y, Dir d) {
             GameState t = g;
@@ -936,8 +1038,8 @@ void run(Context& ctx) {
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
         g.own(SpeciesId::Honoko);
-        g.party = {makeChibi(SpeciesId::Mikaboshi, 80), makeChibi(SpeciesId::Ukanobi, 80), makeChibi(SpeciesId::Narukami, 80),
-                   makeChibi(SpeciesId::Mizuhame, 80), makeChibi(SpeciesId::Ootengu, 80), makeChibi(SpeciesId::Iwanagame, 80)};
+        g.party = {lead(SpeciesId::Mikaboshi, 80), lead(SpeciesId::Ukanobi, 80), lead(SpeciesId::Narukami, 80),
+                   lead(SpeciesId::Mizuhame, 80), lead(SpeciesId::Ootengu, 80), lead(SpeciesId::Iwanagame, 80)};
         for (int i = 0; i <= kTrainerAsahi; ++i) g.beaten.set(static_cast<size_t>(i));
         auto at = [&](MapId m, int x, int y, Dir d) {
             GameState t = g;
@@ -1011,8 +1113,8 @@ void run(Context& ctx) {
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
         g.own(SpeciesId::Honoko);
-        g.party = {makeChibi(SpeciesId::Mikaboshi, 80), makeChibi(SpeciesId::Ukanobi, 80), makeChibi(SpeciesId::Narukami, 80),
-                   makeChibi(SpeciesId::Mizuhame, 80), makeChibi(SpeciesId::Ootengu, 80), makeChibi(SpeciesId::Iwanagame, 80)};
+        g.party = {lead(SpeciesId::Mikaboshi, 80), lead(SpeciesId::Ukanobi, 80), lead(SpeciesId::Narukami, 80),
+                   lead(SpeciesId::Mizuhame, 80), lead(SpeciesId::Ootengu, 80), lead(SpeciesId::Iwanagame, 80)};
         for (int i = 0; i <= kTrainerMinamo5 + 2; ++i) g.beaten.set(static_cast<size_t>(i));
         auto at = [&](MapId m, int x, int y, Dir d) {
             GameState t = g;
@@ -1100,7 +1202,7 @@ void run(Context& ctx) {
         GameState g;
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
-        g.party = {makeChibi(SpeciesId::Honoko, 10)};
+        g.party = {lead(SpeciesId::Honoko, 10)};
         const struct { MapId m; int x, y; const char* shot; } spots[] = {
             {MapId::Shrine, 1, 2, "k0_hokora_shrine"}, {MapId::Kawase, 10, 7, "k1_hokora_kawase"},
             {MapId::Hinomoto, 11, 13, "k2_hokora_hinomoto"}};

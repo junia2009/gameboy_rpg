@@ -11,10 +11,45 @@ namespace uri::rpg {
 
 const ItemDef& itemDef(ItemId id) {
     static const ItemDef defs[] = {
-        {"おだんご", "のやまの ちびがみに さしだすと\nなかまに なってくれる かも。", 20},
-        {"やくそう", "ちびがみの HPを\n20 かいふくする。", 30},
+        {"おだんご", "のやまの ちびがみに さしだすと\nなかまに なってくれる かも。", 20, 0},
+        {"やくそう", "ちびがみの HPを\n20 かいふくする。", 30, 0},
+        {"どくだみちゃ", "どく・やけど・しびれ・ねむり・\nこごえを なおす。", 40, 0},
+        {"きつけぐすり", "めを まわした ちびがみが\nHPはんぶんで おきあがる。", 200, 1},
+        {"とくせいだんご", "おだんごより ずっと おいしい。\nなかまに なりやすい。", 100, 2},
+        {"おおやくそう", "ちびがみの HPを\n80 かいふくする。", 120, 2},
+        {"ちからもち", "たたかいの さいちゅうに たべると\nこうげきが ぐーんと あがる。", 150, 3},
+        {"きわみだんご", "だんごづくりの めいじんの さく。\nとても なかまに なりやすい。", 400, 5},
+        {"まんのうやく", "HPも じょうたいも\nすっかり げんきに なる。", 500, 6},
     };
+    static_assert(std::size(defs) == static_cast<size_t>(kItemCount));
     return defs[static_cast<int>(id)];
+}
+
+bool isDango(ItemId id) { return id == ItemId::Dango || id == ItemId::TokuDango || id == ItemId::KiwamiDango; }
+bool isMedicine(ItemId id) { return !isDango(id) && id != ItemId::ChikaraMochi; }
+
+bool applyMedicine(ItemId id, Chibi& c, std::string& note) {
+    const std::string n(c.name());
+    if (id == ItemId::Kitsuke) {
+        if (!c.fainted()) { note = n + "は めを まわしていない"; return false; }
+        c.cure();
+        c.hp = std::max(1, c.maxHp() / 2);
+        note = n + "は おきあがった！";
+        return true;
+    }
+    if (c.fainted()) { note = n + "は めを まわしている"; return false; }
+    if (id == ItemId::Dokudamicha) {
+        if (c.status == Status::None) { note = n + "は どこも わるくない"; return false; }
+        note = n + "の " + std::string(statusName(c.status)) + "が なおった！";
+        c.cure();
+        return true;
+    }
+    const bool full = id == ItemId::Mannouyaku;
+    if (c.hp >= c.maxHp() && !(full && c.status != Status::None)) { note = n + "は げんき いっぱい"; return false; }
+    if (full) c.heal();
+    else c.hp = std::min(c.maxHp(), c.hp + (id == ItemId::OoYakusou ? kOoYakusouHeal : kYakusouHeal));
+    note = full ? n + "は すっかり げんきに なった！" : n + "の HPが かいふくした！";
+    return true;
 }
 
 namespace {

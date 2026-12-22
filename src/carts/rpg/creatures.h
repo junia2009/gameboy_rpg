@@ -31,16 +31,31 @@ enum class MoveId : int {
     Arare, Yukidama, Tsurara, Fubuki,
     Hoshifuri,
     Goraikou, Ooame,
+    Komoriuta, Yumesasoi, Dokukemuri, Shibirekinoko, Biribiri, Uzumibi, Shimobashira,
+    Hinatabokko, Izuminomegumi, Omatsurisawagi, Yaibatogi, Hayaashi, Hayate, Idaten, Suiageru, Tamakurai,
     Count
 };
-enum class MoveEffect : int { Damage, LowerAtk, LowerDef, RaiseDef };
+// じょうたいへんか (いちどに 1つだけ。バトルの あとも のこる。ねむりは バトルが おわると さめる)
+enum class Status : int { None = 0, Poison, Burn, Shock, Sleep, Chill, Count };
+std::string_view statusName(Status s);  // "どく" など
+Color statusColor(Status s);
+bool statusImmune(Type t, Status s);    // タイプで ふせぐ (ひは やけどしない など)
+
+enum class MoveEffect : int { Damage, LowerAtk, LowerDef, RaiseDef, RaiseAtk, RaiseSpd, Status, Heal };
 struct MoveDef {
     std::string_view name;
     Type type;
     int power;
     int accuracy;
     MoveEffect effect;
+    Status status = Status::None;  // あいてを この じょうたいに する
+    int statusChance = 0;          // その かくりつ (%)
+    int priority = 0;              // 1 なら かならず さきに うごく
+    bool sharp = false;            // いいところに はいりやすい
+    bool drain = false;            // あたえた ダメージの はんぶん かいふく
 };
+// わざの とくちょう (「どく 30%」「かならず せんこう」 など。なければ から)
+std::string moveNote(const MoveDef& m);
 const MoveDef& moveDef(MoveId m);
 
 // じゅんばんは assets の ドット絵と おなじ (セーブにも はいるので かえない。ふやすときは うしろに)
@@ -97,6 +112,8 @@ struct Chibi {
     int exp = 0;
     int hp = 1;
     std::array<MoveId, 4> moves{MoveId::None, MoveId::None, MoveId::None, MoveId::None};
+    Status status = Status::None;
+    int sleepTurns = 0;  // ねむりが さめるまで (バトル ちゅうだけ)
 
     const SpeciesDef& def() const { return speciesDef(species); }
     std::string_view name() const { return def().name; }
@@ -106,7 +123,8 @@ struct Chibi {
     int spd() const;
     int moveCount() const;
     bool fainted() const { return hp <= 0; }
-    void heal() { hp = maxHp(); }
+    void heal() { hp = maxHp(); cure(); }
+    void cure() { status = Status::None; sleepTurns = 0; }
 };
 
 Chibi makeChibi(SpeciesId s, int level);

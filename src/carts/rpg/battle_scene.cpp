@@ -102,6 +102,7 @@ struct Disp {
     int drop = 0;     // たおれて しずむ
     int flash = 0;    // こうげきを うけて ちかちか
     int appear = 0;   // でてくる アニメ (0..16)
+    Status status = Status::None;
 };
 
 struct Ev {
@@ -191,6 +192,7 @@ private:
         d.expMin = expForLevel(c.level);
         d.expMax = expForLevel(c.level + 1);
         d.exp = c.exp;
+        d.status = c.status;
     }
     void showFoe() {
         g_.see(foes_[static_cast<size_t>(foe_)].species);
@@ -457,28 +459,25 @@ private:
     // ------------------------------------------------------------ どうぐ
     void updateBag(Console& c) {
         Input& in = c.input();
-        if (in.repeat(kUp) || in.repeat(kDown)) {
-            bagSel_ = (bagSel_ + 1) % kItemCount;
+        const auto own = g_.ownedItems();
+        const int n = static_cast<int>(own.size());
+        bagSel_ = std::clamp(bagSel_, 0, std::max(0, n - 1));
+        if (n > 1 && (in.repeat(kUp) || in.repeat(kDown))) {
+            bagSel_ = (bagSel_ + (in.repeat(kUp) ? n - 1 : 1)) % n;
             c.audio().play(uri::sfx::cursor());
         }
-        if (in.pressed(kB)) {
+        if (in.pressed(kB) || (n == 0 && in.pressed(kA))) {
             c.audio().play(uri::sfx::cancel());
             phase_ = Phase::Command;
             return;
         }
         if (!in.pressed(kA)) return;
         c.audio().play(uri::sfx::confirm());
-        useItem(static_cast<ItemId>(bagSel_));
+        useItem(own[static_cast<size_t>(bagSel_)]);
     }
 
     void useItem(ItemId id) {
-        const std::string name = itemDef(id).name;
-        if (g_.item(id) <= 0) {
-            msg(name + "を もっていない！");
-            startEvents(Phase::Bag);
-            return;
-        }
-        if (id == ItemId::Dango) {
+        if (isDango(id)) {
             if (setup_.trainer) {
                 msg("ひとの ちびがみには\nさしだせない！");
                 startEvents(Phase::Bag);
@@ -490,39 +489,76 @@ private:
                 return;
             }
             --g_.item(id);
-            offerDango();
+            offerDango(id);
             return;
         }
-        // やくそう
-        Chibi& m = me();
-        if (m.hp >= m.maxHp()) {
-            msg(std::string(m.name()) + "は\nげんき いっぱいだ！");
-            startEvents(Phase::Bag);
+        if (id == ItemId::ChikaraMochi) {
+            if (atkStage_[kMe] >= 6) {
+                msg(std::string(me().name()) + "の こうげきは\nもう あがらない！");
+                startEvents(Phase::Bag);
+                return;
+            }
+            --g_.item(id);
+            msg("{N}は " + std::string(me().name()) + "に\nちからもちを たべさせた！");
+            push(Ev::Anim, kMe, static_cast<int>(Type::Normal) | (1 << 16));
+            atkStage_[kMe] = std::min(6, atkStage_[kMe] + 2);
+            call([this] { sfxQueue_ = &bsfx::statUp(); });
+            msg(std::string(me().name()) + "の こうげきが\nぐーんと あがった！");
+            foeTurn();
             return;
         }
+        // くすり: だれに つかうか えらぶ
+        itemTarget_ = static_cast<int>(id);
+        swSel_ = me_;
+        phase_ = Phase::Switch;
+    }
+
+    void useMedicine(int idx) {
+        const auto id = static_cast<ItemId>(itemTarget_);
+        Chibi& m = g_.party[static_cast<size_t>(idx)];
+        std::string note;
+        if (!applyMedicine(id, m, note)) {
+            msg(note);
+            startEvents(Phase::Switch);
+            return;
+        }
+        itemTarget_ = -1;
         --g_.item(id);
-        m.hp = std::min(m.maxHp(), m.hp + kYakusouHeal);
-        msg("{N}は やくそうを つかった！");
+        msg("{N}は " + std::string(itemDef(id).name) + "を\nつかった！");
         call([this] { sfxQueue_ = &bsfx::heal(); });
-        push(Ev::Hp, kMe, m.hp);
-        msg(std::string(m.name()) + "の\nHPが かいふくした！");
-        faintedThisTurn_ = false;
-        act(kFoe, chooseFoeMove());
+        if (idx == me_) {
+            showStatus(kMe, m.status);
+            push(Ev::Hp, kMe, m.hp);
+        }
+        msg(note);
+        foeTurn();
+    }
+
+    // こちらが わざを つかわなかった ターン: あいてだけ うごく
+    void foeTurn() {
+        beginTurn();
+        foeAct(chooseFoeMove());
+        endTurn();
         startEvents(over_ ? Phase::Done : Phase::Command);
     }
 
     // おだんごを さしだす: よわっているほど なかまに なりやすい
-    void offerDango() {
+    void offerDango(ItemId item) {
         Chibi& f = foe();
         const std::string n(f.name());
         const int mx = std::max(1, f.maxHp());
         int chance = 75 * (3 * mx - 2 * f.hp) / (3 * mx);           // まんたんで 25%、ぎりぎりで 75%
         chance += std::clamp((me().level - f.level) * 3, -15, 15);  // レベルの さ
+        if (item == ItemId::TokuDango) chance = chance * 3 / 2;
+        if (item == ItemId::KiwamiDango) chance = chance * 5 / 2;
+        // じょうたいが わるいと たすけを もとめて なつきやすい
+        if (f.status == Status::Sleep || f.status == Status::Chill) chance += 15;
+        else if (f.status != Status::None) chance += 8;
         chance = std::clamp(chance, 5, 95);
         const bool ok = static_cast<int>(rand() % 100) < chance;
         const int bites = ok ? 3 : static_cast<int>(rand() % 3);
 
-        msg("{N}は おだんごを\nさしだした！");
+        msg("{N}は " + std::string(itemDef(item).name) + "を\nさしだした！");
         push(Ev::Toss, kFoe);
         for (int i = 0; i < bites; ++i) push(Ev::Munch, kFoe);
         if (ok) {
@@ -530,6 +566,7 @@ private:
             msg(n + "は うれしそうに\nすりよってきた！");
             msg("やったね！\n" + n + "が なかまに なった！");
             call([this] { dango_ = 0; });
+            f.cure();
             if (static_cast<int>(g_.party.size()) < kPartyMax) {
                 g_.party.push_back(f);
             } else {
@@ -546,9 +583,7 @@ private:
         }
         call([this] { dango_ = 0; });
         msg(bites == 0 ? n + "は ぷいっと\nそっぽを むいた！" : n + "は おだんごを たべると\nそっぽを むいた！");
-        faintedThisTurn_ = false;
-        act(kFoe, chooseFoeMove());
-        startEvents(over_ ? Phase::Done : Phase::Command);
+        foeTurn();
     }
 
     // ------------------------------------------------------------ いれかえ
@@ -559,11 +594,16 @@ private:
         if (in.repeat(kDown)) { swSel_ = (swSel_ + 1) % n; c.audio().play(uri::sfx::cursor()); }
         if (in.pressed(kB)) {
             c.audio().play(uri::sfx::cancel());
-            phase_ = Phase::Command;
+            phase_ = itemTarget_ >= 0 ? Phase::Bag : Phase::Command;
+            itemTarget_ = -1;
             return;
         }
         if (!in.pressed(kA)) return;
         c.audio().play(uri::sfx::confirm());
+        if (itemTarget_ >= 0) {
+            useMedicine(swSel_);
+            return;
+        }
         const Chibi& pick = g_.party[static_cast<size_t>(swSel_)];
         if (swSel_ == me_) {
             msg(std::string(pick.name()) + "は\nもう でている！");
@@ -579,21 +619,20 @@ private:
         push(Ev::Withdraw, kMe);
         const int next = swSel_;
         const int hp = pick.hp;
-        call([this, next, hp] {
+        const Status st = pick.status;
+        call([this, next, hp, st] {
             me_ = next;
             syncDisp(kMe);
-            disp_[kMe].hp = hp;
+            disp_[kMe].hp = hp; disp_[kMe].status = st;
             disp_[kMe].visible = true;
             disp_[kMe].drop = 0;
             disp_[kMe].appear = 1;
         });
         msg("たのんだよ、" + std::string(pick.name()) + "！");
         push(Ev::Send, kMe);
-        atkStage_[kMe] = defStage_[kMe] = 0;
+        atkStage_[kMe] = defStage_[kMe] = spdStage_[kMe] = 0;
         me_ = next;  // けいさん上は すぐ いれかえる
-        faintedThisTurn_ = false;
-        act(kFoe, chooseFoeMove());
-        startEvents(over_ ? Phase::Done : Phase::Command);
+        foeTurn();
     }
 
     int aliveCount() const {
@@ -610,7 +649,7 @@ private:
             return;
         }
         ++runTries_;
-        const bool ok = me().spd() >= foe().spd() || static_cast<int>(rand() % 100) < 40 + runTries_ * 20;
+        const bool ok = speed(kMe) >= speed(kFoe) || static_cast<int>(rand() % 100) < 40 + runTries_ * 20;
         if (ok) {
             c.audio().play(bsfx::run());
             msg("そっと その ばを はなれた。");
@@ -619,41 +658,149 @@ private:
             startEvents(Phase::Done);
         } else {
             msg("まわりこまれて しまった！");
-            act(kFoe, chooseFoeMove());
-            startEvents(Phase::Command);
+            foeTurn();
         }
     }
 
     // ------------------------------------------------------------ たたかう
+    // いま つかっても いみの ない わざ
+    bool useless(int side, const MoveDef& m) {
+        const Chibi& a = side == kMe ? me() : foe();
+        const Chibi& d = side == kMe ? foe() : me();
+        switch (m.effect) {
+            case MoveEffect::Status: return d.status != Status::None || statusImmune(d.def().type, m.status);
+            case MoveEffect::Heal: return a.hp * 10 > a.maxHp() * 7 || foeHeals_ >= 2;
+            case MoveEffect::RaiseAtk: return atkStage_[side] >= 2;
+            case MoveEffect::RaiseDef: return defStage_[side] >= 2;
+            case MoveEffect::RaiseSpd: return spdStage_[side] >= 2;
+            default: return false;
+        }
+    }
+
     MoveId chooseFoeMove() {
         const Chibi& f = foe();
         const int n = std::max(1, f.moveCount());
-        if (setup_.trainer && rand() % 100 < 60) {
-            // こうかの たかい わざを えらぶ
+        if (setup_.trainer && rand() % 100 < 70) {
+            // こうかの たかい わざを えらぶ。よゆうが あるときは じょうたいへんかも ねらう
             int best = 0, bestScore = -1;
             for (int i = 0; i < n; ++i) {
                 const MoveDef& m = moveDef(f.moves[static_cast<size_t>(i)]);
-                int score = m.power * effectiveness(m.type, me().def().type) / 100;
-                if (m.power == 0) score = 10;
+                int score = 10;
+                if (m.power > 0) {
+                    score = m.power * effectiveness(m.type, me().def().type) / 100;
+                    if (m.type == f.def().type) score = score * 3 / 2;
+                    if (m.priority > 0 && me().hp * 5 <= me().maxHp()) score += 100;  // あと すこし なら さきに
+                } else if (useless(kFoe, m)) {
+                    score = 0;
+                } else if (m.effect == MoveEffect::Status) {
+                    score = me().hp * 2 > me().maxHp() ? 80 + static_cast<int>(rand() % 60) : 20;
+                } else if (m.effect == MoveEffect::Heal) {
+                    score = f.hp * 5 <= f.maxHp() * 2 ? 200 : 0;
+                }
                 if (score > bestScore) { bestScore = score; best = i; }
             }
             return f.moves[static_cast<size_t>(best)];
         }
-        return f.moves[rand() % static_cast<uint32_t>(n)];
+        MoveId pick = f.moves[rand() % static_cast<uint32_t>(n)];
+        for (int k = 0; k < 4 && useless(kFoe, moveDef(pick)); ++k) pick = f.moves[rand() % static_cast<uint32_t>(n)];
+        return pick;
     }
+
+    int speed(int side) {
+        const Chibi& c = side == kMe ? me() : foe();
+        int v = c.spd() * stageMul100(spdStage_[side]) / 100;
+        if (c.status == Status::Chill) v /= 2;
+        return std::max(1, v);
+    }
+
+    void beginTurn() { faintedThisTurn_ = downThisTurn_[0] = downThisTurn_[1] = false; }
 
     void doTurn(Console&, MoveId myMove) {
         const MoveId foeMove = chooseFoeMove();
-        const bool meFirst = me().spd() > foe().spd() || (me().spd() == foe().spd() && (rand() & 1));
-        faintedThisTurn_ = false;
+        const int pm = moveDef(myMove).priority, pf = moveDef(foeMove).priority;
+        const int sm = speed(kMe), sf = speed(kFoe);
+        const bool meFirst = pm != pf ? pm > pf : sm > sf || (sm == sf && (rand() & 1));
+        beginTurn();
         if (meFirst) {
             act(kMe, myMove);
-            if (!over_ && !faintedThisTurn_) act(kFoe, foeMove);
+            if (!over_ && !faintedThisTurn_) foeAct(foeMove);
         } else {
-            act(kFoe, foeMove);
+            foeAct(foeMove);
             if (!over_ && !faintedThisTurn_) act(kMe, myMove);
         }
+        endTurn();
         startEvents(over_ ? Phase::Done : Phase::Command);
+    }
+
+    // あいての ばん。ボスは ピンチに なると いちどだけ くすりを つかう
+    void foeAct(MoveId mid) {
+        Chibi& f = foe();
+        if (setup_.boss && !bossHealed_ && !f.fainted() && f.hp * 10 <= f.maxHp() * 3) {
+            bossHealed_ = true;
+            f.hp = std::min(f.maxHp(), f.hp + f.maxHp() / 2);
+            f.cure();
+            msg(setup_.trainerName + "は\nとっておきの くすりを つかった！");
+            call([this] { sfxQueue_ = &bsfx::heal(); });
+            showStatus(kFoe, Status::None);
+            push(Ev::Hp, kFoe, f.hp);
+            msg(foeLabel() + "は\nげんきを とりもどした！");
+            return;
+        }
+        act(kFoe, mid);
+    }
+
+    // ターンの おわり: どく・やけど の ダメージ
+    void endTurn() {
+        for (int side : {kFoe, kMe}) {
+            if (over_) return;
+            Chibi& c = side == kMe ? me() : foe();
+            if (downThisTurn_[side] || c.fainted()) continue;
+            if (c.status != Status::Poison && c.status != Status::Burn) continue;
+            const bool poison = c.status == Status::Poison;
+            c.hp = std::max(0, c.hp - std::max(1, c.maxHp() / (poison ? 8 : 16)));
+            call([this] { sfxQueue_ = &bsfx::weakHit(); });
+            push(Ev::Flash, side, 0);
+            push(Ev::Hp, side, c.hp);
+            msg(label(side) + (poison ? "は\nどくで くるしそうだ…" : "は\nやけどが ひりひり いたむ…"));
+            checkFaint(side);
+        }
+    }
+
+    void showStatus(int side, Status st) {
+        call([this, side, st] { disp_[side].status = st; });
+    }
+
+    // じょうたいを つける。quiet = ついでの こうか (だめでも なにも いわない)
+    void inflict(int side, Status st, bool quiet) {
+        Chibi& c = side == kMe ? me() : foe();
+        if (c.fainted()) return;
+        if (statusImmune(c.def().type, st)) {
+            if (!quiet) msg(label(side) + "には\nこうかが ないようだ…");
+            return;
+        }
+        if (c.status != Status::None) {
+            if (!quiet) msg("しかし なにも おこらなかった！");
+            return;
+        }
+        c.status = st;
+        c.sleepTurns = st == Status::Sleep ? 2 + static_cast<int>(rand() % 2) : 0;  // 1〜2かい うごけない
+        call([this] { sfxQueue_ = &bsfx::statDown(); });
+        showStatus(side, st);
+        static const char* const what[] = {"", "は\nどくに おかされた！", "は\nやけどを おった！", "は\nからだが しびれた！",
+                                           "は\nぐっすり ねむってしまった！", "は\nさむくて こごえている！"};
+        msg(label(side) + what[static_cast<int>(st)]);
+    }
+
+    void changeStage(int side, int* stage, int d, const char* what, int typeBits, int user) {
+        int& st = stage[side];
+        if ((d < 0 && st <= -6) || (d > 0 && st >= 6)) {
+            msg(label(side) + "の " + what + "は\nもう " + (d < 0 ? "さがらない！" : "あがらない！"));
+            return;
+        }
+        push(Ev::Anim, user, typeBits | ((d < 0 ? 2 : 1) << 16));
+        st = std::clamp(st + d, -6, 6);
+        call([this, d] { sfxQueue_ = d < 0 ? &bsfx::statDown() : &bsfx::statUp(); });
+        msg(label(side) + "の\n" + what + "が " + (d < 0 ? "さがった！" : d > 1 ? "ぐーんと あがった！" : "あがった！"));
     }
 
     static int stageMul100(int s) { return s >= 0 ? 100 * (2 + s) / 2 : 100 * 2 / (2 - s); }
@@ -666,6 +813,19 @@ private:
         const int other = 1 - side;
         if (a.fainted()) return;
         const MoveDef& m = moveDef(mid);
+        if (a.status == Status::Sleep) {
+            if (--a.sleepTurns > 0) {
+                msg(label(side) + "は\nぐうぐう ねむっている…");
+                return;
+            }
+            a.cure();
+            showStatus(side, Status::None);
+            msg(label(side) + "は\nめを さました！");
+        } else if (a.status == Status::Shock && rand() % 4 == 0) {
+            push(Ev::Flash, side, 0);
+            msg(label(side) + "は からだが\nしびれて うごけない！");
+            return;
+        }
         msg(label(side) + "の\n" + std::string(m.name) + "！");
 
         if (static_cast<int>(rand() % 100) >= m.accuracy) {
@@ -674,31 +834,28 @@ private:
         }
         const int typeBits = static_cast<int>(m.type) & 0xFF;
         switch (m.effect) {
-            case MoveEffect::LowerAtk:
-            case MoveEffect::LowerDef: {
-                int& st = (m.effect == MoveEffect::LowerAtk) ? atkStage_[other] : defStage_[other];
-                const char* what = (m.effect == MoveEffect::LowerAtk) ? "こうげき" : "ぼうぎょ";
-                if (st <= -6) {
-                    msg(label(other) + "の " + what + "は\nもう さがらない！");
-                } else {
+            case MoveEffect::LowerAtk: changeStage(other, atkStage_, -1, "こうげき", typeBits, side); return;
+            case MoveEffect::LowerDef: changeStage(other, defStage_, -1, "ぼうぎょ", typeBits, side); return;
+            case MoveEffect::RaiseDef: changeStage(side, defStage_, +1, "ぼうぎょ", typeBits, side); return;
+            case MoveEffect::RaiseAtk: changeStage(side, atkStage_, +2, "こうげき", typeBits, side); return;
+            case MoveEffect::RaiseSpd: changeStage(side, spdStage_, +2, "すばやさ", typeBits, side); return;
+            case MoveEffect::Status:
+                if (d.status == Status::None && !statusImmune(d.def().type, m.status))
                     push(Ev::Anim, side, typeBits | (2 << 16));
-                    --st;
-                    call([this] { sfxQueue_ = &bsfx::statDown(); });
-                    msg(label(other) + "の\n" + what + "が さがった！");
-                }
+                inflict(other, m.status, false);
                 return;
-            }
-            case MoveEffect::RaiseDef: {
-                if (defStage_[side] >= 6) {
-                    msg(label(side) + "の ぼうぎょは\nもう あがらない！");
-                } else {
-                    push(Ev::Anim, side, typeBits | (1 << 16));
-                    ++defStage_[side];
-                    call([this] { sfxQueue_ = &bsfx::statUp(); });
-                    msg(label(side) + "の\nぼうぎょが あがった！");
+            case MoveEffect::Heal:
+                if (a.hp >= a.maxHp()) {
+                    msg("しかし なにも おこらなかった！");
+                    return;
                 }
+                if (side == kFoe) ++foeHeals_;
+                push(Ev::Anim, side, typeBits | (1 << 16));
+                a.hp = std::min(a.maxHp(), a.hp + a.maxHp() / 2);
+                call([this] { sfxQueue_ = &bsfx::heal(); });
+                push(Ev::Hp, side, a.hp);
+                msg(label(side) + "の\nHPが かいふくした！");
                 return;
-            }
             case MoveEffect::Damage: break;
         }
 
@@ -709,7 +866,8 @@ private:
         if (m.type == a.def().type) dmg = dmg * 3 / 2;
         const int eff = effectiveness(m.type, d.def().type);
         dmg = dmg * eff / 100;
-        const bool crit = rand() % 16 == 0;
+        if (a.status == Status::Burn) dmg = dmg * 2 / 3;  // やけどすると ちからが でない
+        const bool crit = rand() % (m.sharp ? 5 : 16) == 0;
         if (crit) dmg = dmg * 3 / 2;
         dmg = dmg * (85 + static_cast<int>(rand() % 16)) / 100;
         dmg = std::max(1, dmg);
@@ -724,13 +882,26 @@ private:
         if (eff > 100) msg("とても よく きいている！");
         else if (eff < 100) msg("あまり きいていない…");
 
-        if (d.fainted()) {
-            faintedThisTurn_ = true;
-            push(Ev::Faint, other);
-            msg(label(other) + "は\nめを まわした！");
-            if (other == kFoe) onFoeFainted();
-            else onMeFainted();
+        if (m.drain && a.hp < a.maxHp()) {
+            a.hp = std::min(a.maxHp(), a.hp + std::max(1, dmg / 2));
+            call([this] { sfxQueue_ = &bsfx::heal(); });
+            push(Ev::Hp, side, a.hp);
+            msg(label(side) + "は\nげんきを すいとった！");
         }
+        if (checkFaint(other)) return;
+        if (m.status != Status::None && static_cast<int>(rand() % 100) < m.statusChance) inflict(other, m.status, true);
+    }
+
+    bool checkFaint(int side) {
+        Chibi& c = side == kMe ? me() : foe();
+        if (!c.fainted()) return false;
+        c.cure();
+        faintedThisTurn_ = downThisTurn_[side] = true;
+        push(Ev::Faint, side);
+        msg(label(side) + "は\nめを まわした！");
+        if (side == kFoe) onFoeFainted();
+        else onMeFainted();
+        return true;
     }
 
     void onFoeFainted() {
@@ -763,7 +934,7 @@ private:
             });
             push(Ev::Send, kFoe);
             msg(setup_.trainerName + "は\n" + std::string(foes_[i].name()) + "を よびだした！");
-            atkStage_[kFoe] = defStage_[kFoe] = 0;
+            atkStage_[kFoe] = defStage_[kFoe] = spdStage_[kFoe] = 0;
             foe_ = next;  // けいさん上は すぐ いれかえる
             return;
         }
@@ -829,17 +1000,18 @@ private:
             if (g_.party[i].fainted()) continue;
             const int next = static_cast<int>(i);
             const int hp = g_.party[i].hp;
-            call([this, next, hp] {
+            const Status st = g_.party[i].status;
+            call([this, next, hp, st] {
                 me_ = next;
                 syncDisp(kMe);
-                disp_[kMe].hp = hp;
+                disp_[kMe].hp = hp; disp_[kMe].status = st;
                 disp_[kMe].visible = true;
                 disp_[kMe].drop = 0;
                 disp_[kMe].appear = 1;
             });
             msg("たのんだよ、" + std::string(g_.party[i].name()) + "！");
             push(Ev::Send, kMe);
-            atkStage_[kMe] = defStage_[kMe] = 0;
+            atkStage_[kMe] = defStage_[kMe] = spdStage_[kMe] = 0;
             me_ = next;
             return;
         }
@@ -860,6 +1032,8 @@ private:
 
     void finish(Console& c) {
         phase_ = Phase::Done;
+        for (auto& m : g_.party)
+            if (m.status == Status::Sleep) m.cure();  // ねむりは バトルが おわると さめる
         GameState g = g_;
         FieldEvent ev = FieldEvent::None;
         if (setup_.rival) {
@@ -920,6 +1094,8 @@ private:
         if (!disp_[kMe].visible && disp_[kMe].drop == 0) drawPersonBig(s, Look::Hero, 30 - slide, 120, 3, true);
         const int lm = lunge(kMe);
         drawMon(s, disp_[kMe], 34 + lm, 124 - lm / 2, true);
+        drawStatusFx(s, disp_[kFoe], 176, 44);
+        drawStatusFx(s, disp_[kMe], 66, 124);
     }
 
     // ------------------------------------------------------------ わざの えんしゅつ
@@ -1264,26 +1440,38 @@ private:
     }
 
     void drawBag(Screen& s, int y, int h) const {
-        ui::window(s, 4, y, kScreenW - 8, h);
-        for (int i = 0; i < kItemCount; ++i) {
-            const auto id = static_cast<ItemId>(i);
-            const int cy = y + 12 + i * 16;
-            s.text(24, cy, itemDef(id).name, ui::kText, ui::kTextShadow);
-            const std::string n = "x" + std::to_string(g_.item(id));
-            s.text(120 - Screen::textWidth(n), cy, n, ui::kText, ui::kTextShadow);
+        // もっている ものだけ。4つずつ みせて スクロール
+        ui::window(s, 4, y - 28, kScreenW - 8, h + 28);
+        y -= 28;
+        const auto own = g_.ownedItems();
+        const int n = static_cast<int>(own.size());
+        if (n == 0) {
+            s.text(24, y + 14, "バッグは からっぽだ。", ui::kText, ui::kTextShadow);
+            return;
         }
-        ui::cursor(s, 12, y + 12 + bagSel_ * 16, static_cast<uint32_t>(t_));
-        s.text(140, y + 12, "A:つかう", hex(0x808088), kClear);
-        s.text(140, y + 28, "B:もどる", hex(0x808088), kClear);
-        s.hline(12, y + 44, kScreenW - 24, hex(0xD8C8B0));
-        s.text(16, y + 50, itemDef(static_cast<ItemId>(bagSel_)).desc, ui::kText, kClear, 14);
+        const int sel = std::clamp(bagSel_, 0, n - 1);
+        const int top = std::clamp(sel - 1, 0, std::max(0, n - 4));
+        for (int k = 0; k < 4 && top + k < n; ++k) {
+            const auto id = own[static_cast<size_t>(top + k)];
+            const int cy = y + 12 + k * 15;
+            s.text(24, cy, itemDef(id).name, ui::kText, ui::kTextShadow);
+            const std::string c = "x" + std::to_string(g_.item(id));
+            s.text(128 - Screen::textWidth(c), cy, c, ui::kText, ui::kTextShadow);
+        }
+        ui::cursor(s, 12, y + 12 + (sel - top) * 15, static_cast<uint32_t>(t_));
+        if (top > 0) s.text(134, y + 12, "▲", hex(0xA08868), kClear);
+        if (top + 4 < n) s.text(134, y + 57, "▼", hex(0xA08868), kClear);
+        s.text(156, y + 12, "A:つかう", hex(0x808088), kClear);
+        s.text(156, y + 28, "B:もどる", hex(0x808088), kClear);
+        s.hline(12, y + 74, kScreenW - 24, hex(0xD8C8B0));
+        s.text(16, y + 80, itemDef(own[static_cast<size_t>(sel)]).desc, ui::kText, kClear, 14);
     }
 
     void drawSwitch(Screen& s) const {
         const int n = static_cast<int>(g_.party.size());
         const int x = 8, y = 8, w = kScreenW - 16, h = n * 26 + 30;
         ui::window(s, x, y, w, h);
-        s.text(x + 12, y + 8, "だれと いれかえる？", ui::kText, ui::kTextShadow);
+        s.text(x + 12, y + 8, itemTarget_ >= 0 ? "だれに つかう？" : "だれと いれかえる？", ui::kText, ui::kTextShadow);
         for (int i = 0; i < n; ++i) {
             const Chibi& m = g_.party[static_cast<size_t>(i)];
             const int cy = y + 26 + i * 26;
@@ -1295,6 +1483,7 @@ private:
             const std::string hp = m.fainted() ? "めを まわしている" : std::to_string(m.hp) + "/" + std::to_string(m.maxHp());
             s.text(x + w - 12 - Screen::textWidth(hp), cy + 12, hp, tc, kClear);
             if (i == me_) s.text(x + 120, cy + 12, "でている", hex(0x4878C8), kClear);
+            ui::statusBadge(s, x + 56, cy + 11, m.status);
         }
         ui::cursor(s, x + 10, y + 28 + swSel_ * 26, static_cast<uint32_t>(t_));
     }
@@ -1320,6 +1509,7 @@ private:
         s.text(x + 8, y + 6, d.name, ui::kText, ui::kTextShadow);
         s.text(x + w - 40, y + 6, "Lv" + std::to_string(d.level), ui::kText, ui::kTextShadow);
         drawHpBar(s, x + 14, y + 22, 72, d.hp, d.maxHp);
+        ui::statusBadge(s, x + 6, y + h - 1, d.status);
         // もう なかまに した ことが ある ちびがみ: おだんごの しるし
         {
             if (g_.hasCaught(foes_[static_cast<size_t>(foe_)].species)) {
@@ -1341,6 +1531,7 @@ private:
         drawHpBar(s, x + 14, y + 20, 74, d.hp, d.maxHp);
         const std::string hpText = std::to_string(d.hp) + "/" + std::to_string(d.maxHp);
         s.text(x + w - 10 - Screen::textWidth(hpText), y + 31, hpText, ui::kText, ui::kTextShadow);
+        ui::statusBadge(s, x + 8, y + 30, d.status);
         // けいけんち
         const int ex = x + 8, ey = y + 47, ew = w - 16;
         s.fillRect(ex, ey, ew, 4, hex(0x404048));
@@ -1392,11 +1583,61 @@ private:
         const int rx = 4 + lw;
         ui::window(s, rx, y, kScreenW - 4 - rx, h);
         const MoveDef& md = moveDef(m.moves[static_cast<size_t>(moveSel_)]);
-        s.text(rx + 12, y + 14, "タイプ", ui::kText, ui::kTextShadow);
-        s.roundRect(rx + 12, y + 30, 54, 14, typeColor(md.type), mix(typeColor(md.type), 0, 6));
-        s.text(rx + 39 - Screen::textWidth(typeName(md.type)) / 2, y + 33, typeName(md.type), kWhite, kClear);
-        s.text(rx + 12, y + 52, "いりょく", ui::kText, ui::kTextShadow);
-        s.text(rx + 46, y + 64, md.power > 0 ? std::to_string(md.power) : "ー", ui::kText, ui::kTextShadow);
+        s.roundRect(rx + 11, y + 10, 54, 14, typeColor(md.type), mix(typeColor(md.type), 0, 6));
+        s.text(rx + 38 - Screen::textWidth(typeName(md.type)) / 2, y + 13, typeName(md.type), kWhite, kClear);
+        s.text(rx + 10, y + 30, "いりょく" + (md.power > 0 ? std::to_string(md.power) : std::string("ー")), ui::kText, ui::kTextShadow);
+        // あいてへの きき ぐあい
+        if (md.power > 0) {
+            const int eff = effectiveness(md.type, disp_[kFoe].visible ? speciesDef(disp_[kFoe].sp).type : Type::Normal);
+            if (eff > 100) s.text(rx + 10, y + 46, "◎ばつぐん", hex(0xD84830), kClear);
+            else if (eff < 100) s.text(rx + 10, y + 46, "△いまいち", hex(0x5878B8), kClear);
+            else s.text(rx + 10, y + 46, "○ふつう", hex(0x808088), kClear);
+        }
+        const std::string note = moveNote(md);
+        if (!note.empty()) s.text(rx + 10, y + 62, note, md.status != Status::None ? statusColor(md.status) : hex(0x9A6A30), kClear);
+    }
+
+    // じょうたいへんかの しるし: ちびがみの まわりに ふわふわ でる
+    void drawStatusFx(Screen& s, const Disp& d, int cx, int top) const {
+        if (!d.visible || d.drop > 0 || d.status == Status::None || (d.appear > 0 && d.appear < 16)) return;
+        const Color c = statusColor(d.status);
+        for (int i = 0; i < 3; ++i) {
+            const int t = (t_ + i * 24) % 72;
+            const int x = cx - 24 + i * 22;
+            switch (d.status) {
+                case Status::Poison:  // あわ
+                    blendDisc(s, x, top + 58 - t * 2 / 3, 2 + t / 24, c, 12 - t / 8);
+                    break;
+                case Status::Burn: {  // ひのこ
+                    const int y = top + 60 - t / 2, w = 5 - t / 16;
+                    if (w > 0) {
+                        s.fillRect(x + (t / 6) % 3 - w / 2, y - w, w, w * 2, hex(0xF07030));
+                        s.fillRect(x + (t / 6) % 3 - w / 4, y, std::max(1, w / 2), w, hex(0xFFE080));
+                    }
+                    break;
+                }
+                case Status::Shock:  // ぱちっと ひかる
+                    if (t < 10) {
+                        const int y = top + 10 + i * 18;
+                        thickLine(s, x, y, x + 5, y + 6, 2, hex(0xFFE860));
+                        thickLine(s, x + 5, y + 6, x, y + 8, 2, hex(0xFFE860));
+                        thickLine(s, x, y + 8, x + 5, y + 15, 2, hex(0xFFE860));
+                    }
+                    break;
+                case Status::Sleep: {  // Z Z Z
+                    const int x2 = cx + 14 + t / 4, y = top + 12 - t / 3;
+                    if (t < 60) s.text(x2, y, t < 24 ? "z" : "Z", hex(0x5060A0), kWhite);
+                    break;
+                }
+                case Status::Chill: {  // ゆきの つぶ
+                    const int y = top + t * 5 / 6, x2 = x + static_cast<int>(4 * std::sin(t * 0.15f));
+                    s.fillRect(x2 - 2, y, 5, 1, hex(0xE8F8FF));
+                    s.fillRect(x2, y - 2, 1, 5, hex(0xE8F8FF));
+                    break;
+                }
+                default: break;
+            }
+        }
     }
 
     // ------------------------------------------------------------ メンバー
@@ -1405,7 +1646,11 @@ private:
     std::vector<Chibi> foes_;
     int me_ = 0, foe_ = 0;
     Disp disp_[2];
-    int atkStage_[2] = {0, 0}, defStage_[2] = {0, 0};
+    int atkStage_[2] = {0, 0}, defStage_[2] = {0, 0}, spdStage_[2] = {0, 0};
+    bool downThisTurn_[2] = {false, false};  // この ターンに めを まわした がわ
+    bool bossHealed_ = false;                // ボスが くすりを つかった
+    int foeHeals_ = 0;                       // あいてが かいふくの わざを つかった かず
+    int itemTarget_ = -1;                    // くすりを だれに つかうか えらんでいる (ItemId。-1 = いれかえ)
     std::deque<Ev> q_;
     Phase phase_ = Phase::Intro;
     Phase afterEvents_ = Phase::Command;

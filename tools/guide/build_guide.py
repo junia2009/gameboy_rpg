@@ -418,6 +418,7 @@ def front_pages():
          '<li>しずまる (みず) … バランス がた。ひの やしろの ホムラに つよい。</li>'
          '<li>めぶき (き) … ぼうぎょが たかい。ミズキ に つよく、さいしょが いちばん らく。</li></ul></div>', "", None, "さいしょの 3びき")
     type_chart()
+    tactics_pages()
     world_map()
 
 
@@ -449,6 +450,20 @@ WORLD = {  # ワールドマップの ばしょ (x, y) は 0〜100。たびの �
 LINKS = [(0, 4), (4, 5), (5, 6), (6, 8), (8, 9), (9, 11), (11, 12), (12, 13), (13, 15), (15, 16), (16, 18), (18, 21),
          (21, 22), (18, 19), (19, 24), (24, 25), (25, 26), (24, 28), (28, 30), (30, 31), (31, 32)]
 NO_LINES = set()
+
+
+def tactics_pages():
+    rows = "".join(f'<div class="stcard" style="--sc:{col}"><b>{n}</b><div><p>{e}</p>'
+                   f'<p class="stuse">{use}</p><small>きかない タイプ: {no}</small></div></div>' for n, col, e, no, use in C.STATUSES)
+    tips = "".join(f"<li>{x}</li>" for x in C.STATUS_TIPS)
+    page("status", head(None, "じょうたいへんか", "バトルの カギ！") + rows +
+         f'<div class="tips"><b>こうりゃく メモ</b><ul>{tips}</ul></div>', "", None, "じょうたいへんか")
+    rows = "".join(f'<tr><td><b>{flat(i["name"])}</b></td><td>{t(i["desc"])}</td><td>{i["price"]}もん</td>'
+                   f'<td>{"はじめから" if i["badges"] == 0 else "しるし " + str(i["badges"]) + "つ"}</td></tr>' for i in D["items"])
+    page("items", head(None, "どうぐ カタログ", "だんごやで かえる") +
+         f'<table class="moves items"><tr><th>どうぐ</th><th>こうか</th><th>ねだん</th><th>ならぶ とき</th></tr>{rows}</table>'
+         '<div class="tips"><b>こうりゃく メモ</b><ul><li>しるしが ふえると、どの まちの だんごやでも しなものが ふえる。</li>'
+         '<li>でんせつの ちびがみには、HPを へらして ねむらせてから きわみだんご！ (ひかりの あまてるは ねむらない)</li></ul></div>', "", None, "どうぐ")
 
 
 def world_map():
@@ -547,11 +562,10 @@ def zukan_pages():
 
 def move_pages():
     mv = sorted(enumerate(D["moves"]), key=lambda e: (e[1]["type"], e[1]["power"]))
-    eff = {0: "", 1: "こうげき↓", 2: "ぼうぎょ↓", 3: "ぼうぎょ↑"}
     per = 24
     for k in range(0, len(mv), per):
         rows = "".join(f'<tr><td>{flat(m["name"])}</td><td>{tchip(m["type"])}</td><td>{m["power"] or "ー"}</td>'
-                       f'<td>{m["acc"]}</td><td>{eff[m["effect"]]}</td></tr>' for _, m in mv[k:k + per])
+                       f'<td>{m["acc"]}</td><td>{m["note"]}</td></tr>' for _, m in mv[k:k + per])
         page("moves" if k == 0 else f"moves{k}", head(None, "わざ いちらん", "タイプ・いりょく じゅん") +
              f'<table class="moves"><tr><th>わざ</th><th>タイプ</th><th>いりょく</th><th>めいちゅう</th><th>こうか</th></tr>{rows}</table>',
              "data", None, "わざ")
@@ -571,7 +585,7 @@ def toc_html():
     def row(label, pid, cls=""):
         return f'<li class="{cls}"><a href="#{pid}" data-goto="{pid}"><span>{label}</span><i></i><b>{ANCHOR[pid]}</b></a></li>'
     items = [row("ものがたり", "story"), row("とうじょう じんぶつ", "chars"), row("あそびかた", "howto"), row("さいしょの 3びき", "starters"),
-             row("タイプ あいしょう ひょう", "types"), row("ぜんたい マップ", "world")]
+             row("タイプ あいしょう ひょう", "types"), row("じょうたいへんか", "status"), row("どうぐ カタログ", "items"), row("ぜんたい マップ", "world")]
     for ci, ch in enumerate(C.CHAPTERS):
         items.append(row(f"だい{ci + 1}しょう　{html.escape(ch['title'])}", f"ch{ci + 1}", "chap"))
     items += [row("でんせつの ちびがみ", "legends", "chap"), row("ちびがみ ずかん", "zukan", "chap"), row("わざ いちらん", "moves")]

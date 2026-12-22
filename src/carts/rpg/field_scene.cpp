@@ -710,6 +710,7 @@ private:
                 b.loseLine = t.lose;
                 b.reward = t.reward;
                 b.prizeLine = t.prize;
+                b.boss = !t.prize.empty() || pendingTrainer_ == kTrainerYasomaga;
                 startBattle(c, b);
                 break;
             }
@@ -992,23 +993,20 @@ private:
             }
             return;
         }
-        if (in.pressed(kB)) {
+        if (in.pressed(kB) || (partyItemDone_ && in.pressed(kA))) {
             c.audio().play(uri::sfx::cancel());
+            partyItemDone_ = false;
             mode_ = partyForItem_ ? Mode::Bag : Mode::Menu;
             return;
         }
         if (!in.pressed(kA)) return;
         Chibi& m = g_.party[static_cast<size_t>(partySel_)];
         if (partyForItem_) {
-            // やくそうを つかう
-            if (m.fainted()) partyNote(c, std::string(m.name()) + "は めを まわしている", false);
-            else if (m.hp >= m.maxHp()) partyNote(c, std::string(m.name()) + "は げんき いっぱい", false);
-            else {
-                m.hp = std::min(m.maxHp(), m.hp + kYakusouHeal);
-                --g_.item(ItemId::Yakusou);
-                partyNote(c, std::string(m.name()) + "の HPが かいふくした！", true);
-                if (g_.item(ItemId::Yakusou) <= 0) partyForItem_ = false;
-            }
+            const auto id = static_cast<ItemId>(partyItem_);
+            std::string note;
+            const bool ok = applyMedicine(id, m, note);
+            partyNote(c, note, ok);
+            if (ok && --g_.item(id) <= 0) partyItemDone_ = true;
             return;
         }
         pop_.show({"せんとうに", "いれかえ", "にがす", "やめる"});
@@ -1248,20 +1246,30 @@ private:
         return std::max(0, std::min(kItemMax - g_.item(id), byMoney));
     }
 
+    // しるしが ふえると しなものも ふえる
+    std::vector<ItemId> shopStock() const {
+        std::vector<ItemId> v;
+        const int b = badgeCount(g_);
+        for (int i = 0; i < kItemCount; ++i)
+            if (itemDef(static_cast<ItemId>(i)).badges <= b) v.push_back(static_cast<ItemId>(i));
+        return v;
+    }
+
     void updateShop(Console& c) {
         Input& in = c.input();
         if (shopNoteT_ > 0) --shopNoteT_;
+        const auto stock = shopStock();
         if (!shopQtyMode_) {
-            const int n = kItemCount + 1;  // さいごは やめる
+            const int n = static_cast<int>(stock.size()) + 1;  // さいごは やめる
             if (in.repeat(kUp)) { shopSel_ = (shopSel_ + n - 1) % n; c.audio().play(uri::sfx::cursor()); }
             if (in.repeat(kDown)) { shopSel_ = (shopSel_ + 1) % n; c.audio().play(uri::sfx::cursor()); }
-            if (in.pressed(kB) || (in.pressed(kA) && shopSel_ == kItemCount)) {
+            if (in.pressed(kB) || (in.pressed(kA) && shopSel_ == n - 1)) {
                 c.audio().play(uri::sfx::cancel());
                 openTalk({"だんごやの おじさん「まいど！\nまた きておくれ！」"});
                 return;
             }
             if (in.pressed(kA)) {
-                const auto id = static_cast<ItemId>(shopSel_);
+                const auto id = stock[static_cast<size_t>(shopSel_)];
                 if (shopMaxQty(id) <= 0) {
                     c.audio().play(sfx::bump());
                     shopNote(g_.item(id) >= kItemMax ? "もう もちきれない！" : "おかねが たりない…");
@@ -1273,7 +1281,7 @@ private:
             }
             return;
         }
-        const auto id = static_cast<ItemId>(shopSel_);
+        const auto id = stock[static_cast<size_t>(shopSel_)];
         const int mx = std::max(1, shopMaxQty(id));
         int q = shopQty_;
         if (in.repeat(kUp)) ++q;
@@ -1311,26 +1319,34 @@ private:
         s.text(14, 12, "おかね", hex(0x6A4428), kClear);
         const std::string m = std::to_string(g_.money) + "もん";
         s.text(108 - Screen::textWidth(m), 26, m, ui::kText, ui::kTextShadow);
-        // しなもの
-        const int x = 100, y = 52, w = kScreenW - x - 4, h = (kItemCount + 1) * 18 + 16;
+        // しなもの (ながいときは スクロール)
+        const auto stock = shopStock();
+        const int n = static_cast<int>(stock.size());
+        constexpr int kRows = 6;
+        const int rows = std::min(kRows, n + 1);
+        const int top = std::clamp(shopSel_ - 3, 0, std::max(0, n + 1 - kRows));
+        const int x = 82, y = 46, w = kScreenW - x - 4, h = rows * 18 + 16;
         ui::window(s, x, y, w, h);
-        for (int i = 0; i <= kItemCount; ++i) {
-            const int cy = y + 10 + i * 18;
-            if (i == kItemCount) {
+        for (int k = 0; k < rows; ++k) {
+            const int i = top + k;
+            const int cy = y + 10 + k * 18;
+            if (i == n) {
                 s.text(x + 22, cy, "やめる", ui::kText, ui::kTextShadow);
                 continue;
             }
-            const auto id = static_cast<ItemId>(i);
+            const auto id = stock[static_cast<size_t>(i)];
             s.text(x + 22, cy, itemDef(id).name, ui::kText, ui::kTextShadow);
             const std::string p = std::to_string(itemDef(id).price) + "もん";
             s.text(x + w - 10 - Screen::textWidth(p), cy, p, ui::kText, ui::kTextShadow);
         }
-        ui::cursor(s, x + 10, y + 10 + shopSel_ * 18, frame_);
+        if (top > 0) s.text(x + w / 2 - 4, y + 1, "▲", hex(0xA08868), kClear);
+        if (top + rows < n + 1) s.text(x + w / 2 - 4, y + h - 9, "▼", hex(0xA08868), kClear);
+        ui::cursor(s, x + 10, y + 10 + (shopSel_ - top) * 18, frame_);
         // せつめい
         const int dy = kScreenH - 72;
         ui::window(s, 4, dy, kScreenW - 8, 68);
-        if (shopSel_ < kItemCount) {
-            const auto id = static_cast<ItemId>(shopSel_);
+        if (shopSel_ < n) {
+            const auto id = stock[static_cast<size_t>(shopSel_)];
             s.text(16, dy + 14, itemDef(id).desc, ui::kText, ui::kTextShadow, 18);
             const std::string have = "もっている かず " + std::to_string(g_.item(id));
             s.text(kScreenW - 16 - Screen::textWidth(have), dy + 50, have, hex(0x808088), kClear);
@@ -1339,7 +1355,7 @@ private:
         }
         // かず
         if (shopQtyMode_) {
-            const auto id = static_cast<ItemId>(shopSel_);
+            const auto id = stock[static_cast<size_t>(shopSel_)];
             const int qx = 100, qy = y + h + 4, qw = kScreenW - qx - 4;
             ui::window(s, qx, qy, qw, 40);
             s.text(qx + 12, qy + 14, "x" + std::to_string(shopQty_), ui::kText, ui::kTextShadow);
@@ -1358,8 +1374,11 @@ private:
     // ------------------------------------------------------------ バッグ
     void updateBag(Console& c) {
         Input& in = c.input();
-        if (in.repeat(kUp) || in.repeat(kDown)) {
-            bagSel_ = (bagSel_ + 1) % kItemCount;
+        const auto own = g_.ownedItems();
+        const int n = static_cast<int>(own.size());
+        bagSel_ = std::clamp(bagSel_, 0, std::max(0, n - 1));
+        if (n > 1 && (in.repeat(kUp) || in.repeat(kDown))) {
+            bagSel_ = (bagSel_ + (in.repeat(kUp) ? n - 1 : 1)) % n;
             c.audio().play(uri::sfx::cursor());
         }
         if (in.pressed(kB)) {
@@ -1368,43 +1387,54 @@ private:
             return;
         }
         if (!in.pressed(kA)) return;
-        const auto id = static_cast<ItemId>(bagSel_);
-        if (g_.item(id) <= 0) {
+        if (n == 0) {
             c.audio().play(sfx::bump());
             return;
         }
-        if (id == ItemId::Yakusou && !g_.party.empty()) {
-            c.audio().play(uri::sfx::confirm());
+        const auto id = own[static_cast<size_t>(bagSel_)];
+        c.audio().play(uri::sfx::confirm());
+        if (isMedicine(id) && !g_.party.empty()) {
             mode_ = Mode::Party;
             partySel_ = 0;
             partyForItem_ = true;
+            partyItem_ = static_cast<int>(id);
+            partyItemDone_ = false;
             partyNoteT_ = 0;
             return;
         }
-        c.audio().play(uri::sfx::confirm());
-        openTalk({id == ItemId::Dango ? "くさむらで であった ちびがみに\nさしだしてみよう。" : "いまは つかえない。"});
+        openTalk({isDango(id) ? "くさむらで であった ちびがみに\nさしだしてみよう。" : "たたかいの さいちゅうに\nつかうと よさそうだ。"});
     }
 
     void drawBag(Screen& s) const {
-        const int x = 8, y = 132, w = kScreenW - 16, h = 96;
+        const auto own = g_.ownedItems();
+        const int n = static_cast<int>(own.size());
+        const int x = 8, y = 88, w = kScreenW - 16, h = 144;
         ui::window(s, x, y, w, h);
         s.text(x + 12, y + 8, "バッグ", hex(0x6A4428), hex(0xF8ECD8));
-        for (int i = 0; i < kItemCount; ++i) {
-            const auto id = static_cast<ItemId>(i);
-            const int cy = y + 26 + i * 16;
-            const Color tc = g_.item(id) > 0 ? ui::kText : hex(0xA0A0A8);
-            s.text(x + 24, cy, itemDef(id).name, tc, kClear);
-            const std::string n = "x" + std::to_string(g_.item(id));
-            s.text(x + 120 - Screen::textWidth(n), cy, n, tc, kClear);
+        if (n == 0) {
+            s.text(x + 24, y + 30, "からっぽだ。", ui::kText, kClear);
+            return;
         }
-        ui::cursor(s, x + 12, y + 26 + bagSel_ * 16, frame_);
-        s.hline(x + 8, y + 60, w - 16, hex(0xD8C8B0));
-        s.text(x + 12, y + 66, itemDef(static_cast<ItemId>(bagSel_)).desc, ui::kText, kClear, 14);
+        constexpr int kRows = 5;
+        const int sel = std::clamp(bagSel_, 0, n - 1);
+        const int top = std::clamp(sel - 2, 0, std::max(0, n - kRows));
+        for (int k = 0; k < kRows && top + k < n; ++k) {
+            const auto id = own[static_cast<size_t>(top + k)];
+            const int cy = y + 26 + k * 16;
+            s.text(x + 24, cy, itemDef(id).name, ui::kText, kClear);
+            const std::string c = "x" + std::to_string(g_.item(id));
+            s.text(x + 136 - Screen::textWidth(c), cy, c, ui::kText, kClear);
+        }
+        if (top > 0) s.text(x + 146, y + 26, "▲", hex(0xA08868), kClear);
+        if (top + kRows < n) s.text(x + 146, y + 90, "▼", hex(0xA08868), kClear);
+        ui::cursor(s, x + 12, y + 26 + (sel - top) * 16, frame_);
+        s.hline(x + 8, y + 108, w - 16, hex(0xD8C8B0));
+        s.text(x + 12, y + 114, itemDef(own[static_cast<size_t>(sel)]).desc, ui::kText, kClear, 14);
     }
 
     void drawParty(Screen& s) const {
         s.gradientV(0, 0, kScreenW, kScreenH, hex(0xF0E4C8), hex(0xD8C49C));
-        s.text(12, 8, partyForItem_ ? "だれに やくそうを つかう？" : "なかまの ちびがみ", hex(0x6A4428), hex(0xF8ECD8));
+        s.text(12, 8, partyForItem_ ? std::string("だれに つかう？ ") + itemDef(static_cast<ItemId>(partyItem_)).name : std::string("なかまの ちびがみ"), hex(0x6A4428), hex(0xF8ECD8));
         const std::string hint = partyForItem_ ? "A:つかう B:もどる" : swapFrom_ >= 0 ? "どこと いれかえる？" : "A:えらぶ";
         s.text(kScreenW - 10 - Screen::textWidth(hint), 8, hint, hex(0x8A6A48), kClear);
         const int n = static_cast<int>(g_.party.size());
@@ -1419,6 +1449,7 @@ private:
             drawChibi(s, m.species, 8, y - 3, 1);
             s.text(44, y + 4, m.name(), ui::kText, ui::kTextShadow);
             s.text(124, y + 4, "Lv" + std::to_string(m.level), ui::kText, ui::kTextShadow);
+            ui::statusBadge(s, 44, y + 15, m.status);
             const int bw = 70;
             s.fillRect(160, y + 6, bw + 2, 6, hex(0x404048));
             const int fill = bw * m.hp / std::max(1, m.maxHp());
@@ -1554,6 +1585,8 @@ private:
     std::string shopNote_;
     int encT_ = 0, sleepT_ = 0, chooseSel_ = 0, partySel_ = 0, bagSel_ = 0, partyNoteT_ = 0;
     bool partyForItem_ = false;
+    int partyItem_ = 0;           // つかう くすり (ItemId)
+    bool partyItemDone_ = false;  // さいごの 1つを つかった
     std::string partyNote_;
     bool bannerNext_ = false;
     const MapDef* map_ = nullptr;

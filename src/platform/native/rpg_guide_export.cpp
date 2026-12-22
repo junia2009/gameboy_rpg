@@ -153,7 +153,15 @@ int main(int argc, char** argv) {
         const auto& d = moveDef(static_cast<MoveId>(m));
         j += std::string(m ? "," : "") + "{\"name\":" + esc(d.name) + ",\"type\":" + std::to_string(I(d.type)) +
              ",\"power\":" + std::to_string(d.power) + ",\"acc\":" + std::to_string(d.accuracy) +
-             ",\"effect\":" + std::to_string(I(d.effect)) + "}";
+             ",\"effect\":" + std::to_string(I(d.effect)) + ",\"note\":" + esc(moveNote(d)) + "}";
+    }
+    j += "],\n";
+    // どうぐ
+    j += "\"items\":[";
+    for (int i = 0; i < kItemCount; ++i) {
+        const auto& d = itemDef(static_cast<ItemId>(i));
+        j += std::string(i ? "," : "") + "{\"name\":" + esc(d.name) + ",\"desc\":" + esc(d.desc) +
+             ",\"price\":" + std::to_string(d.price) + ",\"badges\":" + std::to_string(d.badges) + "}";
     }
     j += "],\n";
     // ちびがみ

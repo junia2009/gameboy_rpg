@@ -31,15 +31,22 @@ enum class MapId : int { Town = 0, Home, Neighbor, Shrine, Route1, Forest, Kawas
                          WindTrial, Shirayuki, Yukimi, SnowTrial, Tsukimi, Lake, Yomi, NightTrial, Asahi, LightTrial, Kakehashi, Iwayado, Takama, Count };
 
 // どうぐ
-enum class ItemId : int { Dango = 0, Yakusou, Count };
+// (セーブに ならびじゅんで はいるので、ふやすときは うしろに)
+enum class ItemId : int { Dango = 0, Yakusou, Dokudamicha, Kitsuke, TokuDango, OoYakusou, ChikaraMochi, KiwamiDango, Mannouyaku, Count };
 constexpr int kItemCount = static_cast<int>(ItemId::Count);
 struct ItemDef {
     const char* name;
     const char* desc;  // 2ぎょうまで
     int price;         // だんごやの ねだん (もん)
+    int badges;        // しるしが この かず あると だんごやに ならぶ
 };
 const ItemDef& itemDef(ItemId id);
 constexpr int kYakusouHeal = 20;   // やくそうで かいふくする HP
+constexpr int kOoYakusouHeal = 80;
+bool isDango(ItemId id);           // のやまの ちびがみに さしだす もの
+bool isMedicine(ItemId id);        // なかまを えらんで つかう くすり
+// くすりを つかう。きいたら true。note に けっか (「○○の HPが かいふくした！」 など)
+bool applyMedicine(ItemId id, Chibi& c, std::string& note);
 constexpr int kItemMax = 99;
 constexpr int kMoneyMax = 99999;
 
@@ -69,6 +76,13 @@ struct GameState {
 
     int& item(ItemId id) { return items[static_cast<int>(id)]; }
     int item(ItemId id) const { return items[static_cast<int>(id)]; }
+    // もっている どうぐ (ならびじゅん)
+    std::vector<ItemId> ownedItems() const {
+        std::vector<ItemId> v;
+        for (int i = 0; i < kItemCount; ++i)
+            if (items[i] > 0) v.push_back(static_cast<ItemId>(i));
+        return v;
+    }
     // おばばが わけてくれる (たりない ぶんだけ)。ふえたら true
     bool refillItems() {
         bool added = false;

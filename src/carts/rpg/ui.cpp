@@ -17,6 +17,12 @@ void cursor(Screen& s, int x, int y, uint32_t frame) {
     }
 }
 
+void statusBadge(Screen& s, int x, int y, Status st) {
+    if (st == Status::None) return;
+    const auto n = statusName(st);
+    s.roundRect(x, y, Screen::textWidth(n) + 6, 11, statusColor(st), mix(statusColor(st), 0, 6));
+    s.text(x + 3, y + 2, n, kWhite, kClear);
+}
 }  // namespace ui
 
 std::string expandName(std::string_view text, const std::string& name) {

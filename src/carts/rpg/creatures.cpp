@@ -76,27 +76,76 @@ int effectiveness(Type a, Type d) {
     return 100;
 }
 
+// ---------------------------------------------------------------- じょうたいへんか
+std::string_view statusName(Status s) {
+    switch (s) {
+        case Status::Poison: return "どく";
+        case Status::Burn: return "やけど";
+        case Status::Shock: return "しびれ";
+        case Status::Sleep: return "ねむり";
+        case Status::Chill: return "こごえ";
+        default: return "";
+    }
+}
+Color statusColor(Status s) {
+    switch (s) {
+        case Status::Poison: return hex(0xA050B8);
+        case Status::Burn: return hex(0xE06030);
+        case Status::Shock: return hex(0xC09010);
+        case Status::Sleep: return hex(0x7880A0);
+        case Status::Chill: return hex(0x4098C8);
+        default: return hex(0x808080);
+    }
+}
+bool statusImmune(Type t, Status s) {
+    switch (s) {
+        case Status::Poison: return t == Type::Metal || t == Type::Spirit;
+        case Status::Burn: return t == Type::Fire;
+        case Status::Shock: return t == Type::Thunder;
+        case Status::Sleep: return t == Type::Light;
+        case Status::Chill: return t == Type::Snow;
+        default: return false;
+    }
+}
+std::string moveNote(const MoveDef& m) {
+    if (m.status != Status::None)
+        return std::string(statusName(m.status)) + (m.effect == MoveEffect::Damage ? std::to_string(m.statusChance) + "%" : "");
+    if (m.priority > 0) return "せんこう";
+    if (m.sharp) return "きゅうしょ";
+    if (m.drain) return "すいとる";
+    switch (m.effect) {
+        case MoveEffect::LowerAtk: return "こうげき↓";
+        case MoveEffect::LowerDef: return "ぼうぎょ↓";
+        case MoveEffect::RaiseDef: return "ぼうぎょ↑";
+        case MoveEffect::RaiseAtk: return "こうげき↑";
+        case MoveEffect::RaiseSpd: return "すばやさ↑";
+        case MoveEffect::Heal: return "かいふく";
+        default: return "";
+    }
+}
+
 // ---------------------------------------------------------------- わざ
 const MoveDef& moveDef(MoveId m) {
     using E = MoveEffect;
+    using St = Status;
     static const MoveDef moves[] = {
         {"ごっつん", Type::Normal, 40, 100, E::Damage},
         {"なだめうた", Type::Normal, 0, 100, E::LowerAtk},
         {"あっかんべー", Type::Normal, 0, 100, E::LowerDef},
-        {"いろりび", Type::Fire, 40, 100, E::Damage},
+        {"いろりび", Type::Fire, 40, 100, E::Damage, St::Burn, 10},
         {"あまつぶ", Type::Water, 40, 100, E::Damage},
-        {"ささのは", Type::Grass, 45, 95, E::Damage},
+        {"ささのは", Type::Grass, 45, 95, E::Damage, St::None, 0, 0, true},
         {"ちょんちょん", Type::Wind, 35, 100, E::Damage},
         {"つむじかぜ", Type::Wind, 40, 100, E::Damage},
         {"どろだんご", Type::Earth, 30, 100, E::Damage},
         {"つめあと", Type::Normal, 40, 100, E::Damage},
         {"かくれんぼ", Type::Normal, 0, 100, E::RaiseDef},
         {"でんぐりがえし", Type::Earth, 35, 90, E::Damage},
-        {"かがりび", Type::Fire, 60, 95, E::Damage},
+        {"かがりび", Type::Fire, 60, 95, E::Damage, St::Burn, 10},
         {"せせらぎ", Type::Water, 60, 100, E::Damage},
         {"ふじづる", Type::Grass, 55, 100, E::Damage},
-        {"きつねび", Type::Fire, 75, 95, E::Damage},
-        {"ほむら", Type::Fire, 95, 85, E::Damage},
+        {"きつねび", Type::Fire, 75, 95, E::Damage, St::Burn, 20},
+        {"ほむら", Type::Fire, 95, 85, E::Damage, St::Burn, 20},
         {"たきおとし", Type::Water, 75, 95, E::Damage},
         {"みずばしら", Type::Water, 95, 85, E::Damage},
         {"このはまい", Type::Grass, 75, 95, E::Damage},
@@ -109,35 +158,51 @@ const MoveDef& moveDef(MoveId m) {
         {"ほたるび", Type::Light, 45, 100, E::Damage},
         {"ひかりのや", Type::Light, 75, 95, E::Damage},
         {"つきかげ", Type::Night, 45, 100, E::Damage},
-        {"やみうち", Type::Night, 75, 95, E::Damage},
+        {"やみうち", Type::Night, 75, 95, E::Damage, St::None, 0, 0, true},
         {"ひゅーどろ", Type::Spirit, 45, 100, E::Damage},
-        {"たたり", Type::Spirit, 80, 90, E::Damage},
-        {"かざきり", Type::Wind, 75, 95, E::Damage},
+        {"たたり", Type::Spirit, 80, 90, E::Damage, St::Poison, 20},
+        {"かざきり", Type::Wind, 75, 95, E::Damage, St::None, 0, 0, true},
         {"てんぐかぜ", Type::Wind, 95, 85, E::Damage},
         {"もうしん", Type::Earth, 70, 95, E::Damage},
         {"ばけばけ", Type::Night, 0, 100, E::LowerAtk},
-        {"ごろごろ", Type::Thunder, 40, 100, E::Damage},
-        {"いなびかり", Type::Thunder, 70, 95, E::Damage},
-        {"らいめい", Type::Thunder, 95, 85, E::Damage},
+        {"ごろごろ", Type::Thunder, 40, 100, E::Damage, St::Shock, 10},
+        {"いなびかり", Type::Thunder, 70, 95, E::Damage, St::Shock, 20},
+        {"らいめい", Type::Thunder, 95, 85, E::Damage, St::Shock, 30},
         {"ときのこえ", Type::Light, 60, 100, E::Damage},
-        {"どろなげ", Type::Earth, 55, 95, E::Damage},
-        {"おにのめん", Type::Spirit, 65, 95, E::Damage},
+        {"どろなげ", Type::Earth, 55, 95, E::Damage, St::Poison, 10},
+        {"おにのめん", Type::Spirit, 65, 95, E::Damage, St::Poison, 10},
         {"あうん", Type::Normal, 0, 100, E::RaiseDef},
         {"ししまい", Type::Normal, 85, 90, E::Damage},
         {"おいでおいで", Type::Normal, 0, 100, E::LowerAtk},
         {"かなづち", Type::Metal, 50, 100, E::Damage},
         {"たまはがね", Type::Metal, 85, 90, E::Damage},
-        {"たちかぜ", Type::Metal, 70, 95, E::Damage},
+        {"たちかぜ", Type::Metal, 70, 95, E::Damage, St::None, 0, 0, true},
         {"かがみがえし", Type::Metal, 0, 100, E::RaiseDef},
         {"はなふぶき", Type::Grass, 80, 95, E::Damage},
         {"かぐらまい", Type::Light, 80, 95, E::Damage},
-        {"あられ", Type::Snow, 40, 100, E::Damage},
+        {"あられ", Type::Snow, 40, 100, E::Damage, St::Chill, 10},
         {"ゆきだま", Type::Snow, 55, 100, E::Damage},
-        {"つららおとし", Type::Snow, 75, 95, E::Damage},
-        {"ふぶき", Type::Snow, 95, 85, E::Damage},
+        {"つららおとし", Type::Snow, 75, 95, E::Damage, St::Chill, 20},
+        {"ふぶき", Type::Snow, 95, 85, E::Damage, St::Chill, 20},
         {"ほしふり", Type::Night, 90, 85, E::Damage},
         {"ごらいこう", Type::Light, 95, 85, E::Damage},
         {"おおあめ", Type::Water, 70, 95, E::Damage},
+        {"こもりうた", Type::Normal, 0, 75, E::Status, St::Sleep, 100},
+        {"ゆめさそい", Type::Night, 0, 75, E::Status, St::Sleep, 100},
+        {"どくけむり", Type::Grass, 0, 90, E::Status, St::Poison, 100},
+        {"しびれきのこ", Type::Grass, 0, 85, E::Status, St::Shock, 100},
+        {"びりびり", Type::Thunder, 0, 90, E::Status, St::Shock, 100},
+        {"うずみび", Type::Fire, 0, 85, E::Status, St::Burn, 100},
+        {"しもばしら", Type::Snow, 0, 90, E::Status, St::Chill, 100},
+        {"ひなたぼっこ", Type::Light, 0, 100, E::Heal},
+        {"いずみのめぐみ", Type::Water, 0, 100, E::Heal},
+        {"おまつりさわぎ", Type::Normal, 0, 100, E::RaiseAtk},
+        {"やいばとぎ", Type::Metal, 0, 100, E::RaiseAtk},
+        {"はやあし", Type::Wind, 0, 100, E::RaiseSpd},
+        {"はやて", Type::Wind, 45, 100, E::Damage, St::None, 0, 1},
+        {"いだてん", Type::Normal, 45, 100, E::Damage, St::None, 0, 1},
+        {"すいあげる", Type::Grass, 60, 100, E::Damage, St::None, 0, 0, false, true},
+        {"たまくらい", Type::Spirit, 60, 100, E::Damage, St::None, 0, 0, false, true},
     };
     static_assert(std::size(moves) == static_cast<size_t>(MoveId::Count));
     return moves[static_cast<int>(m)];
@@ -145,6 +210,46 @@ const MoveDef& moveDef(MoveId m) {
 
 // ---------------------------------------------------------------- しゅぞく
 // しんかした すがたは まえの すがたの わざも おぼえている (やせいで でてきた とき用)
+namespace {
+// じょうたいへんか などの わざは タイプごとに きめて、みんなの おぼえる わざに たす。
+// しんかの かぞく (いちばん まえの すがた) ごとに 2とおり あって、おなじ タイプでも すこし ちがう
+void addTacticalMoves(std::vector<SpeciesDef>& v) {
+    using M = MoveId;
+    static const std::vector<LearnEntry> table[static_cast<size_t>(Type::Count)][2] = {
+        {{{12, M::Komoriuta}, {26, M::Idaten}}, {{15, M::Omatsurisawagi}, {28, M::Komoriuta}}},      // さと
+        {{{13, M::Uzumibi}, {30, M::Omatsurisawagi}}, {{17, M::Uzumibi}, {27, M::Hayaashi}}},        // ひ
+        {{{15, M::Izuminomegumi}}, {{18, M::Izuminomegumi}, {27, M::Omatsurisawagi}}},               // みず
+        {{{13, M::Shibirekinoko}, {26, M::Suiageru}}, {{13, M::Dokukemuri}, {26, M::Suiageru}}},     // き
+        {{{12, M::Hayate}, {25, M::Hayaashi}}, {{14, M::Hayaashi}, {24, M::Hayate}}},                // かぜ
+        {{{17, M::Omatsurisawagi}}, {{18, M::Dokukemuri}}},                                          // つち
+        {{{14, M::Biribiri}, {28, M::Hayaashi}}, {{18, M::Biribiri}, {28, M::Idaten}}},              // いかずち
+        {{{14, M::Shimobashira}, {29, M::Izuminomegumi}}, {{18, M::Shimobashira}, {30, M::Komoriuta}}}, // ゆき
+        {{{16, M::Yaibatogi}}, {{19, M::Yaibatogi}, {29, M::Idaten}}},                               // かね
+        {{{15, M::Hinatabokko}}, {{18, M::Hinatabokko}, {27, M::Hayaashi}}},                         // ひかり
+        {{{14, M::Yumesasoi}, {29, M::Hayate}}, {{18, M::Dokukemuri}, {30, M::Yumesasoi}}},          // よる
+        {{{15, M::Tamakurai}, {28, M::Yumesasoi}}, {{17, M::Tamakurai}, {27, M::Uzumibi}}},          // たま
+    };
+    std::vector<size_t> root(v.size());
+    for (size_t i = 0; i < v.size(); ++i) root[i] = i;
+    for (int pass = 0; pass < 3; ++pass)
+        for (size_t i = 0; i < v.size(); ++i)
+            if (v[i].evolvesTo != SpeciesId::None) root[static_cast<size_t>(v[i].evolvesTo)] = root[i];
+    int count[static_cast<size_t>(Type::Count)] = {};
+    std::vector<int> pick(v.size(), 0);
+    for (size_t i = 0; i < v.size(); ++i)
+        if (root[i] == i) pick[i] = count[static_cast<size_t>(v[i].type)]++ % 2;
+    for (size_t i = 0; i < v.size(); ++i) {
+        auto& learn = v[i].learn;
+        for (LearnEntry e : table[static_cast<size_t>(v[i].type)][pick[root[i]]]) {
+            auto taken = [&](int lv) { return std::any_of(learn.begin(), learn.end(), [&](const LearnEntry& o) { return o.level == lv; }); };
+            while (taken(e.level)) ++e.level;
+            learn.push_back(e);
+        }
+        std::stable_sort(learn.begin(), learn.end(), [](const LearnEntry& a, const LearnEntry& b) { return a.level < b.level; });
+    }
+}
+}  // namespace
+
 const SpeciesDef& speciesDef(SpeciesId s) {
     using M = MoveId;
     using S = SpeciesId;
@@ -587,7 +692,12 @@ const SpeciesDef& speciesDef(SpeciesId s) {
          {{1, M::Tackle}, {1, M::Oideoide}, {20, M::Aun}, {40, M::Mochitsuki}, {55, M::Shishimai}, {65, M::Hatsuhi}}},
     };
     static_assert(std::size(defs) == static_cast<size_t>(SpeciesId::Count));
-    return defs[static_cast<int>(s)];
+    static const std::vector<SpeciesDef> all = [] {
+        std::vector<SpeciesDef> v(std::begin(defs), std::end(defs));
+        addTacticalMoves(v);
+        return v;
+    }();
+    return all[static_cast<size_t>(s)];
 }
 
 // ---------------------------------------------------------------- のうりょく
@@ -747,14 +857,14 @@ void drawChibiBack(Screen& s, SpeciesId sp, int x, int y, int scale, Color solid
 }
 
 // ---------------------------------------------------------------- セーブ
-// 1 ぴき = "しゅぞく.レベル.けいけんち.HP.わざ1.わざ2.わざ3.わざ4"、なかまは ',' でつなぐ
+// 1 ぴき = "しゅぞく.レベル.けいけんち.HP.わざ1.わざ2.わざ3.わざ4.じょうたい" (じょうたいは あとから ふえた)、なかまは ',' でつなぐ
 std::string serializeParty(const std::vector<Chibi>& party) {
     std::string out;
     for (const auto& c : party) {
         char buf[96];
-        std::snprintf(buf, sizeof buf, "%d.%d.%d.%d.%d.%d.%d.%d", static_cast<int>(c.species), c.level, c.exp, c.hp,
+        std::snprintf(buf, sizeof buf, "%d.%d.%d.%d.%d.%d.%d.%d.%d", static_cast<int>(c.species), c.level, c.exp, c.hp,
                       static_cast<int>(c.moves[0]), static_cast<int>(c.moves[1]), static_cast<int>(c.moves[2]),
-                      static_cast<int>(c.moves[3]));
+                      static_cast<int>(c.moves[3]), static_cast<int>(c.status));
         if (!out.empty()) out += ',';
         out += buf;
     }
@@ -768,16 +878,16 @@ std::vector<Chibi> deserializeParty(const std::string& s, size_t max) {
         size_t end = s.find(',', i);
         if (end == std::string::npos) end = s.size();
         const std::string one = s.substr(i, end - i);
-        int v[8] = {};
+        int v[9] = {};
         int n = 0;
         size_t j = 0;
-        while (j <= one.size() && n < 8) {
+        while (j <= one.size() && n < 9) {
             size_t dot = one.find('.', j);
             if (dot == std::string::npos) dot = one.size();
             v[n++] = std::atoi(one.substr(j, dot - j).c_str());
             j = dot + 1;
         }
-        if (n == 8 && v[0] >= 0 && v[0] < static_cast<int>(SpeciesId::Count) && v[1] >= 1 && v[1] <= kMaxLevel) {
+        if (n >= 8 && v[0] >= 0 && v[0] < static_cast<int>(SpeciesId::Count) && v[1] >= 1 && v[1] <= kMaxLevel) {
             Chibi c;
             c.species = static_cast<SpeciesId>(v[0]);
             c.level = v[1];
@@ -788,6 +898,7 @@ std::vector<Chibi> deserializeParty(const std::string& s, size_t max) {
                     (m >= 0 && m < static_cast<int>(MoveId::Count)) ? static_cast<MoveId>(m) : MoveId::None;
             }
             c.hp = std::max(0, std::min(v[3], c.maxHp()));
+            if (c.hp > 0 && v[8] > 0 && v[8] < static_cast<int>(Status::Count)) c.status = static_cast<Status>(v[8]);
             out.push_back(c);
         }
         i = end + 1;
