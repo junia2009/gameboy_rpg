@@ -59,6 +59,11 @@ struct SpeciesDef {
     int evolveLevel = 0;                    // この レベルに なったら しんか
 };
 const SpeciesDef& speciesDef(SpeciesId s);
+// ずかんの ばんごう (docs/chibigami_zukan.md の No.、1〜kZukanSize)
+constexpr int kZukanSize = 200;
+int zukanNo(SpeciesId s);
+// その ばんごうの しゅぞく (まだ いない ばんごうは None)
+SpeciesId speciesAtZukan(int no);
 
 // ちびがみ 1 ひき
 struct Chibi {

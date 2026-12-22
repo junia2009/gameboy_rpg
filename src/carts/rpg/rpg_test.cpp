@@ -277,7 +277,8 @@ void run(Context& ctx) {
                                             "95u", "95v", "95w", "95x", "95y"};
         for (int i = 0; i < 50; ++i) ctx.play({{A, 2, 50, (i % 2) ? bfilm[i / 2] : nullptr}});
         ctx.play({{0, 0, 80, "92_after_trainer"}, {L, 2, 20, nullptr}, {A, 2, 80, "93_talk_again"}, {A, 2, 40, nullptr}, {A, 2, 40, nullptr}});
-        ctx.play({{S, 2, 20, nullptr}, {D, 2, 10, nullptr}, {D, 2, 10, nullptr}, {A, 2, 30, "94_card_after"}});
+        ctx.play({{S, 2, 20, nullptr}, {D, 2, 10, nullptr}, {D, 2, 10, nullptr}, {D, 2, 10, nullptr},
+                  {A, 2, 30, "94_card_after"}});
         ctx.play({{kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
     }
 
@@ -324,6 +325,10 @@ void run(Context& ctx) {
         for (int i = 0; i < 40; ++i) ctx.play({{A, 2, 50, i == 20 ? "b5_forest_battle_mid" : nullptr}});
         ctx.play({{0, 0, 300, "b6_after"}});
         ctx.play(Context::spamA(6, 60, "b7_after2"));
+        ctx.play({{S, 2, 20, nullptr}, {D, 2, 10, nullptr}, {D, 2, 10, nullptr}, {A, 2, 30, "b8_zukan"},
+                  {D, 2, 10, nullptr}, {A, 2, 20, "b9_zukan_homurako"}, {R, 2, 10, nullptr}, {R, 2, 10, nullptr},
+                  {R, 2, 10, nullptr}, {R, 2, 10, nullptr}, {R, 2, 10, nullptr}, {D, 2, 10, "b10_zukan_chunpi"},
+                  {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
     }
 
     if (!ctx.storage.count(kSaveKey)) ctx.fail("no save written");

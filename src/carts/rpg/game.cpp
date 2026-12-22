@@ -17,6 +17,27 @@ const ItemDef& itemDef(ItemId id) {
     return defs[static_cast<int>(id)];
 }
 
+namespace {
+// bitset<256> ⇔ 16しんすう 64もじ
+std::string bitsToHex(const std::bitset<256>& b) {
+    static const char* const kHex = "0123456789abcdef";
+    std::string out;
+    for (size_t i = 0; i < 256; i += 4)
+        out += kHex[(b[i] ? 1 : 0) | (b[i + 1] ? 2 : 0) | (b[i + 2] ? 4 : 0) | (b[i + 3] ? 8 : 0)];
+    while (!out.empty() && out.back() == '0') out.pop_back();
+    return out;
+}
+std::bitset<256> hexToBits(const std::string& s) {
+    std::bitset<256> b;
+    for (size_t k = 0; k < s.size() && k < 64; ++k) {
+        const char c = s[k];
+        const int v = (c >= '0' && c <= '9') ? c - '0' : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : 0;
+        for (int j = 0; j < 4; ++j) b[k * 4 + static_cast<size_t>(j)] = (v >> j) & 1;
+    }
+    return b;
+}
+}  // namespace
+
 std::string GameState::serialize() const {
     char buf[160];
     std::snprintf(buf, sizeof buf, "v=1;m=%d;x=%d;y=%d;d=%d;f=%u;t=%u", static_cast<int>(map), x, y,
@@ -24,7 +45,7 @@ std::string GameState::serialize() const {
     std::string it;
     for (int i = 0; i < kItemCount; ++i) it += (i ? "." : "") + std::to_string(items[i]);
     return std::string(buf) + ";p=" + serializeParty(party) + ";i=" + it + ";c=" + std::to_string(money) +
-           ";b=" + std::to_string(beaten) + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
+           ";b=" + std::to_string(beaten) + ";z=" + bitsToHex(seen) + "." + bitsToHex(caught) + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
 }
 
 bool GameState::deserialize(const std::string& s) {
@@ -56,6 +77,13 @@ bool GameState::deserialize(const std::string& s) {
     party = deserializeParty(kv["p"]);
     if (kv.count("c")) money = std::clamp(std::atoi(kv["c"].c_str()), 0, kMoneyMax);
     beaten = static_cast<uint32_t>(std::strtoul(kv["b"].c_str(), nullptr, 10));
+    {
+        const std::string& z = kv["z"];  // "みつけた.なかまにした" (ふるい セーブには ない)
+        const size_t dot = z.find('.');
+        seen = hexToBits(z.substr(0, dot));
+        caught = dot == std::string::npos ? std::bitset<256>() : hexToBits(z.substr(dot + 1));
+        for (const auto& c : party) own(c.species);
+    }
     {
         const std::string& it = kv["i"];  // "おだんご.やくそう" (ふるい セーブには ない)
         size_t j = 0;

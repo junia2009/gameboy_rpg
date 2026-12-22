@@ -1,6 +1,7 @@
 // やおよろず: ゲームの進行状況 (セーブデータ)
 #pragma once
 
+#include <bitset>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -54,6 +55,14 @@ struct GameState {
     uint32_t beaten = 0;      // うでくらべで かった ひと (trainerDef の ばんごうの ビット)
 
     bool beat(int trainer) const { return (beaten & (1u << trainer)) != 0; }
+
+    // ずかん (SpeciesId の ばんごうの ビット)
+    std::bitset<256> seen;    // みつけた
+    std::bitset<256> caught;  // なかまに した
+    void see(SpeciesId s) { seen.set(static_cast<size_t>(s)); }
+    void own(SpeciesId s) { see(s); caught.set(static_cast<size_t>(s)); }
+    bool hasSeen(SpeciesId s) const { return seen.test(static_cast<size_t>(s)); }
+    bool hasCaught(SpeciesId s) const { return caught.test(static_cast<size_t>(s)); }
 
     int& item(ItemId id) { return items[static_cast<int>(id)]; }
     int item(ItemId id) const { return items[static_cast<int>(id)]; }

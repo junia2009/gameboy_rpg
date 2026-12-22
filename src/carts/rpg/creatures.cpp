@@ -194,6 +194,19 @@ Chibi makeChibi(SpeciesId s, int level) {
     return c;
 }
 
+int zukanNo(SpeciesId s) {
+    // SpeciesId の じゅんばん
+    static const int no[] = {1, 4, 7, 159, 65, 36, 49, 2, 3, 5, 6, 8, 9, 160, 161, 66, 37, 50, 51};
+    static_assert(std::size(no) == static_cast<size_t>(SpeciesId::Count));
+    return no[static_cast<int>(s)];
+}
+
+SpeciesId speciesAtZukan(int n) {
+    for (int i = 0; i < static_cast<int>(SpeciesId::Count); ++i)
+        if (zukanNo(static_cast<SpeciesId>(i)) == n) return static_cast<SpeciesId>(i);
+    return SpeciesId::None;
+}
+
 bool canEvolve(const Chibi& c) {
     const auto& d = c.def();
     return d.evolvesTo != SpeciesId::None && c.level >= d.evolveLevel;

@@ -187,6 +187,7 @@ private:
         d.exp = c.exp;
     }
     void showFoe() {
+        g_.see(foes_[static_cast<size_t>(foe_)].species);
         syncDisp(kFoe);
         disp_[kFoe].visible = true;
         disp_[kFoe].drop = 0;
@@ -500,6 +501,7 @@ private:
             msg("やったね！\n" + n + "が なかまに なった！");
             call([this] { dango_ = 0; });
             g_.party.push_back(f);
+            g_.own(f.species);
             over_ = true;
             result_ = Result::Caught;
             push(Ev::End, 0);

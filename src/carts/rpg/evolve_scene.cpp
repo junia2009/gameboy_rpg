@@ -125,6 +125,7 @@ private:
             Chibi& m = cur();
             const std::string before(m.name());
             evolve(m);
+            g_.own(m.species);
             resultLines_ = {"おめでとう！ " + before + "は\n" + std::string(m.name()) + "に しんかした！"};
             for (const auto& l : m.def().learn) {
                 if (l.level != m.level) continue;

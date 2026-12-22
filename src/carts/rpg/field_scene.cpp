@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <vector>
 
 #include "../../core/console.h"
@@ -58,13 +59,14 @@ struct Actor {
     }
 };
 
-enum class Mode { Walk, Talk, Menu, Card, Party, Bag, Shop, Warp, Exclaim, Spotted, Choose, Sleep, Encounter };
+enum class Mode { Walk, Talk, Menu, Card, Party, Zukan, Bag, Shop, Warp, Exclaim, Spotted, Choose, Sleep, Encounter };
 enum class After {
     None, PushBack, AskReport, AskQuit, Quit, DoAction, ConfirmStarter, StartRival, AfterRival, StartTrainer
 };
 
-const char* const kMenuItems[] = {"なかま", "バッグ", "{N}", "レポート", "おわる", "とじる"};
-constexpr int kMenuCount = 6;
+const char* const kMenuItems[] = {"なかま", "バッグ", "ずかん", "{N}", "レポート", "おわる", "とじる"};
+constexpr int kMenuCount = 7;
+constexpr int kZukanRows = 10;  // ずかんの リストに みえる ぎょう
 
 class FieldScene final : public Scene {
 public:
@@ -113,6 +115,7 @@ public:
             case Mode::Talk: updateTalk(c); break;
             case Mode::Menu: updateMenu(c); break;
             case Mode::Party: updateParty(c); break;
+            case Mode::Zukan: updateZukan(c); break;
             case Mode::Bag: updateBag(c); break;
             case Mode::Shop: updateShop(c); break;
             case Mode::Spotted: updateSpotted(c); break;
@@ -214,6 +217,7 @@ public:
         if (mode_ == Mode::Card) drawCard(s);
         if (mode_ == Mode::Bag) { drawMenu(s); drawBag(s); }
         if (mode_ == Mode::Party) drawParty(s);
+        if (mode_ == Mode::Zukan) drawZukan(s);
         if (mode_ == Mode::Shop) drawShop(s);
         if (mode_ == Mode::Choose || (mode_ == Mode::Talk && after_ == After::ConfirmStarter)) drawChoose(s);
         if (mode_ == Mode::Encounter) {
@@ -630,6 +634,7 @@ private:
                 if (msg_.answerYes()) {
                     const SpeciesId sp = kStarters[static_cast<size_t>(chooseSel_)];
                     g_.party = {makeChibi(sp, 5)};
+                    g_.own(sp);
                     c.audio().play(cry(sp));
                     Lines l = {"{N}は " + std::string(speciesDef(sp).name) + "と\nであった！"};
                     for (const auto& x : starterChosenLines(sp)) l.push_back(x);
@@ -775,19 +780,115 @@ private:
                 else { mode_ = Mode::Party; partySel_ = 0; partyForItem_ = false; partyNoteT_ = 0; }
                 break;
             case 1: mode_ = Mode::Bag; break;
-            case 2: mode_ = Mode::Card; break;
-            case 3:
+            case 2: mode_ = Mode::Zukan; break;
+            case 3: mode_ = Mode::Card; break;
+            case 4:
                 openTalk({"いままでの ぼうけんを\nレポートに かきますか？"}, true);
                 after_ = After::AskReport;
                 break;
-            case 4:
+            case 5:
                 openTalk({"ゲームを おわって\nうりぼーいの メニューに もどる？",
                           "レポートに かいていない ぶんは\nきえてしまうよ。 いい？"},
                          true);
                 after_ = After::AskQuit;
                 break;
-            case 5: mode_ = Mode::Walk; break;
+            case 6: mode_ = Mode::Walk; break;
         }
+    }
+
+    // ------------------------------------------------------------ ずかん
+    void updateZukan(Console& c) {
+        Input& in = c.input();
+        int sel = zukanSel_;
+        if (in.repeat(kUp)) sel -= 1;
+        if (in.repeat(kDown)) sel += 1;
+        if (in.repeat(kLeft)) sel -= kZukanRows;
+        if (in.repeat(kRight)) sel += kZukanRows;
+        sel = std::clamp(sel, 0, kZukanSize - 1);
+        if (sel != zukanSel_) {
+            zukanSel_ = sel;
+            c.audio().play(uri::sfx::cursor());
+        }
+        if (zukanSel_ < zukanTop_) zukanTop_ = zukanSel_;
+        if (zukanSel_ >= zukanTop_ + kZukanRows) zukanTop_ = zukanSel_ - kZukanRows + 1;
+        if (in.pressed(kB) || in.pressed(kStart)) {
+            c.audio().play(uri::sfx::cancel());
+            mode_ = Mode::Menu;
+        } else if (in.pressed(kA)) {
+            const SpeciesId sp = speciesAtZukan(zukanSel_ + 1);
+            if (sp != SpeciesId::None && g_.hasSeen(sp)) c.audio().play(cry(sp));
+        }
+    }
+
+    void drawZukan(Screen& s) const {
+        s.gradientV(0, 0, kScreenW, kScreenH, hex(0xC84838), hex(0x983028));
+        int seen = 0, caught = 0;
+        for (int i = 0; i < static_cast<int>(SpeciesId::Count); ++i) {
+            seen += g_.hasSeen(static_cast<SpeciesId>(i));
+            caught += g_.hasCaught(static_cast<SpeciesId>(i));
+        }
+        s.text(10, 7, "ちびがみ ずかん", kWhite, hex(0x702018));
+        const std::string cnt = "みつけた" + std::to_string(seen) + " なかま" + std::to_string(caught);
+        s.text(kScreenW - 10 - Screen::textWidth(cnt), 7, cnt, hex(0xFFE8C0), hex(0x702018));
+
+        // うえ: えと せつめい
+        const SpeciesId sp = speciesAtZukan(zukanSel_ + 1);
+        const bool isSeen = sp != SpeciesId::None && g_.hasSeen(sp);
+        const bool isCaught = sp != SpeciesId::None && g_.hasCaught(sp);
+        ui::window(s, 4, 22, kScreenW - 8, 128);
+        s.roundRect(12, 30, 80, 80, hex(0xE8F0E0), hex(0xB8C0A8));
+        if (isSeen) drawChibi(s, sp, 20, 38, 2, false, isCaught ? kClear : hex(0x506050));
+        char no[24];
+        std::snprintf(no, sizeof no, "No.%03d", zukanSel_ + 1);
+        s.text(102, 32, no, ui::kText, ui::kTextShadow);
+        if (isSeen) {
+            const SpeciesDef& d = speciesDef(sp);
+            s.text(160, 32, d.name, ui::kText, ui::kTextShadow);
+            const int tw = Screen::textWidth(typeName(d.type)) + 12;
+            s.roundRect(102, 48, tw, 14, typeColor(d.type), mix(typeColor(d.type), 0, 6));
+            s.text(108, 51, typeName(d.type), kWhite, kClear);
+            if (isCaught) {
+                s.text(16, 118, d.about, ui::kText, kClear, 14);
+                if (d.evolvesTo != SpeciesId::None)
+                    s.text(102, 72, "Lv" + std::to_string(d.evolveLevel) + "で しんか", hex(0x807870), kClear);
+                else
+                    s.text(102, 72, "しんか しない", hex(0x807870), kClear);
+            } else {
+                s.text(16, 118, "まだ なかまに していない。", hex(0x807870), kClear);
+            }
+        } else {
+            s.text(160, 32, "？？？", ui::kText, ui::kTextShadow);
+            s.text(16, 118, "まだ みつけていない。", hex(0x807870), kClear);
+        }
+
+        // した: リスト
+        const int ly = 154;
+        ui::window(s, 4, ly, kScreenW - 8, kScreenH - ly - 4);
+        for (int r = 0; r < kZukanRows; ++r) {
+            const int i = zukanTop_ + r;
+            if (i >= kZukanSize) break;
+            const int y = ly + 9 + r * 12;
+            const SpeciesId e = speciesAtZukan(i + 1);
+            std::snprintf(no, sizeof no, "%03d", i + 1);
+            const bool on = i == zukanSel_;
+            if (on) s.fillRect(10, y - 2, kScreenW - 20, 12, hex(0xF8E0B0));
+            s.text(34, y, no, ui::kText, kClear);
+            const bool es = e != SpeciesId::None && g_.hasSeen(e);
+            s.text(66, y, es ? std::string(speciesDef(e).name) : std::string("ーーーーー"), es ? ui::kText : hex(0xA8A0A0), kClear);
+            if (e != SpeciesId::None && g_.hasCaught(e)) {
+                // なかまの しるし (おだんご)
+                s.hline(164, y + 4, 28, hex(0x8A5A38));
+                s.fillRect(168, y + 1, 6, 6, hex(0xF0A0B0));
+                s.fillRect(175, y + 1, 6, 6, hex(0xF8E8A0));
+                s.fillRect(182, y + 1, 6, 6, hex(0x90D070));
+            }
+            if (on) ui::cursor(s, 14, y, frame_);
+        }
+        // スクロールバー
+        const int bh = (kZukanRows * 12) * kZukanRows / kZukanSize + 4;
+        const int by = ly + 8 + (kZukanRows * 12 - bh) * zukanTop_ / (kZukanSize - kZukanRows);
+        s.fillRect(kScreenW - 14, ly + 8, 3, kZukanRows * 12, hex(0xE0D0B8));
+        s.fillRect(kScreenW - 14, by, 3, bh, ui::kFrame);
     }
 
     void drawMenu(Screen& s) const {
@@ -1145,6 +1246,7 @@ private:
     int turnT_ = 0;
     int bumpT_ = 0;
     int menuSel_ = 0;
+    int zukanSel_ = 0, zukanTop_ = 0;
     int bannerT_ = 0;
     int exclaimT_ = 0;
     int exclaimNpc_ = -1;
