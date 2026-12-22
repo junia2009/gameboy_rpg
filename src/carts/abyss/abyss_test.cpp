@@ -1,5 +1,6 @@
 #include "../../platform/native/cart_test.h"
 #include "tides.h"
+#include "forest.h"
 
 namespace uri::abyss {
 namespace {
@@ -284,6 +285,46 @@ void run(test::Context& ctx) {
     dock();
     press(kRight,38); press(kA,45); press(kA); press(0,4250);
     if(ctx.storage[key]!="0 540 0 0 0 0 15 3") ctx.fail("lost lab progress on rescue");
+    Forest check;
+    Input buttons;
+    check.x=160;
+    buttons.latch(kA);
+    for(int j=0;j<100;++j) check.step(buttons,true);
+    if(check.found || check.scan || !check.solid(282,96)) ctx.fail("forest light gate");
+    check.found=2; check.x=698; check.y=180;
+    buttons.latch(kL); check.step(buttons,false);
+    buttons.latch(0); check.step(buttons,false);
+    buttons.latch(kL);
+    if(check.step(buttons,false)!=5 || check.awake) ctx.fail("early echo");
+    // A completed nine-field LAB save starts with an empty forest journal.
+    ctx.console.setPower(false);
+    ctx.storage[key]="0 540 0 0 0 0 15 3 3";
+    if(!ctx.bootCart("ABYSS")) return;
+    auto descend=[&]() {
+        dock();
+        press(kRight,80,2,"forest_hatch");
+        press(kDown);
+    };
+    descend();
+    press(kRight,62); press(kA,90);
+    press(kB,1,55,"forest_bell"); press(kA,35);
+    press(kSelect,1,4,"forest_page"); press(kB);
+    press(kR,1,125);
+    Log grove;
+    grove.read(ctx.storage[key]);
+    if(grove.forest!=1 || grove.phase!=3) ctx.fail("forest checkpoint "+grove.encode());
+    ctx.console.setPower(false);
+    if(!ctx.bootCart("ABYSS")) return;
+    descend();
+    press(kB); press(kRight,62); press(kUp,27); press(kRight,123,75,"forest_moth");
+    press(kA,35); press(kDown,42); press(kRight,146);
+    press(kL); press(kL); press(kA,35);
+    press(kL,1,60,"forest_pulse"); press(kL,1,5,"forest_awake"); press(kA,35);
+    press(kSelect,1,2,"forest_final"); press(kB);
+    press(kStart,1,3,"forest_back"); press(kR,1,125);
+    Log full;
+    full.read(ctx.storage[key]);
+    if(full.forest!=3 || full.lab!=3 || full.tides!=15) ctx.fail("forest finale "+full.encode());
     ctx.storage[key]="7 380";
     ctx.console.setPower(false);
     if (!ctx.bootCart("ABYSS")) return;

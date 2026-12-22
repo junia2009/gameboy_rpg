@@ -82,9 +82,12 @@ struct Laboratory {
         }
         return 0;
     }
+    bool hatch() const { return stage==3 && room==2 && !reading && x>=156; }
     const char* hint(bool light) const {
         if(reading) return "A とじる";
         if(tuning) return reply?"ひかる じゅんばんを おぼえよう":"じゅうじキーで くりかえす  B やめる";
+        if(hatch()) return "↓ さかさのもりへ もぐる";
+        if(stage==3 && room==2 && !near()) return "→ こどもを おって みぎへ";
         if(stage>room) return near()?"A きろくを よむ":room<2?"→ つぎの へやへ":"R きかんして ほぞん";
         if(room==2) return bond?"→ そとまで ゆっくり みちびこう":light?"B で ライトを けそう":
             std::abs(x-child)<=38?"L で よびかける":"← こどもの そばへ";
@@ -144,7 +147,12 @@ struct Laboratory {
                 oval(s,u,171+i%3*4,4,6,navy);
                 s.pset(u,169+i%3*4,c);
             }
-            if(stage==3) hatchling(s,172+int(15*std::sin(t*.03)),104,t);
+            if(stage==3) {
+                int u=std::min(194,x+54);
+                hatchling(s,u,105+int(74*std::max(0.,std::sin(t*.03)))*(u==194),t);
+                s.fillRect(160,198,56,16,navy);
+                s.text(183,201,"↓",gold);
+            }
             else hatchling(s,child,122+int(4*std::sin(t*.05)),t);
         }
         for(int i=0;i<240;i+=12) s.fillRect(i,208,8,5,blue);

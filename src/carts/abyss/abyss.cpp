@@ -2,7 +2,7 @@
 #include "../../core/console.h"
 #include "waters.h"
 #include "tides.h"
-#include "laboratory.h"
+#include "forest.h"
 #include <cstdio>
 
 namespace uri::abyss {
@@ -71,6 +71,7 @@ class Voyage final : public Scene {
     Dive d;
     Survey survey;
     Laboratory lab;
+    Forest forest;
     bool dockable() const {
         return survey.phase==3 && survey.close(d) && !d.returning && (survey.done || (log.tides&8));
     }
@@ -86,7 +87,8 @@ class Voyage final : public Scene {
             if(survey.done) log.tides|=1<<survey.phase;
             log.phase=before!=log.forecasts()?3:(survey.phase+1)%log.forecasts();
             log.lab=lab.stage;
-            if(log.lab && log.lab<3 && survey.phase==3) log.phase=3;
+            log.forest=forest.found;
+            if(log.lab && log.forest<3 && survey.phase==3) log.phase=3;
             log.notes=d.notes;
             log.rare|=d.rare;
             log.found|=d.scans;
@@ -135,7 +137,39 @@ public:
             if (in.repeat(kLeft|kUp)) index=(index+count+mysteryCount-1)%(count+mysteryCount);
             return;
         }
+        if(page==Page::Dive && forest.inside) {
+            if(forest.book) {
+                if(in.pressed(kSelect|kB)) forest.book=false;
+                else if(in.pressed(kLeft|kRight)) forest.entry=(forest.entry+(in.pressed(kLeft)?2:1))%3;
+                return;
+            }
+            if(in.pressed(kSelect)) {
+                forest.book=true;
+                forest.entry=std::max(0,forest.found-1);
+                return;
+            }
+            if(in.pressed(kStart|kR)) {
+                forest.inside=false;
+                d.returning=in.pressed(kR);
+                lab.inside=!d.returning;
+                c.audio().playMusic(d.returning?&tide:&echo);
+                return;
+            }
+            if(in.pressed(kB) && d.battery>0) d.light=!d.light;
+            if(d.light && --d.battery<=0) d.light=false;
+            if(--d.oxygen<=0) { forest.inside=false; finish(c); return; }
+            int result=forest.step(in,d.light);
+            if(result==4) c.audio().play({{0,{0,330,660,.35f,.25f,Wave::Pulse25}}});
+            else if(result) c.audio().play(result==5?sfx::buzz():sfx::loadDone());
+            return;
+        }
         if(page==Page::Dive && lab.inside) {
+            if(lab.hatch() && in.pressed(kDown)) {
+                lab.inside=false;
+                forest.enter();
+                c.audio().playMusic(&abyssal);
+                return;
+            }
             if(in.pressed(kStart|kR)) {
                 lab.inside=false;
                 d.returning=in.pressed(kR);
@@ -168,7 +202,7 @@ public:
                 if (page==Page::Title) c.goToMenu();
                 else page=Page::Title;
             } else if (in.pressed(kA|kStart)) {
-                d.launch(log); lab=Laboratory{log.lab}; survey=Survey{log.phase}; toast=0; page=Page::Dive;
+                d.launch(log); lab=Laboratory{log.lab}; forest=Forest{log.forest}; survey=Survey{log.phase}; toast=0; page=Page::Dive;
                 c.audio().play(sfx::confirm());
             }
             return;
@@ -268,7 +302,8 @@ public:
             center(s,14,b,f.color);
             center(s,36,"ABYSS",ice,5);
             if(log.phase==3 && saved) {
-                std::snprintf(b,sizeof b,"L ラボに はいる   LOG %d/3",log.lab);
+                if(log.lab==3) std::snprintf(b,sizeof b,"ラボの おく ↓ さかさのもり %d/3",log.forest);
+                else std::snprintf(b,sizeof b,"L ラボに はいる   LOG %d/3",log.lab);
                 center(s,86,b,ice);
             } else center(s,86,saved?f.record:f.hint,ice);
             Survey{log.phase}.paint(s,120,148,t,true,saved?240:0);
@@ -311,7 +346,10 @@ public:
             sea(s,0,t,0,log.phase);
             center(s,35,rescued?"RESCUED":log.complete()?"COMPLETE":"SURFACED",ice,2);
             auto& f=tides[log.phase];
-            if(!rescued && lab.stage) {
+            if(!rescued && lab.stage==3 && survey.phase==3) {
+                std::snprintf(b,sizeof b,"さかさのもり %d/3   %s",log.forest,log.forest?"ほぞんしたよ":"ラボの おくへ");
+                center(s,68,b,ice);
+            } else if(!rescued && lab.stage && survey.phase==3) {
                 std::snprintf(b,sizeof b,"LAB LOG %d/3   %s",lab.stage,lab.stage==3?"うみに かえった！":"ほぞんしたよ");
                 center(s,68,b,ice);
             } else if(!rescued && survey.done) center(s,68,survey.event().record,ice);
@@ -339,6 +377,7 @@ public:
             center(s,245,b,gold);
             return;
         }
+        if(forest.inside) { forest.draw(s,d); return; }
         if(lab.inside) { lab.draw(s,d,t); return; }
         if (d.cave.id>=0) { cavernView(s,d); return; }
         if (d.returning) {
