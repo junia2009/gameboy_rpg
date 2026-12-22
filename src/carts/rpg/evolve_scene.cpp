@@ -92,7 +92,7 @@ public:
             const int t16 = std::clamp(16 - std::abs(anim_ - kFlashFrames / 2) * 16 / (kFlashFrames / 2), 0, 16);
             s.blendRect(0, 0, kScreenW, kScreenH, hex(0xFFFFFF), t16);
         } else {
-            drawChibi(s, c.species, kSpriteX, kSpriteY, kScale);
+            drawChibi(s, c.species, kSpriteX, kSpriteY, kScale, false, kClear, 1 << 20, c.kira);
         }
         if (learn_.active()) learn_.draw(s, t_);
         else box_.draw(s, t_);
@@ -133,7 +133,7 @@ private:
             Chibi& m = cur();
             const std::string before(m.name());
             evolve(m);
-            g_.own(m.species);
+            g_.own(m);
             resultLines_ = {"おめでとう！ " + before + "は\n" + std::string(m.name()) + "に しんかした！"};
             pending_.clear();
             for (const auto& l : m.def().learn)

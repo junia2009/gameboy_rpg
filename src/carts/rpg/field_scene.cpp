@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <vector>
 
 #include "../../core/console.h"
@@ -106,6 +107,8 @@ public:
 
     void update(Console& c) override {
         ++g_.playFrames;
+        now_ = c.localTime();
+        g_.tod = todOf(now_.tm_hour);
         // ばしょの きょく (バトルに はいる ときは バトルの きょく)
         if (mode_ != Mode::Encounter) c.audio().playMusic(&music::forMap(g_.map));
         ++frame_;
@@ -219,6 +222,27 @@ public:
                     }
                     break;
             }
+        }
+
+        if (hasSky(g_.map)) {
+            std::vector<Light> lights;
+            if (g_.tod == Tod::Night || g_.tod == Tod::Evening) {
+                for (const auto& b : map_->buildings) {
+                    const int by = (b.y + b.h) * kTile - camY;
+                    lights.push_back({(b.x + b.doorCol) * kTile + 8 - camX, by - 8, 38, 8});
+                    for (int k = 0; k < b.w; ++k)  // まどの あかり
+                        if (k != b.doorCol && k % 2 != b.doorCol % 2) lights.push_back({(b.x + k) * kTile + 8 - camX, by - 11, 16, 9});
+                }
+                for (const auto& p : map_->props)
+                    if (p.kind == PropKind::Stall || p.kind == PropKind::Hokora)
+                        lights.push_back({p.x * kTile + 8 - camX, p.y * kTile + 4 - camY, 34, 8});
+                for (const auto& L : map_->legends)
+                    if (legendHere(L)) lights.push_back({L.x * kTile + 8 - camX, L.y * kTile - camY, 36, 8});
+                lights.push_back({player_.px() + 8 - camX, player_.py() + 6 - camY, 40, 4});  // ちょうちん
+            }
+            drawTod(s, g_.tod, lights, 0, 0, kScreenW, kScreenH);
+            if (g_.tod == Tod::Night && g_.map != MapId::Shirayuki && g_.map != MapId::Yukimi && g_.map != MapId::FireMt)
+                drawFireflies(s, camX, camY, frame_);
         }
 
         // 「！」
@@ -533,14 +557,16 @@ private:
         const char here = tile(player_.x, player_.y);
         if (map_->encounters.empty() || (here != '"' && here != 'Q' && here != 'g' && here != 'J' && here != 'E') || !g_.partyAlive()) return;
         if (rand() % 100 >= 12) return;
+        const auto table = encountersAt(g_.map, g_.tod);
         int total = 0;
-        for (const auto& e : map_->encounters) total += e.weight;
+        for (const auto& e : table) total += e.weight;
         int r = static_cast<int>(rand() % static_cast<uint32_t>(total));
-        for (const auto& e : map_->encounters) {
+        for (const auto& e : table) {
             if ((r -= e.weight) >= 0) continue;
             const int lv = e.minLevel + static_cast<int>(rand() % static_cast<uint32_t>(e.maxLevel - e.minLevel + 1));
             BattleSetup b;
             b.enemies = {makeChibi(e.species, lv)};
+            b.enemies[0].kira = rand() % kKiraRate == 0;
             startBattle(c, b);
             return;
         }
@@ -550,6 +576,7 @@ private:
         pendingBattle_ = b;
         BattleSetup& p = pendingBattle_;
         p.map = g_.map;
+        p.tod = hasSky(g_.map) ? g_.tod : Tod::Day;
         const bool magatsu = p.trainerName.rfind("まがつしゅう", 0) == 0;
         if (!p.trainer) p.kind = p.legendBit >= 0 ? BattleKind::Legend : BattleKind::Wild;
         else if (p.trainerId == kTrainerYasomaga) p.kind = BattleKind::Last;
@@ -780,11 +807,14 @@ private:
         ++sleepT_;
         if (sleepT_ <= 16) fade_ = sleepT_;
         if (sleepT_ == 20) c.audio().play(sfx::save());
-        if (sleepT_ == 90) g_.set(kFlagDay2);
+        if (sleepT_ == 90) {
+            firstNight_ = !g_.has(kFlagDay2);
+            g_.set(kFlagDay2);
+        }
         if (sleepT_ > 90) fade_ = std::max(0, 16 - (sleepT_ - 90));
         if (sleepT_ >= 106) {
             fade_ = 0;
-            openTalk({"{N}は ぐっすり ねむった。", "…あさに なった！"});
+            openTalk({"{N}は ぐっすり ねむった。", firstNight_ ? "…あさに なった！" : "からだが かるく なった！"});
         }
     }
 
@@ -882,7 +912,11 @@ private:
         }
         if (zukanSel_ < zukanTop_) zukanTop_ = zukanSel_;
         if (zukanSel_ >= zukanTop_ + kZukanRows) zukanTop_ = zukanSel_ - kZukanRows + 1;
-        if (in.pressed(kB) || in.pressed(kStart)) {
+        const SpeciesId cur = speciesAtZukan(zukanSel_ + 1);
+        if (in.pressed(kStart) && cur != SpeciesId::None && g_.kira.test(static_cast<size_t>(cur))) {
+            zukanKira_ = !zukanKira_;
+            c.audio().play(uri::sfx::confirm());
+        } else if (in.pressed(kB) || in.pressed(kStart)) {
             c.audio().play(uri::sfx::cancel());
             mode_ = Mode::Menu;
         } else if (in.pressed(kA)) {
@@ -908,7 +942,14 @@ private:
         const bool isCaught = sp != SpeciesId::None && g_.hasCaught(sp);
         ui::window(s, 4, 22, kScreenW - 8, 128);
         s.roundRect(12, 30, 80, 80, hex(0xE8F0E0), hex(0xB8C0A8));
-        if (isSeen) drawChibi(s, sp, 20, 38, 2, false, isCaught ? kClear : hex(0x506050));
+        if (isSeen) {
+            const bool hasKira = g_.kira.test(static_cast<size_t>(sp));
+            drawChibi(s, sp, 20, 38, 2, false, isCaught ? kClear : hex(0x506050), 1 << 20, hasKira && zukanKira_);
+            if (hasKira) {
+                ui::star(s, 14, 32);
+                s.text(102, 90, "START:いろを かえる", hex(0xB08020), kClear);
+            }
+        }
         char no[24];
         std::snprintf(no, sizeof no, "No.%03d", zukanSel_ + 1);
         s.text(102, 32, no, ui::kText, ui::kTextShadow);
@@ -946,6 +987,7 @@ private:
             s.text(34, y, no, ui::kText, kClear);
             const bool es = e != SpeciesId::None && g_.hasSeen(e);
             s.text(66, y, es ? std::string(speciesDef(e).name) : std::string("ーーーーー"), es ? ui::kText : hex(0xA8A0A0), kClear);
+            if (e != SpeciesId::None && g_.kira.test(static_cast<size_t>(e))) ui::star(s, 152, y);
             if (e != SpeciesId::None && g_.hasCaught(e)) {
                 // なかまの しるし (おだんご)
                 s.hline(164, y + 4, 28, hex(0x8A5A38));
@@ -971,6 +1013,16 @@ private:
             s.text(x + 22, y + 11 + i * 18, label, ui::kText, ui::kTextShadow);
         }
         ui::cursor(s, x + 10, y + 11 + menuSel_ * 18, frame_);
+        // とけい
+        char clock[16];
+        std::snprintf(clock, sizeof clock, "%d:%02d", now_.tm_hour, now_.tm_min);
+        const std::string tm = std::string(todName(g_.tod)) + " " + clock;
+        ui::window(s, 4, 4, 100, 28);
+        const bool dark = g_.tod == Tod::Night;
+        const Color body = dark ? hex(0xF8E080) : g_.tod == Tod::Evening ? hex(0xF07838) : hex(0xF8B030);
+        s.roundRect(13, 12, 12, 12, body, body);
+        if (dark) s.roundRect(17, 10, 10, 11, hex(0xFFF8EC), hex(0xFFF8EC));
+        s.text(32, 14, tm, ui::kText, ui::kTextShadow);
     }
 
     void updateParty(Console& c) {
@@ -1217,6 +1269,7 @@ private:
             const bool on = boxCol_ == 1 && boxSel_[1] == i;
             if (on) s.fillRect(126, y - 2, kScreenW - 136, 12, hex(0xF8E0B0));
             s.text(142, y, m.name(), ui::kText, kClear);
+            if (m.kira) ui::star(s, 144 + Screen::textWidth(m.name()), y);
             const std::string lv = "Lv" + std::to_string(m.level);
             s.text(kScreenW - 14 - Screen::textWidth(lv), y, lv, hex(0x807870), kClear);
             if (on) ui::cursor(s, 130, y, frame_);
@@ -1228,7 +1281,8 @@ private:
         if (boxCol_ == 0 && !g_.party.empty()) m = &g_.party[static_cast<size_t>(boxSel_[0])];
         if (boxCol_ == 1 && !g_.box.empty()) m = &g_.box[static_cast<size_t>(boxSel_[1])];
         if (m) {
-            drawChibi(s, m->species, 14, dy + 10, 2);
+            drawChibi(s, m->species, 14, dy + 10, 2, false, kClear, 1 << 20, m->kira);
+            if (m->kira) ui::star(s, 74, dy + 12);
             s.text(88, dy + 14, std::string(m->name()) + "  Lv" + std::to_string(m->level), ui::kText, ui::kTextShadow);
             const int tw = Screen::textWidth(typeName(m->def().type)) + 12;
             s.roundRect(88, dy + 30, tw, 14, typeColor(m->def().type), mix(typeColor(m->def().type), 0, 6));
@@ -1459,7 +1513,8 @@ private:
             s.roundRect(6, y, kScreenW - 12, 28, from ? hex(0xD8ECFF) : sel ? hex(0xFFF4D8) : hex(0xF4ECDC),
                         sel ? ui::kAccent : from ? hex(0x5888C8) : hex(0xB8A888));
             if (sel && swapFrom_ >= 0) ui::cursor(s, 1, y + 10, frame_);
-            drawChibi(s, m.species, 8, y - 3, 1);
+            drawChibi(s, m.species, 8, y - 3, 1, false, kClear, 1 << 20, m.kira);
+            if (m.kira) ui::star(s, 34, y + 2);
             s.text(44, y + 4, m.name(), ui::kText, ui::kTextShadow);
             s.text(124, y + 4, "Lv" + std::to_string(m.level), ui::kText, ui::kTextShadow);
             ui::statusBadge(s, 44, y + 15, m.status);
@@ -1639,12 +1694,15 @@ private:
     int shopSel_ = 0, shopQty_ = 1, shopNoteT_ = 0;
     bool shopQtyMode_ = false;
     std::string shopNote_;
+    std::tm now_{};
+    bool firstNight_ = false;
     int encT_ = 0, sleepT_ = 0, chooseSel_ = 0, partySel_ = 0, bagSel_ = 0, partyNoteT_ = 0;
     bool partyForItem_ = false;
     int partyItem_ = 0;           // つかう くすり (ItemId)
     bool partyItemDone_ = false;  // さいごの 1つを つかった
     std::string partyNote_;
     bool bannerNext_ = false;
+    bool zukanKira_ = true;
     const MapDef* map_ = nullptr;
     Actor player_;
     std::vector<Actor> npcs_;

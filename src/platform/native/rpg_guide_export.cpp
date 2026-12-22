@@ -4,6 +4,7 @@
 //   out_dir/maps/<n>.ppm   マップ ぜんたいの え (16px = 1マス)
 //   out_dir/chibi/<n>.ppm  ちびがみ (32x32, はいけいは 0xFF00FF)
 //   out_dir/back/<n>.ppm   ちびがみの うしろすがた
+//   out_dir/kira/<n>.ppm   きらめく ちびがみ
 //   out_dir/look/<n>.ppm   ひとの すがた (16x20)
 //   マップの えには ひとと でんせつを かかない (こうりゃくぼんの HTML が うえに かさねる)
 // できた ファイルは tools/guide/build_guide.py が PNG と HTML に する。
@@ -132,7 +133,7 @@ std::string talkOf(TalkFn fn) {
 int main(int argc, char** argv) {
     const std::string out = argc > 1 ? argv[1] : "guide_out";
     namespace fs = std::filesystem;
-    for (const char* d : {"maps", "chibi", "back", "look"}) fs::create_directories(fs::path(out) / d);
+    for (const char* d : {"maps", "chibi", "back", "look", "kira"}) fs::create_directories(fs::path(out) / d);
 
     std::string j = "{\n";
     // タイプ
@@ -179,6 +180,8 @@ int main(int argc, char** argv) {
         j += "]}";
         writePpm(out + "/chibi/" + std::to_string(s) + ".ppm", capture(32, 32, [&](Screen& sc) { drawChibi(sc, sp, 0, 0, 1); }));
         writePpm(out + "/back/" + std::to_string(s) + ".ppm", capture(32, 32, [&](Screen& sc) { drawChibiBack(sc, sp, 0, 0, 1); }));
+        writePpm(out + "/kira/" + std::to_string(s) + ".ppm",
+                 capture(32, 32, [&](Screen& sc) { drawChibi(sc, sp, 0, 0, 1, false, kClear, 1 << 20, true); }));
     }
     j += "],\n";
     // ひとの すがた
@@ -202,6 +205,14 @@ int main(int argc, char** argv) {
     for (size_t b = 0; b < badges().size(); ++b)
         j += std::string(b ? "," : "") + "{\"trainer\":" + std::to_string(badges()[b].trainer) + ",\"name\":" +
              esc(badges()[b].name) + ",\"type\":" + std::to_string(I(badges()[b].type)) + "}";
+    j += "],\n";
+    // じかんで あらわれる おきゃくさん [マップ, じかんたい, ちびがみ, Lv, Lv]
+    j += "\"guests\":[";
+    for (size_t k = 0; k < todGuests().size(); ++k) {
+        const auto& q = todGuests()[k];
+        j += std::string(k ? "," : "") + "[" + std::to_string(I(q.map)) + "," + std::to_string(I(q.tod)) + "," + std::to_string(I(q.species)) +
+             "," + std::to_string(q.minLevel) + "," + std::to_string(q.maxLevel) + "]";
+    }
     j += "],\n";
     // マップ
     j += "\"maps\":[";

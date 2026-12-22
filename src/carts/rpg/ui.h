@@ -23,6 +23,7 @@ constexpr Color kAccent = hex(0xD04830);     // カーソル など
 
 void window(Screen& s, int x, int y, int w, int h);
 void cursor(Screen& s, int x, int y, uint32_t frame);  // ▶
+void star(Screen& s, int x, int y);  // きらめきの ほし (7x7)
 void statusBadge(Screen& s, int x, int y, Status st);  // 「どく」などの ふだ (たかさ 11)
 }  // namespace ui
 

@@ -31,7 +31,7 @@ uri::Platform makePlatform(std::map<std::string, std::string>& storage) {
     };
     platform.localTime = [] {
         std::tm tm{};
-        tm.tm_year = 126; tm.tm_mon = 11; tm.tm_mday = 21; tm.tm_wday = 1; tm.tm_hour = 9; tm.tm_min = 41;
+        tm.tm_year = 126; tm.tm_mon = 11; tm.tm_mday = 21; tm.tm_wday = 1; tm.tm_hour = uri::test::g_hour; tm.tm_min = 41;
         return tm;
     };
     return platform;

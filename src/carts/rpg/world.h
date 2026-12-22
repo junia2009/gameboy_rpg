@@ -174,6 +174,15 @@ struct MapDef {
 
 const MapDef& mapDef(MapId id);
 
+// ---- とけいと つながる せかい (daynight.cpp)
+bool hasSky(MapId m);
+struct Light { int x, y, r, power; };  // がめんの ざひょう
+void drawTod(Screen& s, Tod t, const std::vector<Light>& lights, int x, int y, int w, int h);
+void drawFireflies(Screen& s, int camX, int camY, uint32_t t);
+struct TodGuest { MapId map; Tod tod; SpeciesId species; int minLevel, maxLevel; };
+const std::vector<TodGuest>& todGuests();
+std::vector<Encounter> encountersAt(MapId m, Tod t);
+
 // トリガーの ばんごう
 enum TriggerId : int { kTriggerNorthGate = 1 };
 bool northGateOpen(const GameState& g);

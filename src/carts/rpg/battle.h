@@ -20,6 +20,7 @@ enum class BattleKind : int { Wild = 0, Trainer, Rival, Magatsu, Boss, Legend, L
 struct BattleSetup {
     BattleKind kind = BattleKind::Wild;
     MapId map = MapId::Route1;        // たたかう ばしょ (はいけい)
+    Tod tod = Tod::Day;               // じかんたい (そらの みえない ばしょは ひる)
     Color color = hex(0x5A8CD8);      // カットインの いろ
     bool trainer = false;
     std::string trainerName;          // "ミナモ"

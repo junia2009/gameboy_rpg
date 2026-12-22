@@ -352,3 +352,14 @@ figure.map .legend { position: absolute; height: auto; filter: drop-shadow(0 0 3
 .moves.items td { padding: 4px; line-height: 1.4; }
 .moves.items td:nth-child(1), .moves.items td:nth-child(n+3) { white-space: nowrap; }
 .toc li a { padding: 1px 4px; font-size: 12.5px; }
+
+/* とけい・きらめき */
+.guests td, .guests th { text-align: center; padding: 0 2px; font-size: 9px; line-height: 1.15; }
+.guests td:first-child { text-align: left; }
+.guests td:not(:first-child) { white-space: nowrap; height: 26px; }
+.guests .gmini { width: 22px; height: 22px; image-rendering: pixelated; vertical-align: middle; margin-right: 1px; }
+.toc li { padding-top: 0; padding-bottom: 0; line-height: 1.32; }
+.kgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+.kpair { background: #fffaf0; border: 1.5px solid #e0b040; border-radius: 8px; padding: 4px; text-align: center; font-size: 11px; }
+.kpair > div { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.kpair i { font-style: normal; color: #d08800; }

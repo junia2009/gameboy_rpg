@@ -53,7 +53,7 @@ def images(d):
     img = os.path.join(OUT, "img")
     if os.path.exists(img):
         shutil.rmtree(img)
-    for sub in ("maps", "chibi", "back", "look"):
+    for sub in ("maps", "chibi", "back", "look", "kira"):
         os.makedirs(os.path.join(img, sub))
     for f in os.listdir(os.path.join(d, "maps")):
         im = Image.open(os.path.join(d, "maps", f)).convert("RGB")
@@ -62,6 +62,10 @@ def images(d):
     for sub in ("chibi", "back", "look"):
         for f in os.listdir(os.path.join(d, sub)):
             keyed(os.path.join(d, sub, f), os.path.join(img, sub, f.replace(".ppm", ".png")))
+
+
+    for i in C.KIRA_SHOW:
+        keyed(os.path.join(d, "kira", f"{i}.ppm"), os.path.join(img, "kira", f"{i}.png"))
 
 
 # ---------------------------------------------------------------- データ
@@ -419,6 +423,7 @@ def front_pages():
          '<li>めぶき (き) … ぼうぎょが たかい。ミズキ に つよく、さいしょが いちばん らく。</li></ul></div>', "", None, "さいしょの 3びき")
     type_chart()
     tactics_pages()
+    living_pages()
     world_map()
 
 
@@ -464,6 +469,28 @@ def tactics_pages():
          f'<table class="moves items"><tr><th>どうぐ</th><th>こうか</th><th>ねだん</th><th>ならぶ とき</th></tr>{rows}</table>'
          '<div class="tips"><b>こうりゃく メモ</b><ul><li>しるしが ふえると、どの まちの だんごやでも しなものが ふえる。</li>'
          '<li>でんせつの ちびがみには、HPを へらして ねむらせてから きわみだんご！ (ひかりの あまてるは ねむらない)</li></ul></div>', "", None, "どうぐ")
+
+
+TODS = [("あさ", "5じ〜9じ", "#fff0d0"), ("ひる", "9じ〜16じ", "#e4f4ff"), ("ゆうがた", "16じ〜19じ", "#ffdcc0"), ("よる", "19じ〜5じ", "#d4d8f4")]
+
+
+def living_pages():
+    heads = "".join(f'<th style="background:{c};color:#4a2c18">{n}<br><small>{h}</small></th>' for n, h, c in TODS)
+    rows = ""
+    for mi in dict.fromkeys(q[0] for q in D["guests"]):
+        g = {q[1]: q for q in D["guests"] if q[0] == mi}
+        rows += f"<tr><td><b>{mapname(mi)}</b></td>" + "".join(
+            f'<td style="background:{TODS[k][2]}">{chibi(g[k][2], "gmini")}{flat(sp(g[k][2])["name"])}</td>' for k in range(4)) + "</tr>"
+    page("clock", head(None, "とけいと つながる せかい", "いまは なんじ？") +
+         '<p class="lead small">うりぼーいの とけいに あわせて、あさ・ひる・ゆうがた・よるが かわる。その じかんにしか あえない「おきゃくさん」を さがそう！</p>'
+         f'<table class="moves guests"><tr><th>ばしょ</th>{heads}</tr>{rows}</table>', "data", None, "とけいと せかい")
+    pairs = "".join(f'<div class="kpair"><div>{chibi(i)}<i>→</i><img class="chibi" src="img/kira/{i}.png" alt="きらめく {flat(sp(i)["name"])}"></div>'
+                    f'<b>{flat(sp(i)["name"])}</b></div>' for i in C.KIRA_SHOW)
+    tips = "".join(f"<li>{x}</li>" for x in C.KIRA_TIPS)
+    page("kira", head(None, "きらめく ちびがみ", "80かいに 1かいの きせき") +
+         '<p class="lead">「きらきらっ！」という おとと ほしが でたら、それは いろの ちがう とても めずらしい ちびがみ。'
+         'もし であえたら、あわてず おだんごを さしだそう！</p>'
+         f'<div class="kgrid">{pairs}</div><div class="tips"><b>こうりゃく メモ</b><ul>{tips}</ul></div>', "", None, "きらめく ちびがみ")
 
 
 def world_map():
@@ -525,6 +552,9 @@ def where_found():
             w.setdefault(s_, []).append(mapname(mi))
         for L in m["legends"]:
             w.setdefault(L["species"], []).append(mapname(mi) + " (でんせつ)")
+    for mi, k, s_, _, _ in D["guests"]:
+        if len(w.get(s_, [])) < 3:
+            w.setdefault(s_, []).append(f"{mapname(mi)} ({TODS[k][0]})")
     for i in (0, 1, 2):
         w.setdefault(i, []).append("さいしょの 3びき")
     return w
@@ -585,7 +615,7 @@ def toc_html():
     def row(label, pid, cls=""):
         return f'<li class="{cls}"><a href="#{pid}" data-goto="{pid}"><span>{label}</span><i></i><b>{ANCHOR[pid]}</b></a></li>'
     items = [row("ものがたり", "story"), row("とうじょう じんぶつ", "chars"), row("あそびかた", "howto"), row("さいしょの 3びき", "starters"),
-             row("タイプ あいしょう ひょう", "types"), row("じょうたいへんか", "status"), row("どうぐ カタログ", "items"), row("ぜんたい マップ", "world")]
+             row("タイプ あいしょう ひょう", "types"), row("じょうたいへんか", "status"), row("どうぐ カタログ", "items"), row("とけいと つながる せかい", "clock"), row("きらめく ちびがみ", "kira"), row("ぜんたい マップ", "world")]
     for ci, ch in enumerate(C.CHAPTERS):
         items.append(row(f"だい{ci + 1}しょう　{html.escape(ch['title'])}", f"ch{ci + 1}", "chap"))
     items += [row("でんせつの ちびがみ", "legends", "chap"), row("ちびがみ ずかん", "zukan", "chap"), row("わざ いちらん", "moves")]

@@ -15,7 +15,7 @@ Talk talkMom(GameState& g) {
         };
     }
     if (g.has(kFlagGotStarter))
-        return Talk({"{N}、おかえり！", "ちびがみと いっしょに\nすこし やすんでいきなさい。"}, Action::Heal);
+        return Talk({g.tod == Tod::Morning ? "おはよう、{N}！" : g.tod == Tod::Night ? "{N}、おそくまで おつかれさま！" : "{N}、おかえり！", "ちびがみと いっしょに\nすこし やすんでいきなさい。"}, Action::Heal);
     if (g.has(kFlagDay2))
         return {"おはよう！ きょうは ぎしきの ひね。", "おばばさまが やしろで まってるわ。\nいってらっしゃい！"};
     if (g.has(kFlagMetObaba))
@@ -76,8 +76,8 @@ Talk talkMinamo(GameState& g) {
 
 Talk talkMinamoShrine(GameState&) { return {"{N}、おそいよ！\nわたし ずっと まってたんだから。"}; }
 
-Talk talkMerchant(GameState&) {
-    return Talk({"だんごやの おじさん「へい らっしゃい！\nやきたての おだんごは いかが？」"}, Action::Shop);
+Talk talkMerchant(GameState& g) {
+    return Talk({"だんごやの おじさん「" + std::string(todGreeting(g.tod)) + "\nやきたての おだんごは いかが？」"}, Action::Shop);
 }
 Talk readStall(GameState&) { return {"あまい しょうゆの\nいい においが する…"}; }
 Talk talkTrainer(GameState&) { return {}; }  // じっさいの かいわは trainerDef

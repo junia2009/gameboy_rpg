@@ -13,6 +13,9 @@
 
 namespace uri::test {
 
+// テストの とけい (じ)。かえると ほんたいの じかんが かわる
+inline int g_hour = 9;
+
 // {ボタン, おしている フレーム数, はなしてから まつ フレーム数, スクリーンショット名 (nullptr = とらない)}
 struct Step {
     uint16_t buttons;

@@ -15,6 +15,12 @@ class Console;
 
 namespace uri::rpg {
 
+// じかんたい (ほんたいの とけい から)
+enum class Tod : int { Morning = 0, Day, Evening, Night };  // 5じ〜 / 9じ〜 / 16じ〜 / 19じ〜
+Tod todOf(int hour);
+const char* todName(Tod t);
+const char* todGreeting(Tod t);
+
 // 進行フラグ
 enum Flag : uint32_t {
     kFlagTalkedMom = 1u << 0,    // おかあさんと はなした
@@ -64,12 +70,19 @@ struct GameState {
     int money = 300;          // おこづかい (もん)
     std::bitset<256> beaten;  // うでくらべで かった ひと (trainerDef の ばんごうの ビット)
 
+    Tod tod = Tod::Day;       // いまの じかんたい (セーブ しない)
+
     bool beat(int trainer) const { return beaten.test(static_cast<size_t>(trainer)); }
 
     // ずかん (SpeciesId の ばんごうの ビット)
     std::bitset<256> seen;    // みつけた
     std::bitset<256> caught;  // なかまに した
+    std::bitset<256> kira;    // きらめく ちびがみを なかまに した
     void see(SpeciesId s) { seen.set(static_cast<size_t>(s)); }
+    void own(const Chibi& c) {
+        own(c.species);
+        if (c.kira) kira.set(static_cast<size_t>(c.species));
+    }
     void own(SpeciesId s) { see(s); caught.set(static_cast<size_t>(s)); }
     bool hasSeen(SpeciesId s) const { return seen.test(static_cast<size_t>(s)); }
     bool hasCaught(SpeciesId s) const { return caught.test(static_cast<size_t>(s)); }

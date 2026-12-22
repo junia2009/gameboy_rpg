@@ -81,6 +81,14 @@ const Sfx& heal() {
                           {5, {0, 1047.f, 0, 0.12f, 0.25f, Wave::Pulse50}}};
     return s;
 }
+const Sfx& sparkle() {
+    static const Sfx s = {
+        {0, {0, 2093.f, 0, 0.07f, 0.25f, Wave::Pulse25}}, {4, {0, 2637.f, 0, 0.07f, 0.25f, Wave::Pulse25}},
+        {4, {0, 3136.f, 0, 0.07f, 0.25f, Wave::Pulse25}}, {4, {0, 4186.f, 0, 0.30f, 0.25f, Wave::Pulse25}},
+        {10, {1, 3136.f, 0, 0.30f, 0.15f, Wave::Pulse25}},
+    };
+    return s;
+}
 const Sfx& run() {
     static const Sfx s = {{0, {2, 2000.f, 0, 0.05f, 0.2f, Wave::Noise}}, {4, {2, 2400.f, 0, 0.05f, 0.2f, Wave::Noise}},
                           {4, {2, 2800.f, 0, 0.05f, 0.2f, Wave::Noise}}};
@@ -103,6 +111,8 @@ struct Disp {
     int flash = 0;    // こうげきを うけて ちかちか
     int appear = 0;   // でてくる アニメ (0..16)
     Status status = Status::None;
+    bool kira = false;
+    int age = 0;      // でてきてからの じかん (きらめきの えんしゅつ)
 };
 
 struct Ev {
@@ -135,6 +145,7 @@ public:
         if (shake_ > 0) --shake_;
         for (auto& d : disp_) {
             if (d.flash > 0) --d.flash;
+            if (d.visible) ++d.age;
             if (d.appear > 0 && d.appear < 16) ++d.appear;
         }
         switch (phase_) {
@@ -193,6 +204,8 @@ private:
         d.expMax = expForLevel(c.level + 1);
         d.exp = c.exp;
         d.status = c.status;
+        if (d.kira != c.kira) d.age = 0;
+        d.kira = c.kira;
     }
     void showFoe() {
         g_.see(foes_[static_cast<size_t>(foe_)].species);
@@ -219,6 +232,7 @@ private:
     void updateIntro(Console& c) {
         ++introT_;
         if (introT_ == 1 && !setup_.trainer) c.audio().play(cry(foe().species));
+        if (introT_ == 24 && !setup_.trainer && foe().kira) c.audio().play(bsfx::sparkle());
         if (introT_ < 40) return;
         // あいさつ
         if (setup_.trainer) {
@@ -229,7 +243,8 @@ private:
             push(Ev::Send, kFoe);
             msg(setup_.trainerName + "は\n" + std::string(foe().name()) + "を よびだした！");
         } else {
-            msg("がさがさっ！\n" + std::string(foe().name()) + "が あらわれた！");
+            msg((foe().kira ? "きらきらっ！\nきらめく " : "がさがさっ！\n") + std::string(foe().name()) + "が あらわれた！");
+            if (foe().kira) msg("いろが ちがう！\nとても めずらしい ちびがみだ！");
         }
         msg("たのんだよ、" + std::string(me().name()) + "！");
         call([this] { syncDisp(kMe); disp_[kMe].visible = true; disp_[kMe].appear = 1; });
@@ -574,7 +589,7 @@ private:
                 g_.box.back().heal();
                 msg("てもちが いっぱい なので\n" + n + "は おやしろに おくられた！");
             }
-            g_.own(f.species);
+            g_.own(f);
             over_ = true;
             result_ = Result::Caught;
             push(Ev::End, 0);
@@ -1059,7 +1074,24 @@ private:
     }
 
     // ------------------------------------------------------------ 描画
-    void drawField(Screen& s) const { drawBattleBg(s, setup_.map, static_cast<uint32_t>(t_)); }
+    void drawField(Screen& s) const {
+        drawBattleBg(s, setup_.map, static_cast<uint32_t>(t_));
+        if (setup_.map != MapId::Lake) drawTod(s, setup_.tod, {}, 0, 0, kScreenW, 200);  // みずうみは いつも つきよ
+    }
+
+    // きらめく ちびがみの まわりの ほし
+    void drawKira(Screen& s, int x, int y, int age) const {
+        const bool burst = age < 70;
+        for (int i = 0; i < (burst ? 10 : 3); ++i) {
+            const double a = i * 6.2832 / (burst ? 10 : 3) + t_ * 0.03;
+            const double r = burst ? 10 + age * 0.55 : 30 + 4 * std::sin(t_ * 0.05 + i);
+            if (((t_ / 5) + i) % 4 == 0) continue;
+            const int px = x + 32 + static_cast<int>(r * std::cos(a)), py = y + 34 + static_cast<int>(r * 0.8 * std::sin(a));
+            const Color c = i % 2 ? hex(0xFFFFFF) : hex(0xFFE040);
+            s.hline(px - 2, py, 5, c);
+            s.vline(px, py - 2, 5, c);
+        }
+    }
 
     void drawMons(Screen& s) const {
         const int slide = phase_ == Phase::Intro ? std::max(0, 40 - introT_) * 5 : 0;
@@ -1368,8 +1400,9 @@ private:
         }
         // たおれるときは 下に しずみながら 台の線で きえる
         // みかたは うしろすがた (あいてを みている)、あいては こちらを むく
-        if (back) drawChibiBack(s, d.sp, x, y + d.drop + bob, 2, kClear, y + 64);
-        else drawChibi(s, d.sp, x, y + d.drop + bob, 2, false, kClear, y + 64);
+        if (back) drawChibiBack(s, d.sp, x, y + d.drop + bob, 2, kClear, y + 64, d.kira);
+        else drawChibi(s, d.sp, x, y + d.drop + bob, 2, false, kClear, y + 64, d.kira);
+        if (d.kira && d.drop == 0) drawKira(s, x, y, d.age);
     }
 
     // みたらし… ではなく さんしょく だんご
@@ -1456,7 +1489,7 @@ private:
             const Chibi& m = g_.party[static_cast<size_t>(i)];
             const int cy = y + 26 + i * 26;
             if (i == swSel_) s.fillRect(x + 6, cy - 2, w - 12, 24, hex(0xFFF0C8));
-            drawChibi(s, m.species, x + 20, cy - 10, 1);
+            drawChibi(s, m.species, x + 20, cy - 10, 1, false, kClear, 1 << 20, m.kira);
             const Color tc = m.fainted() ? hex(0xA0A0A8) : ui::kText;
             s.text(x + 56, cy + 2, m.name(), tc, kClear);
             s.text(x + 120, cy + 2, "Lv" + std::to_string(m.level), tc, kClear);
@@ -1487,6 +1520,7 @@ private:
         s.roundRect(x, y, w, h, hex(0xF8F4E8), hex(0x404048));
         s.fillRect(x + 2, y + h - 3, w - 4, 2, hex(0xC8C0A8));
         s.text(x + 8, y + 6, d.name, ui::kText, ui::kTextShadow);
+        if (d.kira) ui::star(s, x + 9 + Screen::textWidth(d.name), y + 5);
         s.text(x + w - 40, y + 6, "Lv" + std::to_string(d.level), ui::kText, ui::kTextShadow);
         drawHpBar(s, x + 14, y + 22, 72, d.hp, d.maxHp);
         ui::statusBadge(s, x + 6, y + h - 1, d.status);
@@ -1507,6 +1541,7 @@ private:
         const int x = 112, y = 132, w = 122, h = 56;
         s.roundRect(x, y, w, h, hex(0xF8F4E8), hex(0x404048));
         s.text(x + 8, y + 6, d.name, ui::kText, ui::kTextShadow);
+        if (d.kira) ui::star(s, x + 9 + Screen::textWidth(d.name), y + 5);
         s.text(x + w - 40, y + 6, "Lv" + std::to_string(d.level), ui::kText, ui::kTextShadow);
         drawHpBar(s, x + 14, y + 20, 74, d.hp, d.maxHp);
         const std::string hpText = std::to_string(d.hp) + "/" + std::to_string(d.maxHp);

@@ -17,6 +17,13 @@ void cursor(Screen& s, int x, int y, uint32_t frame) {
     }
 }
 
+void star(Screen& s, int x, int y) {
+    static const char* const a[] = {"...1...", "..121..", "1122211", ".12221.", "..121..", ".12.21.", "11...11"};
+    for (int j = 0; j < 7; ++j)
+        for (int i = 0; i < 7; ++i)
+            if (a[j][i] != '.') s.pset(x + i, y + j, a[j][i] == '1' ? hex(0xD08800) : hex(0xFFE040));
+}
+
 void statusBadge(Screen& s, int x, int y, Status st) {
     if (st == Status::None) return;
     const auto n = statusName(st);

@@ -113,6 +113,7 @@ struct Chibi {
     int hp = 1;
     std::array<MoveId, 4> moves{MoveId::None, MoveId::None, MoveId::None, MoveId::None};
     Status status = Status::None;
+    bool kira = false;   // きらめく (いろが ちがう めずらしい) ちびがみ
     int sleepTurns = 0;  // ねむりが さめるまで (バトル ちゅうだけ)
 
     const SpeciesDef& def() const { return speciesDef(species); }
@@ -146,9 +147,11 @@ constexpr int kBoxMax = 120;  // おやしろに あずけられる かず
 // ドット絵 (32x32)。しょうめん むき。flip = 左右反転。solid = シルエットの色。
 // clipBottom より下は かかない (たおれて しずむ アニメ用)
 void drawChibi(Screen& s, SpeciesId sp, int x, int y, int scale = 1, bool flip = false, Color solid = kClear,
-               int clipBottom = 1 << 20);
+               int clipBottom = 1 << 20, bool kira = false);
 // みかたがわの うしろすがた (あいての ほうを むいている)
-void drawChibiBack(Screen& s, SpeciesId sp, int x, int y, int scale = 1, Color solid = kClear, int clipBottom = 1 << 20);
+void drawChibiBack(Screen& s, SpeciesId sp, int x, int y, int scale = 1, Color solid = kClear, int clipBottom = 1 << 20,
+                   bool kira = false);
+constexpr int kKiraRate = 80;  // きらめく かくりつ (1/80)
 
 // セーブ用
 std::string serializeParty(const std::vector<Chibi>& party);

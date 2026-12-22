@@ -134,7 +134,8 @@ public:
         for (int i = 0; i < n; ++i) {
             const int x = static_cast<int>((t_ / 2 + i * 44) % (kScreenW + 64)) - 32;
             const int hop = static_cast<int>(std::abs(std::sin(t_ * 0.12 + i)) * 6);
-            drawChibi(s, g_.party[static_cast<size_t>(i)].species, x, 238 - hop, 1);
+            drawChibi(s, g_.party[static_cast<size_t>(i)].species, x, 238 - hop, 1, false, kClear, 1 << 20,
+                      g_.party[static_cast<size_t>(i)].kira);
         }
         // あまてる
         if (phase_ == 0) drawChibi(s, SpeciesId::Amateru, kScreenW / 2 - 32, sunY - 40, 2);

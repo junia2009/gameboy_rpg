@@ -228,6 +228,103 @@ void stages(Context& ctx) {
     }
 }
 
+// ずらっと ならべて みる (ふつう と きらめき)
+class Gallery final : public Scene {
+public:
+    explicit Gallery(int from) : from_(from) {}
+    void update(Console&) override {}
+    void draw(Console&, Screen& s) override {
+        s.fillRect(0, 0, kScreenW, kScreenH, hex(0xD8E8D0));
+        for (int i = 0; i < 28 && from_ + i < static_cast<int>(SpeciesId::Count); ++i) {
+            const auto sp = static_cast<SpeciesId>(from_ + i);
+            const int x = (i % 4) * 60, y = (i / 4) * 41;
+            drawChibi(s, sp, x - 1, y + 4);
+            drawChibi(s, sp, x + 27, y + 4, 1, false, kClear, 1 << 20, true);
+        }
+    }
+
+private:
+    int from_;
+};
+
+// とけい: じかんたいの いろ・であい、きらめく ちびがみ
+void living(Context& ctx) {
+    const struct { int h; Tod t; } hours[] = {{4, Tod::Night}, {5, Tod::Morning}, {9, Tod::Day}, {16, Tod::Evening}, {19, Tod::Night}, {0, Tod::Night}};
+    for (const auto& x : hours)
+        if (todOf(x.h) != x.t) ctx.fail("tod " + std::to_string(x.h));
+    for (const auto& gst : todGuests()) {
+        const auto& base = mapDef(gst.map).encounters;
+        if (base.empty()) ctx.fail("tod guest on a map without encounters");
+        for (const auto& e : base)
+            if (e.species == gst.species) ctx.fail("tod guest already lives there: " + std::string(speciesDef(gst.species).name));
+        if (encountersAt(gst.map, gst.tod).size() != base.size() + 1) ctx.fail("tod guest count");
+    }
+    for (int p = 0; p < 7; ++p) {
+        ctx.console.goTo(std::make_unique<Gallery>(p * 28), 1);
+        ctx.play({{0, 0, 40, ("kira" + std::to_string(p)).c_str()}});
+    }
+    // きらめきは ひとめで わかるくらい いろが ちがう
+    for (int i = 0; i < static_cast<int>(SpeciesId::Count); ++i) {
+        static Screen a, b;
+        a.clear(kClear);
+        b.clear(kClear);
+        drawChibi(a, static_cast<SpeciesId>(i), 0, 0);
+        drawChibi(b, static_cast<SpeciesId>(i), 0, 0, 1, false, kClear, 1 << 20, true);
+        int px = 0, diff = 0;
+        for (int y = 0; y < 32; ++y)
+            for (int x = 0; x < 32; ++x) {
+                const Color p = a.get(x, y), q = b.get(x, y);
+                if (p & kClear) continue;
+                ++px;
+                int d = 0;
+                for (int sh : {0, 5, 10}) d += std::abs(((p >> sh) & 31) - ((q >> sh) & 31));
+                diff += d >= 8;
+            }
+        if (diff * 100 < px * 25) ctx.fail("kira looks the same: " + std::string(speciesDef(static_cast<SpeciesId>(i)).name) + " " + std::to_string(diff * 100 / std::max(1, px)) + "%");
+    }
+    // セーブ: きらめきが のこる
+    {
+        GameState a, b;
+        a.party = {makeChibi(SpeciesId::Honoko, 9), makeChibi(SpeciesId::Mebuki, 9)};
+        a.party[1].kira = true;
+        a.own(a.party[1]);
+        if (!b.deserialize(a.serialize()) || b.party[0].kira || !b.party[1].kira || !b.kira.test(static_cast<size_t>(SpeciesId::Mebuki)))
+            ctx.fail("kira save");
+        if (b.name != a.name) ctx.fail("kira save name");
+    }
+    GameState g;
+    g.name = "ウリ";
+    g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+    g.party = {lead(SpeciesId::Uribo, 20), lead(SpeciesId::Homurako, 30)};
+    g.party[0].kira = true;
+    g.own(g.party[0]);
+    const struct { int h; MapId m; int x, y; const char* shot; } scenes[] = {
+        {6, MapId::Town, 13, 12, "u0_morning"}, {12, MapId::Town, 13, 12, "u1_day"}, {17, MapId::Town, 13, 12, "u2_evening"},
+        {21, MapId::Town, 13, 12, "u3_night"}, {21, MapId::Kawase, 12, 9, "u4_night_kawase"}, {22, MapId::Shirayuki, 11, 20, "u5_night_snow"}};
+    for (const auto& sc : scenes) {
+        uri::test::g_hour = sc.h;
+        g.map = sc.m;
+        g.x = sc.x;
+        g.y = sc.y;
+        ctx.console.goTo(makeField(g, false), 1);
+        ctx.play({{0, 0, 60, sc.shot}});
+    }
+    ctx.play({{kStart, 2, 20, "u6_menu"}, {kA, 2, 30, "u7_party"}, {kB, 2, 10, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, nullptr}, {kA, 2, 20, nullptr}});
+    for (int i = 0; i < kZukanSize; ++i)
+        if (speciesAtZukan(i + 1) == SpeciesId::Uribo) {
+            for (int k = 0; k < i; ++k) ctx.play({{kDown, 2, 3, nullptr}});
+            break;
+        }
+    ctx.play({{0, 0, 10, "u8_zukan"}, {kStart, 2, 10, "u9_zukan_normal"}, {kB, 2, 10, nullptr}});
+    BattleSetup b;
+    b.tod = Tod::Night;
+    b.enemies = {makeChibi(SpeciesId::Houhou, 5)};
+    b.enemies[0].kira = true;
+    ctx.console.goTo(makeBattle(g, b), 1);
+    ctx.play({{0, 0, 50, "ua_kira"}, {0, 0, 230, "ub_kira2"}});
+    uri::test::g_hour = 9;
+}
+
 void tactics(Context& ctx) {
     // セーブ: じょうたいが のこる / ふるい セーブ (8こ・どうぐ 2つ) も よめる
     {
@@ -501,6 +598,7 @@ void run(Context& ctx) {
     // --- しんか -------------------------------------------------------------------
     evolveBattle(ctx, false, "a0_evolve");
     stages(ctx);
+    living(ctx);
     tactics(ctx);
     evolveBattle(ctx, true, "a1_evolve_stop");
     evolveBattle(ctx, false, "a2_evolve_bench", true);

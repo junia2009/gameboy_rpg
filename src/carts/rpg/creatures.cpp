@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 namespace uri::rpg {
@@ -828,9 +829,55 @@ std::vector<Sprite> buildSprites(const Art* arts, size_t n) {
         return out;
 }
 
-const Sprite& sprite(SpeciesId s, bool back) {
+// きらめく いろ: いろあいを ぐるっと まわす。いろの ない ところ (しろ・はいいろ) は ほんのり こがねいろ に
+Color kiraColor(Color c, float turn) {
+    if (c & kClear) return c;
+    float r = static_cast<float>((c >> 10) & 31) / 31.f, g = static_cast<float>((c >> 5) & 31) / 31.f, b = static_cast<float>(c & 31) / 31.f;
+    if (hex(0xFF0000) == 31) std::swap(r, b);  // ならびが BGR の とき
+    const float mn = std::min({r, g, b}), top = std::max({r, g, b}), d = top - mn;
+    float mx = top;
+    auto out = [](float x, float y, float z) {
+        auto u = [](float v) { return static_cast<uint32_t>(std::clamp(v, 0.f, 1.f) * 255.f); };
+        return hex((u(x) << 16) | (u(y) << 8) | u(z));
+    };
+    if (mx < 0.2f) return c;  // りんかく
+    if (d < 0.2f) {  // しろ・はいいろ・ちゃいろがかった いろ: こがね / さくら / みずいろ / わかば に そめる
+        static const float tint[4][3] = {{1.05f, 0.86f, 0.45f}, {1.05f, 0.68f, 0.82f}, {0.62f, 0.88f, 1.08f}, {0.70f, 1.02f, 0.66f}};
+        const float* k = tint[static_cast<int>(turn * 20) % 4];
+        const float up = mx < 0.42f ? 1.9f : 1.f;  // くらい いろは あかるくして から
+        return out(r * up * k[0], g * up * k[1], b * up * k[2]);
+    }
+    if (mx < 0.42f) mx *= 1.7f;
+    float h = top == r ? (g - b) / d : top == g ? 2 + (b - r) / d : 4 + (r - g) / d;
+    h = std::fmod(h + turn + 6.f, 6.f);
+    const float sat = std::min(1.f, d / top * 1.1f);
+    const int i = static_cast<int>(h);
+    const float f = h - static_cast<float>(i), p = mx * (1 - sat), q = mx * (1 - sat * f), t = mx * (1 - sat * (1 - f));
+    switch (i % 6) {
+        case 0: return out(mx, t, p);
+        case 1: return out(q, mx, p);
+        case 2: return out(p, mx, t);
+        case 3: return out(p, q, mx);
+        case 4: return out(t, p, mx);
+        default: return out(mx, p, q);
+    }
+}
+
+std::vector<Sprite> buildKira(const std::vector<Sprite>& src) {
+    std::vector<Sprite> out = src;
+    for (size_t k = 0; k < out.size(); ++k)
+        for (auto& c : out[k].px) c = kiraColor(c, 1.6f + static_cast<float>(k * 7 % 5) * 0.55f);
+    return out;
+}
+
+const Sprite& sprite(SpeciesId s, bool back, bool kira) {
     static const auto front = buildSprites(kArts, std::size(kArts));
     static const auto rear = buildSprites(kBackArts, std::size(kBackArts));
+    if (kira) {
+        static const auto kFront = buildKira(front);
+        static const auto kRear = buildKira(rear);
+        return (back ? kRear : kFront)[static_cast<size_t>(s)];
+    }
     return (back ? rear : front)[static_cast<size_t>(s)];
 }
 
@@ -848,23 +895,23 @@ void drawSprite(Screen& s, const Sprite& spr, int x, int y, int scale, bool flip
 }
 }  // namespace
 
-void drawChibi(Screen& s, SpeciesId sp, int x, int y, int scale, bool flip, Color solid, int clipBottom) {
-    drawSprite(s, sprite(sp, false), x, y, scale, flip, solid, clipBottom);
+void drawChibi(Screen& s, SpeciesId sp, int x, int y, int scale, bool flip, Color solid, int clipBottom, bool kira) {
+    drawSprite(s, sprite(sp, false, kira), x, y, scale, flip, solid, clipBottom);
 }
 
-void drawChibiBack(Screen& s, SpeciesId sp, int x, int y, int scale, Color solid, int clipBottom) {
-    drawSprite(s, sprite(sp, true), x, y, scale, false, solid, clipBottom);
+void drawChibiBack(Screen& s, SpeciesId sp, int x, int y, int scale, Color solid, int clipBottom, bool kira) {
+    drawSprite(s, sprite(sp, true, kira), x, y, scale, false, solid, clipBottom);
 }
 
 // ---------------------------------------------------------------- セーブ
-// 1 ぴき = "しゅぞく.レベル.けいけんち.HP.わざ1.わざ2.わざ3.わざ4.じょうたい" (じょうたいは あとから ふえた)、なかまは ',' でつなぐ
+// 1 ぴき = "しゅぞく.レベル.けいけんち.HP.わざ1.わざ2.わざ3.わざ4.じょうたい.きらめき" (さいごの 2つは あとから ふえた)、なかまは ',' でつなぐ
 std::string serializeParty(const std::vector<Chibi>& party) {
     std::string out;
     for (const auto& c : party) {
         char buf[96];
-        std::snprintf(buf, sizeof buf, "%d.%d.%d.%d.%d.%d.%d.%d.%d", static_cast<int>(c.species), c.level, c.exp, c.hp,
+        std::snprintf(buf, sizeof buf, "%d.%d.%d.%d.%d.%d.%d.%d.%d.%d", static_cast<int>(c.species), c.level, c.exp, c.hp,
                       static_cast<int>(c.moves[0]), static_cast<int>(c.moves[1]), static_cast<int>(c.moves[2]),
-                      static_cast<int>(c.moves[3]), static_cast<int>(c.status));
+                      static_cast<int>(c.moves[3]), static_cast<int>(c.status), c.kira ? 1 : 0);
         if (!out.empty()) out += ',';
         out += buf;
     }
@@ -878,10 +925,10 @@ std::vector<Chibi> deserializeParty(const std::string& s, size_t max) {
         size_t end = s.find(',', i);
         if (end == std::string::npos) end = s.size();
         const std::string one = s.substr(i, end - i);
-        int v[9] = {};
+        int v[10] = {};
         int n = 0;
         size_t j = 0;
-        while (j <= one.size() && n < 9) {
+        while (j <= one.size() && n < 10) {
             size_t dot = one.find('.', j);
             if (dot == std::string::npos) dot = one.size();
             v[n++] = std::atoi(one.substr(j, dot - j).c_str());
@@ -892,6 +939,7 @@ std::vector<Chibi> deserializeParty(const std::string& s, size_t max) {
             c.species = static_cast<SpeciesId>(v[0]);
             c.level = v[1];
             c.exp = v[2];
+            c.kira = v[9] == 1;
             for (int k = 0; k < 4; ++k) {
                 const int m = v[4 + k];
                 c.moves[static_cast<size_t>(k)] =

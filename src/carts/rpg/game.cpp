@@ -80,7 +80,7 @@ std::string GameState::serialize() const {
     std::string it;
     for (int i = 0; i < kItemCount; ++i) it += (i ? "." : "") + std::to_string(items[i]);
     return std::string(buf) + ";p=" + serializeParty(party) + ";i=" + it + ";c=" + std::to_string(money) +
-           ";w=" + bitsToHex(beaten) + ";k=" + serializeParty(box) + ";z=" + bitsToHex(seen) + "." + bitsToHex(caught) + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
+           ";w=" + bitsToHex(beaten) + ";k=" + serializeParty(box) + ";z=" + bitsToHex(seen) + "." + bitsToHex(caught) + ";r=" + bitsToHex(kira) + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
 }
 
 bool GameState::deserialize(const std::string& s) {
@@ -119,7 +119,8 @@ bool GameState::deserialize(const std::string& s) {
         const size_t dot = z.find('.');
         seen = hexToBits(z.substr(0, dot));
         caught = dot == std::string::npos ? std::bitset<256>() : hexToBits(z.substr(dot + 1));
-        for (const auto& c : party) own(c.species);
+        kira = hexToBits(kv["r"]);  // きらめき (ふるい セーブには ない)
+        for (const auto& c : party) own(c);
     }
     {
         const std::string& it = kv["i"];  // "おだんご.やくそう" (ふるい セーブには ない)
