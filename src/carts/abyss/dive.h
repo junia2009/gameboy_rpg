@@ -4,6 +4,7 @@
 #include <cmath>
 #include <sstream>
 #include "traces.h"
+#include "cavern.h"
 
 namespace uri::abyss {
 struct Entry {
@@ -40,7 +41,7 @@ inline constexpr int relics=(1<<2)|(1<<6)|(1<<9);
 inline constexpr int patrols[]={314,785,1110,1418,1732};
 constexpr int width=600;
 struct Log {
-    int rare=0;
+    int notes=0, rare=0;
     int found=0, deepest=0, pearls=0, gear=0;
     int size() const { return std::popcount(unsigned(found)); }
     int total() const { return size()+std::popcount(unsigned(rare)); }
@@ -65,16 +66,22 @@ struct Log {
                 pearls=p;
                 gear=g;
                 int bitsRare=0;
-                if(in>>bitsRare && bitsRare>=0 && bitsRare<=unknownMask) rare=bitsRare;
+                if(in>>bitsRare && bitsRare>=0 && bitsRare<=unknownMask) {
+                    rare=bitsRare;
+                    int extra=0;
+                    if(in>>extra && extra>=0 && extra<(1<<behaviorCount)) notes=extra;
+                }
             }
         }
     }
     std::string encode() const {
         return std::to_string(found)+" "+std::to_string(deepest)+" "+
-               std::to_string(pearls)+" "+std::to_string(gear)+" "+std::to_string(rare);
+               std::to_string(pearls)+" "+std::to_string(gear)+" "+std::to_string(rare)+" "+std::to_string(notes);
     }
 };
 struct Dive {
+    Cavern cave;
+    int notes=0;
     Trace trace;
     int rare=0, archived=0;
     bool newSignal=false, flipped=false, sounded=false;
@@ -96,6 +103,7 @@ struct Dive {
     bool blocked=false;
     void launch(const Log& log) {
         *this=Dive{};
+        notes=log.notes;
         known=log.found;
         archived=log.rare;
         collected=log.pearls;

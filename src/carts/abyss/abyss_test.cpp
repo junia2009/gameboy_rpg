@@ -149,6 +149,55 @@ void run(test::Context& ctx) {
     ctx.shot("08_final");
     press(kSelect,1,3,"09_archive");
     press(kR); press(kB);
+    // Visit all three caves in one trip after recovering the whale song.
+    press(kA); press(kB);
+    int cx=300,cy=0,rockIndex=0;
+    auto swim=[&](int dest) {
+        if(dest!=cx) press(dest<cx?kLeft:kRight,std::abs(dest-cx)/2);
+        cx=dest;
+    };
+    auto sink=[&](int dest) {
+        if(dest>cy) press(kDown,(dest-cy)/2);
+        cy=dest;
+    };
+    for(int i=0;i<3;++i) {
+        auto grotto=caves[i];
+        while(rockIndex<reefCount && reefs[rockIndex].y<grotto.y) {
+            auto rock=reefs[rockIndex++];
+            swim((rock.x<300?rock.x+rock.w+25:rock.x-rock.w-25)/2*2);
+            sink(rock.y+35+(rock.y%2==0));
+        }
+        sink(grotto.y);
+        swim(grotto.x);
+        if(!i) ctx.shot("cave_mouth");
+        press(kL);
+        press(kRight,32);
+        if(i==1) press(kL);
+        press(kA,i==1?45:185);
+        ctx.shot(("cave_first_"+std::to_string(i)).c_str());
+        press(grotto.gap<138?kUp:kDown,std::abs(grotto.gap-138)/2);
+        press(kRight,122);
+        press(grotto.gap<138?kDown:kUp,std::abs(grotto.gap-138)/2);
+        if(i==1) { press(kB); press(kB); }
+        if(i==2) press(kL);
+        press(kA,i?45:245);
+        ctx.shot(("cave_second_"+std::to_string(i)).c_str());
+        if(i<2) press(kStart);
+    }
+    press(kR,1,450);
+    Log caveLog;
+    caveLog.read(ctx.storage[key]);
+    if(caveLog.notes!=63 || !caveLog.complete()) ctx.fail("cave archive: "+caveLog.encode());
+    press(kR,1,4,"cave_notes");
+    press(kB);
+    Log original;
+    original.read("4095 2350 7 3 4095");
+    if(original.notes || !original.complete()) ctx.fail("pre-cave compatibility");
+    Cavern isolated;
+    isolated.id=0;
+    int observed=0;
+    for(int n=0;n<240;++n) isolated.step(1,0,true,false,true,observed);
+    if(isolated.x!=204 || observed) ctx.fail("wall collision or false observation");
     Trace secret;
     for(int j=0;j<160;++j)
         secret.step(300,2350,false,false,false,j==0,0);
