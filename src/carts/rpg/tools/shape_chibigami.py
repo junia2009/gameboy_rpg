@@ -1206,6 +1206,440 @@ def aunjishi():
     cv.ell(16, 28.5, 2, 1.5, "6")
     return entry("aunjishi", KOMA, "7=2 8=2 9=2 c=2:18-24", cv)
 
+
+# ================================================================ だい2しょう: ほのおの やま・かみなり とうげ・なるかみの さと
+LAVA = {"1": "201010", "2": "504048", "3": "383038", "4": "686070", "5": "F86020", "6": "F8B030", "7": "FFE080",
+        "8": "FFFFFF", "9": "F89070", "a": "E04018", "b": "A82810", "c": "D8D8E0", "d": "907880"}
+
+
+def cracks(cv, pts, c="5"):
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        cv.line(x0, y0, x1, y1, c)
+
+
+def glow_eyes(cv, lx, ey):
+    for ex in (lx, 31 - lx - 2):
+        cv.rect(ex, ey, ex + 2, ey + 1, "7")
+        cv.set(ex + 1, ey, "8")
+
+
+def chibimagu():
+    cv = Canvas()
+    cv.ell(16, 21, 10, 8.5, "2", shade="3", light="4")
+    cv.ell(16, 13.5, 6, 3, "2", light="4")
+    cv.mirror()
+    cv.outline()
+    cracks(cv, ((9, 14), (11, 18), (9, 22), (12, 26)))
+    cracks(cv, ((22, 14), (20, 19), (23, 24)))
+    cv.ell(16, 11, 2, 1.5, "6")
+    glow_eyes(cv, 10, 18)
+    return entry("chibimagu", LAVA, "7=2 8=2", cv)
+
+
+def iwahomura():
+    cv = Canvas()
+    cv.ell(16, 24, 14, 6, "a", shade="b", light="6")             # ながれる ようがん
+    cv.ell(16, 16, 9, 9, "5", shade="a", light="6")
+    cv.poly([(10, 9), (13, 4), (15, 9)], "5")
+    cv.poly([(18, 8), (21, 3), (22, 9)], "5")
+    for x, y, r in ((9, 20, 2.5), (23, 19, 2), (16, 25, 3), (5, 25, 2), (27, 25, 2)):
+        cv.ell(x, y, r, r * 0.7, "2", light="4")                 # かたまった いわ
+    cv.outline()
+    glow_eyes(cv, 10, 14)
+    cv.rect(14, 18, 17, 18, "b")
+    return entry("iwahomura", LAVA, "7=5 8=5", cv)
+
+
+def takeiwa():
+    cv = Canvas()
+    for x, y in ((14, 2), (17, 0), (12, 0)):                     # けむり
+        cv.ell(x, y + 1, 2, 1.5, "d")
+    cv.poly([(9, 10), (12, 4), (20, 4), (23, 10)], "2")          # かざんの あたま
+    cv.ell(16, 4.5, 4, 1.2, "5")
+    cv.ell(16, 18, 12, 10, "2", shade="3", light="4")
+    cv.ell(4, 19, 3.5, 5, "2", shade="3")                        # うで
+    cv.ell(28, 19, 3.5, 5, "2", shade="3")
+    cv.rect(8, 27, 13, 31, "3"), cv.rect(19, 27, 24, 31, "3")
+    cv.outline()
+    cracks(cv, ((6, 6), (8, 9)), "5")
+    cracks(cv, ((12, 22), (16, 25), (20, 22)), "5")
+    cracks(cv, ((3, 17), (5, 21)), "6"), cracks(cv, ((29, 17), (27, 21)), "6")
+    cv.line(9, 12, 13, 14, "1"), cv.line(23, 12, 19, 14, "1")
+    glow_eyes(cv, 10, 15)
+    return entry("takeiwa", LAVA, "7=2 8=2", cv)
+
+
+FLINT = {"1": "202028", "2": "C8CCD8", "3": "9098A8", "4": "F0F4F8", "5": "F8D040", "6": "F87030", "7": "202028",
+         "8": "FFFFFF", "9": "F8A0A0", "a": "B88858", "b": "8A6038", "c": "F8F8FF", "d": "88B8F8", "e": "5878D8"}
+
+
+def spark(cv, x, y, r, c="5"):
+    cv.line(x - r, y, x + r, y, c), cv.line(x, y - r, x, y + r, c)
+    cv.set(x - 1, y - 1, c), cv.set(x + 1, y + 1, c), cv.set(x + 1, y - 1, c), cv.set(x - 1, y + 1, c)
+
+
+def hiuchikko():
+    cv = Canvas()
+    cv.poly([(6, 18), (10, 9), (19, 7), (26, 12), (27, 22), (20, 28), (9, 27)], "2")
+    cv.poly([(19, 7), (26, 12), (27, 22), (20, 28), (17, 20)], "3")
+    cv.poly([(10, 9), (19, 7), (16, 13)], "4")
+    cv.outline()
+    spark(cv, 27, 5, 3)
+    spark(cv, 5, 7, 2, "6")
+    cv.face(10, 15, 0)
+    return entry("hiuchikko", FLINT, "7=2 8=2 9=2", cv)
+
+
+def hikirine():
+    cv = Canvas()
+    cv.ell(16, 28, 5, 3, "6")                                    # ほのお (した)
+    cv.ell(16, 28, 3, 2, "5")
+    cv.rect(3, 26, 28, 27, "b")                                  # だい
+    cv.ell(16, 15, 7, 10, "a", shade="b")                        # きの ぼう (からだ)
+    cv.rect(2, 9, 30, 9, "3")                                    # ゆみの いと
+    cv.line(2, 9, 2, 11, "b"), cv.line(30, 9, 30, 11, "b")
+    cv.ell(16, 4, 4, 2.5, "b")
+    cv.outline()
+    cv.face(11, 13, 0, mouth="smile")
+    return entry("hikirine", FLINT, "7=a 8=a 9=a", cv)
+
+
+def imibi():
+    cv = Canvas()
+    cv.poly([(16, 0), (23, 10), (27, 20), (22, 29), (10, 29), (5, 20), (9, 10)], "c")
+    cv.poly([(16, 6), (21, 15), (21, 24), (16, 28), (11, 24), (11, 15)], "d")
+    cv.poly([(16, 14), (19, 21), (16, 27), (13, 21)], "e")
+    cv.poly([(5, 20), (2, 12), (8, 15)], "c"), cv.poly([(27, 20), (30, 12), (24, 15)], "c")
+    cv.outline()
+    cv.face(10, 16, 0, blush=False)
+    return entry("imibi", FLINT, "7=d 8=d", cv)
+
+
+ROCK = {"1": "201818", "2": "A8A0A0", "3": "807878", "4": "D0C8C8", "5": "E8D8A0", "6": "F8F8F8", "7": "201818",
+        "8": "FFFFFF", "9": "F0A0A0", "a": "C8B078", "b": "302838", "c": "6A6068"}
+
+
+def koroishi():
+    cv = Canvas()
+    cv.ell(16, 21, 11, 8.5, "2", shade="3", light="4")
+    cv.outline()
+    cv.ell(22, 16, 1.5, 1, "4"), cv.ell(9, 25, 1.2, 0.8, "3")
+    cv.face(10, 18, 0)
+    return entry("koroishi", ROCK, "7=2 8=2 9=2", cv)
+
+
+def shimenawa(cv, y, x0, x1):
+    for x in range(x0, x1 + 1):
+        if cv.get(x, y) != "." or cv.get(x, y + 1) != ".":
+            cv.set(x, y, "a" if x % 2 else "5")
+            cv.set(x, y + 1, "5" if x % 2 else "a")
+
+
+def shide(cv, x, y):
+    pts = [(x, y), (x + 2, y), (x + 2, y + 2), (x, y + 2), (x, y + 4), (x + 2, y + 4)]
+    for (a, b), (c, d) in zip(pts, pts[1:]):
+        cv.line(a, b, c, d, "6")
+
+
+def iwakura():
+    cv = Canvas()
+    cv.ell(16, 17, 14, 13, "2", shade="3", light="4")
+    cv.outline()
+    shimenawa(cv, 11, 2, 29)
+    shide(cv, 9, 13), shide(cv, 21, 13)
+    cv.face(10, 18, 0, blush=False)
+    return entry("iwakura", ROCK, "7=2 8=2", cv)
+
+
+def iwanagame():
+    cv = Canvas()
+    cv.poly([(7, 12), (3, 30), (10, 30), (10, 16)], "b")         # ながい かみ
+    cv.ell(16, 24, 11, 7.5, "2", shade="3", light="4")           # いわの からだ
+    cv.ell(16, 12, 7, 7, "4", shade="2")
+    cv.ell(16, 7, 8, 4.5, "b")
+    cv.mirror()
+    cv.ell(16, 3, 2.5, 2, "5")
+    cv.outline()
+    shimenawa(cv, 18, 4, 27)
+    cv.face(11, 11, 0, blush=True)
+    return entry("iwanagame", ROCK, "7=4 8=4 9=4", cv)
+
+
+BONFIRE = {"1": "201810", "2": "F8A030", "3": "E86020", "4": "FFE080", "5": "70A050", "6": "C8A860", "7": "201810",
+           "8": "FFFFFF", "9": "F8A080", "a": "E84030", "b": "F8F0E0"}
+
+
+def dondobi():
+    cv = Canvas()
+    cv.poly([(16, 0), (22, 8), (26, 18), (6, 18), (10, 8)], "2")  # ほのお
+    cv.poly([(16, 5), (20, 12), (21, 18), (11, 18), (12, 12)], "4")
+    cv.poly([(5, 30), (16, 14), (27, 30)], "6")                   # わら
+    cv.line(9, 30, 14, 16, "5"), cv.line(23, 30, 18, 16, "5")     # たけ
+    cv.line(10, 30, 15, 16, "5"), cv.line(22, 30, 17, 16, "5")
+    cv.outline()
+    cv.rect(8, 22, 23, 22, "a")
+    shide_c = (11, 24)
+    for x in (11, 19):
+        cv.rect(x, 24, x + 1, 27, "b")
+    cv.face(10, 10, 0, blush=False, mouth="o")
+    return entry("dondobi", BONFIRE, "7=2 8=2", cv)
+
+
+SMITH = {"1": "201818", "2": "A07050", "3": "7A5038", "4": "C89870", "5": "606878", "6": "9098A8", "7": "201818",
+         "8": "FFFFFF", "9": "F0A090", "a": "F8F8F8", "b": "E04030", "c": "D8E0F0", "d": "F8B040"}
+
+
+def fuigon():
+    cv = Canvas()
+    cv.ell(7, 6, 3, 2, "c"), cv.ell(3, 9, 2, 1.5, "c")           # かぜ
+    cv.poly([(5, 14), (26, 10), (26, 28), (5, 26)], "2")
+    cv.poly([(5, 20), (26, 18), (26, 28), (5, 26)], "3")
+    cv.rect(26, 15, 30, 18, "5")                                  # とって
+    cv.rect(1, 18, 5, 21, "5")                                    # ふきぐち
+    cv.outline()
+    cv.face(10, 16, 0)
+    return entry("fuigon", SMITH, "7=2 8=2 9=2", cv)
+
+
+def mahitotsu():
+    cv = Canvas()
+    cv.rect(25, 4, 30, 9, "5"), cv.rect(27, 9, 28, 20, "3")       # かなづち
+    cv.ell(16, 21, 10, 9, "2", shade="3", light="4")
+    cv.ell(16, 11, 8, 7.5, "4", shade="2")
+    cv.ell(16, 5, 8.5, 3, "1")                                    # かみ
+    cv.outline()
+    cv.rect(8, 6, 24, 7, "b")                                     # はちまき
+    cv.ell(16, 11, 4, 3.5, "a")                                   # ひとつめ
+    cv.ell(16, 11.5, 2, 2.2, "7")
+    cv.set(15, 10, "8")
+    cv.rect(12, 18, 20, 27, "1"), cv.rect(13, 19, 19, 27, "6")     # まえかけ
+    cv.rect(14, 15, 17, 15, "1")
+    return entry("mahitotsu", SMITH, "a=4 7=4 8=4 6=2:17-28 1=1", cv)
+
+
+ELEC = {"1": "302010", "2": "F8E040", "3": "D8B020", "4": "FFF8B0", "5": "6878A8", "6": "485880", "7": "302010",
+        "8": "FFFFFF", "9": "F8A0A0", "a": "98A8D0", "b": "F8F8F8", "c": "C8C8D0", "d": "D85030", "e": "F0B040"}
+
+
+def zig(cv, pts, c):
+    for (a, b), (x, y) in zip(pts, pts[1:]):
+        cv.line(a, b, x, y, c)
+
+
+def biriko():
+    cv = Canvas()
+    for k in range(8):                                            # とげとげ
+        a = k * math.pi / 4
+        cv.poly([(16 + 8 * math.cos(a - 0.3), 19 + 8 * math.sin(a - 0.3)), (16 + 13 * math.cos(a), 19 + 13 * math.sin(a)),
+                 (16 + 8 * math.cos(a + 0.3), 19 + 8 * math.sin(a + 0.3))], "3")
+    cv.ell(16, 19, 9, 9, "2", shade="3", light="4")
+    cv.outline()
+    cv.face(10, 16, 0, mouth="smile")
+    return entry("biriko", ELEC, "7=2 8=2 9=2", cv)
+
+
+def inazuma():
+    cv = Canvas()
+    cv.poly([(19, 0), (8, 15), (15, 15), (9, 31), (25, 12), (17, 12), (24, 0)], "2")
+    cv.poly([(19, 0), (13, 9), (17, 9), (22, 1)], "4")
+    cv.outline()
+    rice = [(25, 15), (26, 18), (27, 21)]
+    for x, y in rice:
+        cv.ell(x, y, 1.5, 1.2, "e")
+    cv.rect(13, 12, 14, 13, "7"), cv.rect(18, 12, 19, 13, "7")
+    cv.set(13, 12, "8"), cv.set(18, 12, "8")
+    return entry("inazuma", ELEC, "7=2 8=2", cv)
+
+
+def mikazuchi():
+    cv = Canvas()
+    cv.rect(15, 22, 16, 31, "c")                                  # つるぎ (した)
+    cv.rect(11, 21, 20, 22, "e")
+    cv.ell(16, 15, 9.5, 8, "5", shade="6", light="a")            # よろい
+    cv.ell(16, 8, 6, 5.5, "2", shade="3", light="4")
+    cv.poly([(8, 5), (5, 0), (11, 3)], "e")                       # かぶとの つの
+    cv.poly([(24, 5), (27, 0), (21, 3)], "e")
+    cv.ell(16, 3.5, 6, 2, "6")
+    cv.outline()
+    zig(cv, ((3, 10), (6, 14), (4, 15), (7, 20)), "2")
+    zig(cv, ((29, 10), (26, 14), (28, 15), (25, 20)), "2")
+    cv.line(11, 6, 14, 7, "1"), cv.line(21, 6, 18, 7, "1")
+    cv.rect(12, 8, 13, 9, "7"), cv.rect(18, 8, 19, 9, "7")
+    cv.rect(11, 15, 20, 15, "e")
+    return entry("mikazuchi", ELEC, "7=2 8=2", cv)
+
+
+def raiten():
+    cv = Canvas()
+    zig(cv, ((4, 28), (2, 22), (6, 22), (3, 14)), "2")            # しっぽ (いなずま)
+    zig(cv, ((5, 28), (3, 22), (7, 22), (4, 14)), "2")
+    cv.ell(17, 21, 10, 8, "a", shade="5", light="b")
+    cv.poly([(10, 14), (11, 7), (15, 12)], "a"), cv.poly([(24, 14), (23, 7), (19, 12)], "a")
+    cv.outline()
+    cv.face(11, 18, 0)
+    cv.rect(16, 23, 18, 23, "7")
+    return entry("raiten", ELEC, "7=a 8=a 9=a", cv)
+
+
+def raijuu():
+    cv = Canvas()
+    for k, y in enumerate((6, 11, 16)):                           # いなずまの たてがみ
+        zig(cv, ((3, y + 2), (7, y), (6, y + 3), (10, y + 1)), "2")
+        zig(cv, ((28, y + 2), (24, y), (25, y + 3), (21, y + 1)), "2")
+    cv.ell(16, 22, 12, 7.5, "a", shade="5", light="b")
+    cv.ell(16, 13, 8, 7, "a", shade="5", light="b")
+    cv.poly([(9, 9), (9, 2), (13, 7)], "a"), cv.poly([(23, 9), (23, 2), (19, 7)], "a")
+    cv.outline()
+    cv.line(9, 10, 13, 11, "1"), cv.line(22, 10, 18, 11, "1")
+    cv.face(10, 11, 0, blush=False)
+    cv.rect(14, 16, 17, 16, "7")
+    cv.rect(7, 29, 9, 30, "c"), cv.rect(22, 29, 24, 30, "c")
+    return entry("raijuu", ELEC, "7=a 8=a 9=a", cv)
+
+
+def kumobiri():
+    cv = Canvas()
+    for x, y, r in ((9, 17, 6), (16, 13, 7.5), (23, 17, 6), (16, 20, 8)):
+        cv.ell(x, y, r, r * 0.85, "c", shade="6")
+    cv.outline()
+    zig(cv, ((13, 26), (11, 29), (14, 29), (12, 31)), "2")
+    zig(cv, ((21, 26), (19, 28), (22, 28), (20, 31)), "2")
+    cv.face(10, 14, 0)
+    return entry("kumobiri", ELEC, "7=c 8=c 9=c", cv)
+
+
+def hesotori():
+    cv = Canvas()
+    cv.poly([(13, 6), (14, 1), (16, 5)], "e")                     # つの
+    cv.ell(16, 16, 9, 8.5, "d", shade="b", light="9")
+    cv.ell(16, 8.5, 6, 2, "1")                                    # かみ
+    cv.ell(5, 18, 2.5, 2.5, "d"), cv.ell(27, 18, 2.5, 2.5, "d")
+    cv.rect(8, 23, 24, 28, "2")                                   # とらの パンツ
+    cv.outline()
+    for x in range(8, 25, 3):
+        cv.line(x, 23, x + 1, 28, "1")
+    cv.face(10, 13, 0, blush=False, mouth="smile")
+    cv.rect(10, 29, 13, 30, "d"), cv.rect(19, 29, 22, 30, "d")
+    return entry("hesotori", ELEC, "7=d 8=d 9=d", cv)
+
+
+def shideppi():
+    cv = Canvas()
+    cv.rect(6, 2, 25, 4, "e")                                     # しめなわ
+    pts = [(12, 5), (20, 5), (20, 12), (11, 12), (11, 19), (21, 19), (21, 27), (12, 27)]
+    cv.poly([(10, 5), (22, 5), (22, 12), (13, 12), (13, 19), (23, 19), (23, 28), (10, 28), (10, 21),
+             (19, 21), (19, 14), (10, 14)], "b")
+    cv.outline()
+    cv.rect(14, 7, 15, 8, "7"), cv.rect(18, 7, 19, 8, "7")
+    cv.set(16, 10, "7"), cv.set(17, 10, "7")
+    zig(cv, ((27, 12), (25, 15), (28, 16), (26, 20)), "2")
+    return entry("shideppi", ELEC, "7=b", cv)
+
+
+def oonusa():
+    cv = Canvas()
+    cv.rect(15, 14, 16, 31, "a")                                  # ぼう
+    for k in range(7):                                            # たくさんの しで
+        x = 4 + k * 4
+        zig(cv, ((x, 6), (x + 2, 8), (x, 11), (x + 2, 14), (x, 17)), "b")
+        zig(cv, ((x + 1, 6), (x + 3, 8), (x + 1, 11), (x + 3, 14), (x + 1, 17)), "b")
+    cv.ell(16, 6, 8, 4, "e", shade="3")
+    cv.outline()
+    cv.rect(12, 5, 13, 6, "7"), cv.rect(18, 5, 19, 6, "7")
+    return entry("oonusa", ELEC, "7=e", cv)
+
+
+KITE = {"1": "302020", "2": "F8F0E0", "3": "D8C8B0", "4": "FFFFFF", "5": "E04030", "6": "3858A8", "7": "201818",
+        "8": "FFFFFF", "9": "F8A0A0", "a": "A87848", "b": "F8C040", "c": "1A1A1A"}
+
+
+def takoppi():
+    cv = Canvas()
+    cv.poly([(16, 2), (27, 13), (16, 24), (5, 13)], "2")
+    cv.poly([(16, 2), (27, 13), (16, 13)], "5")
+    cv.poly([(16, 24), (5, 13), (16, 13)], "6")
+    cv.line(16, 2, 16, 24, "a"), cv.line(5, 13, 27, 13, "a")
+    cv.outline()
+    zig(cv, ((16, 25), (18, 27), (15, 29), (17, 31)), "5")
+    cv.face(10, 10, 0)
+    return entry("takoppi", KITE, "7=2 8=2 9=2", cv)
+
+
+def yakkodako():
+    cv = Canvas()
+    cv.rect(1, 12, 30, 17, "6")                                   # ひろげた うで (そで)
+    cv.rect(1, 12, 4, 17, "5"), cv.rect(27, 12, 30, 17, "5")
+    cv.rect(9, 12, 22, 27, "6")
+    cv.poly([(9, 27), (13, 31), (16, 27), (19, 31), (22, 27)], "6")
+    cv.rect(13, 14, 18, 26, "2")
+    cv.ell(16, 7, 6, 5.5, "2", shade="3")
+    cv.rect(10, 1, 21, 3, "c")
+    cv.outline()
+    cv.face(11, 6, 0, mouth="smile")
+    cv.ell(16, 20, 2, 2, "5")
+    return entry("yakkodako", KITE, "7=2 8=2 9=2", cv)
+
+
+BEKO = {"1": "301010", "2": "E03028", "3": "B02018", "4": "F87060", "5": "1A1A1A", "6": "F8D040", "7": "201010",
+        "8": "FFFFFF", "9": "F8A0A0", "a": "F8F0E0", "b": "306830"}
+
+
+def bekokko():
+    cv = Canvas()
+    cv.ell(17, 22, 10, 6.5, "2", shade="3", light="4")
+    cv.rect(9, 27, 11, 30, "5"), cv.rect(22, 27, 24, 30, "5")
+    cv.ell(11, 14, 7, 6, "2", shade="3", light="4")               # くび (ゆらゆら)
+    cv.poly([(5, 9), (3, 5), (7, 8)], "a"), cv.poly([(16, 9), (18, 5), (14, 8)], "a")
+    cv.outline()
+    for x, y in ((18, 20), (22, 22), (25, 19)):
+        cv.ell(x, y, 1.3, 1.3, "6")
+    cv.rect(7, 13, 8, 14, "7"), cv.rect(14, 13, 15, 14, "7")
+    cv.ell(11, 18, 3, 1.5, "a")
+    return entry("bekokko", BEKO, "7=2 8=2 a=2:15-20", cv)
+
+
+def akabeko():
+    cv = Canvas()
+    cv.ell(17, 21, 13, 8, "2", shade="3", light="4")
+    cv.rect(6, 27, 9, 31, "5"), cv.rect(24, 27, 27, 31, "5")
+    cv.ell(9, 12, 8, 7, "2", shade="3", light="4")
+    cv.poly([(2, 7), (0, 1), (5, 6)], "a"), cv.poly([(16, 7), (18, 1), (13, 6)], "a")
+    cv.outline()
+    cv.rect(16, 14, 29, 15, "5")                                  # もよう
+    for x, y in ((17, 20), (22, 23), (26, 19), (20, 26)):
+        cv.ell(x, y, 1.6, 1.6, "6")
+    cv.rect(5, 11, 6, 12, "7"), cv.rect(12, 11, 13, 12, "7")
+    cv.ell(9, 16.5, 3.5, 1.8, "a")
+    cv.ell(9, 7, 2, 1.2, "6")
+    return entry("akabeko", BEKO, "7=2 8=2 a=2:14-19", cv)
+
+
+def korodaruma():
+    cv = Canvas()
+    cv.ell(16, 19, 10.5, 11, "2", shade="3", light="4")
+    cv.outline()
+    cv.ell(16, 16, 6, 5, "a")                                     # かお
+    cv.rect(11, 12, 13, 12, "5"), cv.rect(18, 12, 20, 12, "5")    # まゆ
+    for ex in (12, 18):
+        cv.rect(ex, 15, ex + 1, 16, "7")
+    cv.ell(16, 26, 5, 2, "6")
+    return entry("korodaruma", BEKO, "a=2 5=3 7=2", cv)
+
+
+def oodaruma():
+    cv = Canvas()
+    cv.ell(16, 18, 13, 13, "2", shade="3", light="4")
+    cv.outline()
+    cv.ell(16, 15, 8, 6.5, "a")
+    cv.poly([(8, 11), (13, 9), (13, 11)], "5"), cv.poly([(24, 11), (19, 9), (19, 11)], "5")
+    cv.ell(12, 14, 2.2, 2.2, "8")
+    cv.ell(12, 14, 1.2, 1.2, "7")                                 # かたほうだけ め
+    cv.ell(20, 14, 2.2, 2.2, "8")
+    cv.poly([(9, 18), (16, 21), (23, 18), (16, 19)], "5")         # ひげ
+    cv.rect(10, 25, 22, 27, "6")
+    cv.rect(13, 25, 19, 27, "b")
+    return entry("oodaruma", BEKO, "a=2 5=3 7=2 8=2 b=6", cv)
+
 # じゅんばんが SpeciesId の じゅんばん (assets/chibigami.txt の あと)
 ALL = [homurako, ukanobi, mikumaru, mizuhame, kodamaru, himorogi, kagamimochi, toshigami, fukurasuzu, kashiwamori,
        moguradon, haniyasu,
@@ -1214,7 +1648,10 @@ ALL = [homurako, ukanobi, mikumaru, mizuhame, kodamaru, himorogi, kagamimochi, t
        kawappa, kawanonushi, shijimin, hamagurime, gorosuke, raiko, narukami,
        inahokko, kuebiko, doronko, dorotabou, tsururin, kazurahime, kuruppo, yahatabato, hiyokko, nagonaki,
        teruteru, teruterusama, kamadon, hettsui, chouchibi, matsuribi, omenko, hyottoko, hannyamen,
-       manekikko, manekineko, komakko, komainu, aunjishi]
+       manekikko, manekineko, komakko, komainu, aunjishi,
+       chibimagu, iwahomura, takeiwa, hiuchikko, hikirine, imibi, koroishi, iwakura, iwanagame, dondobi,
+       fuigon, mahitotsu, biriko, inazuma, mikazuchi, raiten, raijuu, kumobiri, hesotori, shideppi, oonusa,
+       takoppi, yakkodako, bekokko, akabeko, korodaruma, oodaruma]
 
 if __name__ == "__main__":
     head = "# shape_chibigami.py が つくった ファイル。手で なおしても いいが、つくりなおすと きえる。\n"

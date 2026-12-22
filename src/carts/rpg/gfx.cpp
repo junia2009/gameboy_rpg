@@ -1,3 +1,4 @@
+#include <cmath>
 #include "gfx.h"
 
 #include <array>
@@ -546,6 +547,85 @@ Sprite tileRock() {
     return c.sp;
 }
 
+// --- かざん
+uint32_t tileHash(int x, int y, int k) {
+    uint32_t h = static_cast<uint32_t>(x * 73856093) ^ static_cast<uint32_t>(y * 19349663) ^ static_cast<uint32_t>(k * 83492791);
+    h ^= h >> 13;
+    h *= 0x5bd1e995;
+    return h ^ (h >> 15);
+}
+Sprite tileAsh() {
+    Canvas c(hex(0x7A6858));
+    for (int y = 0; y < 16; ++y)
+        for (int x = 0; x < 16; ++x) {
+            const uint32_t h = tileHash(x, y, 1) % 23;
+            if (h == 0) c.p(x, y, hex(0x5E4E42));
+            else if (h == 1) c.p(x, y, hex(0x958272));
+        }
+    c.rect(3, 11, 2, 1, hex(0x5E4E42));
+    c.rect(11, 4, 2, 1, hex(0x5E4E42));
+    return c.sp;
+}
+Sprite tileCinder() {
+    Canvas c(hex(0x6E5A4C));
+    for (int y = 0; y < 16; ++y)
+        for (int x = 0; x < 16; ++x) {
+            const uint32_t h = tileHash(x, y, 2) % 19;
+            if (h == 0) c.p(x, y, hex(0x4A3A30));
+            else if (h == 1) c.p(x, y, hex(0x8A7464));
+        }
+    // ちいさな いしと くすぶる ひの こ
+    const Pal pal = {kClear, hex(0x302420), hex(0x584840), hex(0x786458), hex(0xF86020), hex(0xF8B040)};
+    c.art(0, 0, {
+        "................",
+        "..12...........",
+        ".1321.....5.....",
+        ".1221....545....",
+        "..11......4.....",
+        "........12......",
+        "...4...1321.....",
+        "..454...11...12.",
+        "...4........1321",
+        ".............11.",
+        ".12.....5.......",
+        "1321...545......",
+        ".11.....4...12..",
+        "...........1321.",
+        "....4.......11..",
+        "................",
+    }, pal);
+    return c.sp;
+}
+Sprite tileCliff() {
+    Canvas c(hex(0x5A4838));
+    for (int x = 0; x < 16; ++x) {
+        c.p(x, 0, hex(0x8A7460));
+        c.p(x, 1, hex(0x786250));
+        c.p(x, 6, hex(0x403228));
+        c.p(x, 7, hex(0x6A5644));
+        c.p(x, 12, hex(0x403228));
+        c.p(x, 13, hex(0x6A5644));
+    }
+    for (int y = 2; y < 16; ++y) {
+        const int seg = y < 7 ? 0 : y < 13 ? 1 : 2;
+        const int off = seg == 1 ? 8 : 3;
+        c.p(off, y, hex(0x403228));
+        c.p((off + 8) % 16, y, seg == 2 ? hex(0x403228) : hex(0x5A4838));
+    }
+    return c.sp;
+}
+Sprite tileLava(int f) {
+    Canvas c(hex(0xD84010));
+    for (int y = 0; y < 16; ++y)
+        for (int x = 0; x < 16; ++x) {
+            const float v = std::sin((x + f * 2) * 0.6f) + std::sin((y * 0.9f) + f * 1.3f) + std::sin((x + y) * 0.35f);
+            if (v > 1.4f) c.p(x, y, hex(0xF8D060));
+            else if (v > 0.6f) c.p(x, y, hex(0xF89030));
+            else if (v < -1.6f) c.p(x, y, hex(0xA02808));
+        }
+    return c.sp;
+}
+
 // --- 室内
 Sprite tileWall(bool window) {
     Canvas c(hex(0xF0E2C0));
@@ -731,6 +811,7 @@ Sprite tileHearth() {
 struct TileSet {
     Sprite grass[2], tallGrass, path, flowers[2], tree, water[4], paddy[2], fence, ledge, rock, bridge;
     Sprite wall, wallWindow, floor, tatami, mat, table, chest, plant, futon, hearth;
+    Sprite ash, cinder, cliff, lava[4];
 };
 
 const TileSet& tiles() {
@@ -750,6 +831,10 @@ const TileSet& tiles() {
         s.ledge = tileLedge();
         s.rock = tileRock();
         s.bridge = tileBridge();
+        s.ash = tileAsh();
+        s.cinder = tileCinder();
+        s.cliff = tileCliff();
+        for (int i = 0; i < 4; ++i) s.lava[i] = tileLava(i);
         s.wall = tileWall(false);
         s.wallWindow = tileWall(true);
         s.floor = tileFloor();
@@ -809,6 +894,7 @@ bool tileSolid(char t) {
     switch (t) {
         case 'T': case '~': case '=': case '#': case 'o': case 'O': case '_':
         case 'w': case 'W': case 'k': case 'b': case 'p': case 'h': case 'u': case 'x': case ' ':
+        case 'R': case 'L':
             return true;
         default:
             return false;
@@ -833,6 +919,10 @@ void drawTile(Screen& s, char t, int x, int y, uint32_t frame) {
         case '_': sp = &ts.ledge; break;
         case 'o': case 'O': sp = &ts.rock; break;
         case 'H': sp = &ts.bridge; break;
+        case 'r': sp = &ts.ash; break;
+        case 'Q': sp = &ts.cinder; break;
+        case 'R': sp = &ts.cliff; break;
+        case 'L': sp = &ts.lava[(frame / 20) & 3]; break;
         case 'w': sp = &ts.wall; break;
         case 'W': sp = &ts.wallWindow; break;
         case 'f': sp = &ts.floor; break;

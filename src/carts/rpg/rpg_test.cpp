@@ -571,6 +571,72 @@ void run(Context& ctx) {
                   {kA, 2, 30, "j9b_card"}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
     }
 
+    // --- だい2しょう: ほのおの やま → かみなり とうげ → なるかみの さと → いかずちの しるし ---
+    {
+        const struct { int id; const char* name; } ids[] = {
+            {kTrainerMizuki, "かんぬしの ミズキ"}, {kTrainerHomura, "かじやの ホムラ"}, {kTrainerHidane, "まがつしゅうの したっぱ"},
+            {kTrainerMinamo2, "ミナモ"}, {kTrainerMinamo2 + 2, "ミナモ"}, {kTrainerRaizou, "たいこうちの ライゾウ"}};
+        for (const auto& t : ids)
+            if (trainerDef(t.id).name != t.name) ctx.fail("trainer id mismatch: " + std::to_string(t.id));
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.own(SpeciesId::Honoko);
+        g.party = {makeChibi(SpeciesId::Ukanobi, 45), makeChibi(SpeciesId::Haniyasu, 45)};
+        for (int i = 0; i <= kTrainerHidane; ++i) g.beaten.set(static_cast<size_t>(i));
+        auto at = [&](MapId m, int x, int y, Dir d) {
+            GameState t = g;
+            t.map = m;
+            t.x = x;
+            t.y = y;
+            t.dir = d;
+            ctx.console.goTo(makeField(t, false), 1);
+            ctx.play({{0, 0, 40, nullptr}});
+        };
+        auto fight = [&](const char* name) {
+            for (int i = 0; i < 12 && !inBattle(ctx); ++i) ctx.play({{kA, 2, 50, nullptr}});
+            ctx.play({{0, 0, 120, nullptr}});
+            if (!inBattle(ctx)) {
+                ctx.fail(std::string(name) + ": battle did not start");
+                return;
+            }
+            for (int i = 0; i < 150 && inBattle(ctx); ++i) ctx.play({{static_cast<uint16_t>((i % 6 == 5) ? kB : kA), 2, 50, nullptr}});
+            if (inBattle(ctx)) ctx.fail(std::string(name) + ": battle did not end");
+            ctx.play({{0, 0, 60, nullptr}});
+        };
+        at(MapId::Hinomoto, 13, 22, Dir::Down);
+        ctx.play({{kDown, 50, 100, "n0_firemt_top"}});
+        at(MapId::FireMt, 11, 14, Dir::Down);
+        ctx.play({{0, 0, 10, "n1_firemt_mid"}});
+        at(MapId::FireMt, 11, 26, Dir::Down);
+        ctx.play({{0, 0, 10, "n2_firemt_low"}});
+        at(MapId::FireMt, 11, 29, Dir::Down);
+        ctx.play({{kDown, 40, 100, "n3_pass_top"}});
+        at(MapId::Pass, 11, 12, Dir::Down);
+        ctx.play({{0, 0, 10, "n4_pass_mid"}});
+        at(MapId::Pass, 16, 16, Dir::Down);
+        ctx.play({{kDown, 16, 20, nullptr}, {kDown, 16, 20, nullptr}, {kDown, 16, 40, "n5_minamo"}});
+        fight("minamo2");
+        ctx.play({{0, 0, 20, "n6_after_minamo"}});
+        at(MapId::Pass, 11, 30, Dir::Down);
+        ctx.play({{kDown, 50, 100, "n7_narukami"}});
+        at(MapId::Narukami, 12, 12, Dir::Down);
+        ctx.play({{0, 0, 10, "n8_narukami_mid"}});
+        at(MapId::ThunderTrial, 4, 6, Dir::Up);
+        ctx.play({{0, 0, 10, "o0_thunder_trial"}, {kUp, 16, 40, nullptr}});
+        fight("don");
+        ctx.play(Context::spamA(3, 50, nullptr));
+        ctx.play({{kUp, 16, 10, nullptr}, {kUp, 16, 40, nullptr}});
+        fight("pon");
+        ctx.play(Context::spamA(3, 50, nullptr));
+        ctx.play({{kUp, 2, 20, "o1_raizou"}, {kA, 2, 60, nullptr}});
+        fight("raizou");
+        ctx.play({{0, 0, 60, "o2_raizou_after"}});
+        for (int i = 0; i < 8; ++i) ctx.play({{kB, 2, 40, nullptr}});
+        ctx.play({{kStart, 2, 20, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, nullptr},
+                  {kA, 2, 30, "o3_card"}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
+    }
+
     // --- ちびがみの おやしろ (3かしょ おなじ みため) ---
     {
         GameState g;

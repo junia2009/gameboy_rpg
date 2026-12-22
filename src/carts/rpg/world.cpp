@@ -332,9 +332,11 @@ Talk readHinomotoSign(GameState&) { return {"ひのもと まち", "ー かじ�
 Talk readFireShrineSign(GameState&) {
     return {"ひの やしろ", "かじやの ホムラが\nひの しれんを うけつけます。"};
 }
-Talk readHinomotoSouth(GameState&) {
-    return {"↓ ほのおの やま", "…やまくずれで いまは とおれない。"};
+Talk readHinomotoSouth(GameState&) { return {"↓ ほのおの やま", "その さき かみなり とうげ・なるかみの さと"}; }
+Talk talkRockWorker(GameState&) {
+    return {"やまくずれの あとしまつ ちゅうだ。", "ホムラさんの『ひの しるし』を もっている\nひとなら とおして いいって いわれてるんだが…"};
 }
+bool showRockWorker(const GameState& g) { return !g.beat(kTrainerHomura); }
 Talk readMaskStall(GameState&) {
     return {"おめんやさん の やたい。", "きつね・ひょっとこ・おにの めん…\nどれも いまにも うごきだしそう。"};
 }
@@ -385,7 +387,7 @@ MapDef makeHinomoto() {
         "TT.\"\"\"\"\"\"....:::::::::::::TT",
         "TT.\"\"\"\"\"\"....::...........TT",
         "TT...........::...........TT",
-        "TTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+        "TTTTTTTTTTTTT::TTTTTTTTTTTTT"
     };
     m.buildings = {
         {4, 3, 7, 4, BuildingStyle::Shrine, 3, MapId::FireTrial, 4, 6},
@@ -399,6 +401,8 @@ MapDef makeHinomoto() {
         {20, 19, Dir::Left, Look::Lass, true, talkFestivalGirl},
         {9, 19, Dir::Down, Look::Kid, true, talkSmithKid},
         {24, 22, Dir::Left, Look::Magatsu, false, talkTrainer, showGrunt2, kTrainerHidane},
+        {13, 24, Dir::Up, Look::Hiker, false, talkRockWorker, showRockWorker},
+        {14, 24, Dir::Up, Look::Hiker, false, talkRockWorker, showRockWorker},
     };
     m.props = {
         {12, 2, PropKind::Sign, readHinomotoSign},
@@ -413,6 +417,8 @@ MapDef makeHinomoto() {
     m.warps = {
         {13, 0, MapId::Inaho, 11, 32, Dir::Up},
         {14, 0, MapId::Inaho, 12, 32, Dir::Up},
+        {13, 25, MapId::FireMt, 10, 1, Dir::Down},
+        {14, 25, MapId::FireMt, 11, 1, Dir::Down},
     };
     m.encounters = {
         {SpeciesId::Kamadon, 17, 20, 25}, {SpeciesId::Chouchibi, 17, 20, 25}, {SpeciesId::Omenko, 17, 20, 20},
@@ -445,6 +451,255 @@ MapDef makeFireTrial() {
     m.props = {{2, 1, PropKind::Hidden, readForge}, {3, 1, PropKind::Hidden, readForge},
                {5, 1, PropKind::Hidden, readForge}, {6, 1, PropKind::Hidden, readForge}};
     m.exits = {{4, 7, MapId::Hinomoto, 7, 7}};
+    return m;
+}
+
+// ---------------------------------------------------------------- だい2しょう: ほのおの やま・かみなり とうげ・なるかみの さと
+SpeciesId playerStarter(const GameState& g) {
+    if (g.hasCaught(SpeciesId::Shizumaru)) return SpeciesId::Shizumaru;
+    if (g.hasCaught(SpeciesId::Mebuki)) return SpeciesId::Mebuki;
+    return SpeciesId::Honoko;
+}
+Talk readFireMtSign(GameState&) { return {"ほのおの やま", "ようがんに ちかづかない こと！"}; }
+Talk readDeepHeat(GameState&) {
+    return {"おくから ものすごい ねつが\nながれてくる…", "いまは とても\nちかづけそうに ない。"};
+}
+Talk readPassSign(GameState&) { return {"かみなり とうげ", "↑ ほのおの やま   ↓ なるかみの さと"}; }
+Talk readPassStone(GameState&) {
+    return {"ふるい いしぶみが ある。", "『くもの うえに たいこを うつ かみ\nかぜの ふくろを かつぐ かみ あり』"};
+}
+bool showMinamoFor(const GameState& g, SpeciesId mine) { return playerStarter(g) == mine; }
+bool showMinamoA(const GameState& g) { return showMinamoFor(g, SpeciesId::Honoko); }
+bool showMinamoB(const GameState& g) { return showMinamoFor(g, SpeciesId::Shizumaru); }
+bool showMinamoC(const GameState& g) { return showMinamoFor(g, SpeciesId::Mebuki); }
+
+MapDef makeFireMt() {
+    MapDef m;
+    m.name = "ほのおの やま";
+    m.indoor = false;
+    m.border = 'R';
+    m.rows = {
+        "RRRRRRRRRRrrRRRRRRRRRR",
+        "RRRRRRRRRrrrrrRRRRRRRR",
+        "RRRRRRRRRrrrrrRRRRRRRR",
+        "RRRRRRRRRrrrorRRRRRRRR",
+        "RRrrrrrrrrrrrrRRRRRRRR",
+        "RRrLLLLLrQQQQrrrrrrrRR",
+        "RRrLLLLLrQQQQrrrrrrrRR",
+        "RRrLLLLLrQQQQrrrrrrrRR",
+        "RRrrrrrrrQQQQrLLLLrrRR",
+        "RRrrrrrrrrrrrrLLLLrrRR",
+        "RRQQQQQrrrrrrrrrrrrrRR",
+        "RRQQQQQrrrRRRRRRRRRRRR",
+        "RRQQQQQrrrRRRRRRRRRRRR",
+        "RRQQQQQrrrrrrrrrrorrRR",
+        "RRrrrorrrrrrrQQQQQQQRR",
+        "RRRRRRRRRRrrrQQQQQQQRR",
+        "RRRRRRRRRRrrrQQQQQQQRR",
+        "RRrrrrrrrrrrrQQQQQQQRR",
+        "RRrrrrrrrrrrrrrrrrrrRR",
+        "RRrrrrLLLLLrooorrrrrRR",
+        "RRrrrrLLLLLroooQQQQQRR",
+        "RRrrrrLLLLLrrrrQQQQQRR",
+        "RRrrrrrrrrrrrrrQQQQQRR",
+        "RRrrrrrrrorrrrrQQQQQRR",
+        "RRRRRRRRRRRrrrrQQQQQRR",
+        "RRRRRRRRRRRrrrrrrrrrRR",
+        "RRrQQQQQQrrrrrrrrrrrRR",
+        "RRrQQQQQQrrrrrLLLLLrRR",
+        "RRrQQQQQQrrrrrLLLLLrRR",
+        "RRrQQQQQQrrrroLLLLLrRR",
+        "RRrrrrrrrrrrrrrrrrrrRR",
+        "RRRRRRRRRRrrRRRRRRRRRR",
+    };
+    m.npcs = {
+        {10, 9, Dir::Down, Look::Magatsu, false, talkTrainer, nullptr, 15},
+        {13, 22, Dir::Left, Look::Magatsu, false, talkTrainer, nullptr, 16},
+        {5, 18, Dir::Right, Look::Hiker, false, talkTrainer, nullptr, 17},
+    };
+    m.props = {
+        {12, 1, PropKind::Sign, readFireMtSign},
+        {2, 22, PropKind::Hidden, readDeepHeat},
+        {2, 21, PropKind::Hidden, readDeepHeat},
+    };
+    m.warps = {
+        {10, 0, MapId::Hinomoto, 13, 24, Dir::Up},
+        {11, 0, MapId::Hinomoto, 14, 24, Dir::Up},
+        {10, 31, MapId::Pass, 10, 1, Dir::Down},
+        {11, 31, MapId::Pass, 11, 1, Dir::Down},
+    };
+    m.encounters = {
+        {SpeciesId::Chibimagu, 20, 23, 25}, {SpeciesId::Hiuchikko, 20, 23, 25}, {SpeciesId::Koroishi, 20, 23, 20},
+        {SpeciesId::Fuigon, 21, 23, 15},    {SpeciesId::Kamadon, 21, 23, 10},   {SpeciesId::Dondobi, 22, 24, 5},
+    };
+    return m;
+}
+
+MapDef makePass() {
+    MapDef m;
+    m.name = "かみなり とうげ";
+    m.indoor = false;
+    m.border = 'T';
+    m.rows = {
+        "TTTTTTTTTT::TTTTTTTTTT",
+        "TT........::.*......TT",
+        "TT.\"\"\"\"\"..::..\"\"\"\"\"\"TT",
+        "TT.\"\"\"\"\"..::..\"\"\"\"\"\"TT",
+        "TT.\"\"\"\"\"..::..\"\"\"\"\"\"TT",
+        "TT.\"\"\"\"\"..::........TT",
+        "TT........::........TT",
+        "TT..::::::::::::::..TT",
+        "TT..::..............TT",
+        "TT.*::..ooooo.\"\"\"\"\"\"TT",
+        "TT..::..o\"\"\"o.\"\"\"\"\"\"TT",
+        "TT..::..o\"\"\"o.\"\"\"\"\"\"TT",
+        "TT..::..ooooo.\"\"\"\"\"\"TT",
+        "TT..::........\"\"\"\"\"\"TT",
+        "TT..::::::::::::::..TT",
+        "TT..............::..TT",
+        "TT____________..::.*TT",
+        "TT____________..::..TT",
+        "TT..............::..TT",
+        "TT.\"\"\"\"\"\"\"\"\"\"\"..::..TT",
+        "TT.\"\"\"\"\"\"\"\"\"\"\"..::..TT",
+        "TT.\"\"\"\"\"\"\"\"\"\"\"..::..TT",
+        "TT.\"\"\"\"\"\"\"\"\"\"\"..::..TT",
+        "TT..................TT",
+        "TT...:::::::::::::..TT",
+        "TT...::.............TT",
+        "TT...::.\"\"\"\"\"\".oooooTT",
+        "TT*..::.\"\"\"\"\"\".o\"\"\"oTT",
+        "TT...::.\"\"\"\"\"\".o\"\"\"oTT",
+        "TT...::.\"\"\"\"\"\".o\"\"\"oTT",
+        "TT...::........oooooTT",
+        "TT...:::::::........TT",
+        "TT........::..*.....TT",
+        "TTTTTTTTTT::TTTTTTTTTT",
+    };
+    m.npcs = {
+        {12, 7, Dir::Down, Look::Hiker, false, talkTrainer, nullptr, 18},
+        {10, 14, Dir::Left, Look::Kid, false, talkTrainer, nullptr, 19},
+        {15, 19, Dir::Right, Look::Girl, false, talkTrainer, showMinamoA, kTrainerMinamo2},
+        {15, 19, Dir::Right, Look::Girl, false, talkTrainer, showMinamoB, kTrainerMinamo2 + 1},
+        {15, 19, Dir::Right, Look::Girl, false, talkTrainer, showMinamoC, kTrainerMinamo2 + 2},
+        {9, 24, Dir::Right, Look::Lass, false, talkTrainer, nullptr, 20},
+    };
+    m.props = {
+        {12, 1, PropKind::Sign, readPassSign},
+        {12, 32, PropKind::Sign, readPassSign},
+        {3, 7, PropKind::Hidden, readPassStone},
+    };
+    m.warps = {
+        {10, 0, MapId::FireMt, 10, 30, Dir::Up},
+        {11, 0, MapId::FireMt, 11, 30, Dir::Up},
+        {10, 33, MapId::Narukami, 12, 1, Dir::Down},
+        {11, 33, MapId::Narukami, 13, 1, Dir::Down},
+    };
+    m.encounters = {
+        {SpeciesId::Biriko, 22, 25, 20},  {SpeciesId::Takoppi, 22, 25, 20}, {SpeciesId::Raiten, 22, 25, 15},
+        {SpeciesId::Shideppi, 22, 25, 15}, {SpeciesId::Kuruppo, 22, 24, 15}, {SpeciesId::Kumobiri, 24, 26, 8},
+        {SpeciesId::Hesotori, 24, 26, 7},
+    };
+    return m;
+}
+
+Talk readNarukamiSign(GameState&) { return {"なるかみの さと", "ー たいこと かみなりの さと ー"}; }
+Talk readThunderShrineSign(GameState&) {
+    return {"いかずちの やしろ", "たいこうちの ライゾウが\nいかずちの しれんを うけつけます。"};
+}
+Talk readDrum(GameState&) { return {"おおきな たいこが ある。", "どん！ …おなかに ひびく。"}; }
+Talk talkNarukamiElder(GameState& g) {
+    if (g.beat(kTrainerRaizou))
+        return {"まがつしゅうの やつら、ひがしの\n『くろがね こうざん』に あつまって いるらしい。",
+                "あそこの おくには むかしから\nかみさまの かがみが まつられて いてな…"};
+    return {"このさとでは かみなりは\nめぐみの しるし。", "かみなりが なると いねが よく みのるんじゃ。"};
+}
+Talk talkDrumKid(GameState&) {
+    return {"ライゾウさんの いかずちは\nみずと かぜに よく きくよ！", "つちの ちびがみなら\nへっちゃら かもね。"};
+}
+Talk readEastRoad(GameState&) { return {"→ ひがし くろがね こうざん", "…いまは まだ みちが ふさがっている。"}; }
+
+MapDef makeNarukami() {
+    MapDef m;
+    m.name = "なるかみの さと";
+    m.indoor = false;
+    m.border = 'T';
+    m.rows = {
+        "TTTTTTTTTTTT::TTTTTTTTTTTT",
+        "TT..........::..........TT",
+        "TT..........::........*.TT",
+        "TT.*........::..........TT",
+        "TT..........::..........TT",
+        "TT..........::..........TT",
+        "TT..........::..........TT",
+        "TT.....:....::....:.....TT",
+        "TT.....:....::....:.....TT",
+        "TT.....:....::....:.....TT",
+        "TT::::::::::::::::::::::TT",
+        "TT::::::::::::::::::::::TT",
+        "TT..........::..........TT",
+        "TT........*.::..........TT",
+        "TT.\"\"\"\"\"\"\"..::..........TT",
+        "TT.\"\"\"\"\"\"\"..::..~~~~~...TT",
+        "TT.\"\"\"\"\"\"\"..::..~~~~~...TT",
+        "TT.\"\"\"\"\"\"\"..::..~~~~~...TT",
+        "TT..........::..........TT",
+        "TT...*......::.......*..TT",
+        "TT..........::..........TT",
+        "TTTTTTTTTTTTTTTTTTTTTTTTTT",
+    };
+    m.buildings = {
+        {4, 3, 7, 4, BuildingStyle::Shrine, 3, MapId::ThunderTrial, 4, 6},
+        {15, 3, 6, 4, BuildingStyle::House, 3, MapId::Count, 0, 0},
+    };
+    m.npcs = {
+        {10, 12, Dir::Down, Look::Obaba, false, talkHealer},
+        {16, 13, Dir::Down, Look::Merchant, false, talkMerchant},
+        {20, 12, Dir::Left, Look::Farmer, false, talkNarukamiElder},
+        {6, 19, Dir::Down, Look::Kid, true, talkDrumKid},
+    };
+    m.props = {
+        {11, 2, PropKind::Sign, readNarukamiSign},
+        {9, 7, PropKind::Sign, readThunderShrineSign},
+        {11, 12, PropKind::Hokora, readBoxShrine},
+        {15, 12, PropKind::Stall, readStall},
+        {16, 12, PropKind::Hidden, readStall},
+        {22, 10, PropKind::Sign, readEastRoad},
+        {3, 7, PropKind::Hidden, readDrum},
+    };
+    m.warps = {
+        {12, 0, MapId::Pass, 10, 32, Dir::Up},
+        {13, 0, MapId::Pass, 11, 32, Dir::Up},
+    };
+    m.encounters = {
+        {SpeciesId::Bekokko, 25, 27, 30}, {SpeciesId::Korodaruma, 25, 27, 30}, {SpeciesId::Gorosuke, 25, 27, 20},
+        {SpeciesId::Biriko, 25, 27, 20},
+    };
+    return m;
+}
+
+MapDef makeThunderTrial() {
+    MapDef m;
+    m.name = "いかずちの やしろ";
+    m.indoor = true;
+    m.border = 'x';
+    m.rows = {
+        "wwwWwWwww",
+        "pffbbbffp",
+        "fffffffff",
+        "ftttttttf",
+        "ftttttttf",
+        "ftttttttf",
+        "fffffffff",
+        "ffffmffff",
+    };
+    m.npcs = {
+        {4, 2, Dir::Down, Look::Guard, false, talkTrainer, nullptr, kTrainerRaizou},
+        {2, 3, Dir::Right, Look::Lass, false, talkTrainer, nullptr, 25},
+        {6, 5, Dir::Left, Look::Kid, false, talkTrainer, nullptr, 24},
+    };
+    m.props = {{3, 1, PropKind::Hidden, readDrum}, {4, 1, PropKind::Hidden, readDrum}, {5, 1, PropKind::Hidden, readDrum}};
+    m.exits = {{4, 7, MapId::Narukami, 7, 7}};
     return m;
 }
 
@@ -814,6 +1069,61 @@ const TrainerDef& trainerDef(int id) {
          {"この ひだねは まがつしゅうが いただいた！", "ひの ちからは ヤソマガさまの ものだ。\nかえして ほしければ かかってきな！"},
          "したっぱ「ひだねを とられた… ヤソマガさまに おこられる…」",
          {"…"}, 450},
+        // ---- ほのおの やま (15〜17)
+        {"まがつしゅうの したっぱ", 3, {{S::Hitodama, 21}, {S::Chibimagu, 22}},
+         {"ひの やまの ちからは\nまがつしゅうが いただく！", "ヤソマガさまの ねがいの ために！"},
+         "したっぱ「あつい… まけた…」",
+         {"ヤソマガさまは おっしゃった。\n『ひかりが あるから かげが できる』と…"}, 420},
+        {"まがつしゅうの したっぱ", 3, {{S::Omenko, 22}, {S::Hiuchikko, 22}, {S::Doronko, 23}},
+         {"ひだねを とりかえした やつか！", "こんどは そうは いかないぞ！"},
+         "したっぱ「くそっ… また まけた！」",
+         {"おれたちは ひがしの こうざんで\nかみの たからを さがしている。 …あっ、いっちまった！"}, 450},
+        {"いしやの イワオ", 3, {{S::Koroishi, 22}, {S::Iwakura, 24}},
+         {"かたい いしは きたえた ちびがみの あかし！"},
+         "イワオ「いしより かたい こころ だな」",
+         {"いわくらには かみさまが やどるんだ。"}, 380},
+        // ---- かみなり とうげ (18〜23)
+        {"やまぶしの ゲン", 3, {{S::Takoppi, 23}, {S::Shideppi, 24}},
+         {"とうげを こえるなら\nわしを こえて いけ！"},
+         "ゲン「みごと！ とおるが よい」",
+         {"いしぶみの かみさま…\nふうじさま と らいじさま の ことじゃろう。"}, 420},
+        {"たこあげの ソウタ", 4, {{S::Takoppi, 24}, {S::Yakkodako, 26}},
+         {"ここは かぜが よく ふくんだ！\nぼくの たこ、みてて！"},
+         "ソウタ「たこが おちちゃった…」",
+         {"たこっぴは つよい かぜが すきなんだ。"}, 400},
+        {"みこの シズク", 3, {{S::Shideppi, 25}, {S::Teruteru, 25}, {S::Biriko, 26}},
+         {"しでは いなずまの かたち。\nかみなりは かみさまの おとずれ です。"},
+         "シズク「おはらい… しっぱい です」",
+         {"なるかみの さとは すぐ そこですよ。"}, 440},
+        {"ミナモ", 2, {{S::Mikumaru, 27}, {S::Kuruppo, 24}, {S::Tsururin, 25}},
+         {"{N}！ やっと おいついた！", "わたしも しるしを あつめてるの。\nどれくらい つよく なったか しょうぶ！"},
+         "ミナモ「くやしい〜！ また まけた！」",
+         {"まがつしゅうって きいた？\nかみさまの ちからを あつめてるんだって。", "そらが くらいのも そのせい かな…\nわたし、さきに いってるね！"}, 800},
+        {"ミナモ", 2, {{S::Kodamaru, 27}, {S::Kuruppo, 24}, {S::Chouchibi, 25}},
+         {"{N}！ やっと おいついた！", "わたしも しるしを あつめてるの。\nどれくらい つよく なったか しょうぶ！"},
+         "ミナモ「くやしい〜！ また まけた！」",
+         {"まがつしゅうって きいた？\nかみさまの ちからを あつめてるんだって。", "そらが くらいのも そのせい かな…\nわたし、さきに いってるね！"}, 800},
+        {"ミナモ", 2, {{S::Homurako, 27}, {S::Kuruppo, 24}, {S::Doronko, 25}},
+         {"{N}！ やっと おいついた！", "わたしも しるしを あつめてるの。\nどれくらい つよく なったか しょうぶ！"},
+         "ミナモ「くやしい〜！ また まけた！」",
+         {"まがつしゅうって きいた？\nかみさまの ちからを あつめてるんだって。", "そらが くらいのも そのせい かな…\nわたし、さきに いってるね！"}, 800},
+        // ---- いかずちの やしろ (24〜26)
+        {"たいこの でし ドン", 3, {{S::Biriko, 26}, {S::Raiten, 27}},
+         {"どん！ どん！\nたいこの リズムで しょうぶだ！"},
+         "ドン「リズムが くるった〜」",
+         {"ライゾウさんの たいこは\nかみなりを よぶんだ。"}, 480},
+        {"たいこの でし ポン", 3, {{S::Kumobiri, 27}, {S::Shideppi, 27}},
+         {"ぽん！ こんどは わたしの ばん！"},
+         "ポン「ぽん… まけちゃった」",
+         {"つちの ちびがみには\nいかずちが きかないのよ。"}, 480},
+        {"たいこうちの ライゾウ", 0, {{S::Inazuma, 27}, {S::Kumobiri, 28}, {S::Raijuu, 30}},
+         {"よう きたな！ わしは たいこうちの ライゾウ。", "わしの たいこが なりひびけば\nそらから いかずちが おちてくる！",
+          "その みみで、その からだで\nいかずちを うけてみろ！"},
+         "ライゾウ「…どーん！ まいった！」",
+         {"それが『いかずちの しるし』じゃ。",
+          "ひがしの くろがね こうざんに\nまがつしゅうが あつまっている らしい。",
+          "こうざんの おくには『やたの かがみ』と いう\nかみさまの たからが ある。 たのんだぞ！"}, 1200,
+         "{N}は『いかずちの しるし』を\nさずかった！"},
     };
     return defs[id];
 }
@@ -874,6 +1184,7 @@ const std::vector<BadgeDef>& badges() {
     static const std::vector<BadgeDef> b = {
         {kTrainerMizuki, "みず", Type::Water},
         {kTrainerHomura, "ひ", Type::Fire},
+        {kTrainerRaizou, "いかずち", Type::Thunder},
     };
     return b;
 }
@@ -885,7 +1196,8 @@ int badgeCount(const GameState& g) {
 
 const MapDef& mapDef(MapId id) {
     static const MapDef maps[] = {makeTown(), makeHome(), makeNeighbor(), makeShrine(), makeRoute1(), makeForest(), makeKawase(), makeTrial(),
-                                   makeInaho(),  makeHinomoto(), makeFireTrial()};
+                                   makeInaho(),  makeHinomoto(), makeFireTrial(), makeFireMt(), makePass(),
+                                   makeNarukami(), makeThunderTrial()};
     return maps[static_cast<int>(id)];
 }
 

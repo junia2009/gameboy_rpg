@@ -125,6 +125,8 @@ const MoveDef& moveDef(MoveId m) {
         {"あうん", Type::Normal, 0, 100, E::RaiseDef},
         {"ししまい", Type::Normal, 85, 90, E::Damage},
         {"おいでおいで", Type::Normal, 0, 100, E::LowerAtk},
+        {"かなづち", Type::Metal, 50, 100, E::Damage},
+        {"たまはがね", Type::Metal, 85, 90, E::Damage},
     };
     static_assert(std::size(moves) == static_cast<size_t>(MoveId::Count));
     return moves[static_cast<int>(m)];
@@ -273,6 +275,69 @@ const SpeciesDef& speciesDef(SpeciesId s) {
          {{1, M::Tackle}, {1, M::Leer}, {7, M::Aun}, {13, M::Scratch}, {17, M::Mochitsuki}, {28, M::Tsubute}}, S::Aunjishi, 38},
         {"あうんじし", Type::Normal, 90, 95, 90, 75, 215, "やしろに わるい ものを\nけっして いれない しし。",
          {{1, M::Tackle}, {1, M::Leer}, {7, M::Aun}, {13, M::Scratch}, {17, M::Mochitsuki}, {28, M::Tsubute}, {40, M::Shishimai}}},
+
+        // ---- ほのおの やま
+        {"ちびまぐ", Type::Fire, 45, 50, 60, 25, 52, "あつい いしの なかで\nすやすや ねむっている。",
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::Ember}, {12, M::MudSlap}, {18, M::Fireball}}, S::Iwahomura, 25},
+        {"いわほむら", Type::Fire, 70, 75, 85, 35, 135, "ゆっくり ながれて\nあたらしい みちを つくる。",
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::Ember}, {12, M::MudSlap}, {18, M::Fireball}, {25, M::Tsubute}, {32, M::Kitsunebi}},
+         S::Takeiwa, 45},
+        {"たけいわ", Type::Fire, 95, 105, 110, 45, 230, "ひの やまを しずめる\nちからもちの かみ。",
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::Ember}, {12, M::MudSlap}, {18, M::Fireball}, {25, M::Tsubute}, {32, M::Kitsunebi},
+          {45, M::Jinari}, {50, M::Homura}}},
+        {"ひうちっこ", Type::Fire, 40, 50, 50, 45, 50, "ぶつかると カチッと\nひばなが でる。",
+         {{1, M::Tackle}, {1, M::Leer}, {5, M::Ember}, {11, M::Roll}, {17, M::Fireball}}, S::Hikirine, 22},
+        {"ひきりね", Type::Fire, 60, 70, 60, 65, 125, "きを こすって\nきよらかな ひを おこす。",
+         {{1, M::Tackle}, {1, M::Leer}, {5, M::Ember}, {11, M::Roll}, {17, M::Fireball}, {24, M::Kitsunebi}}, S::Imibi, 40},
+        {"いみび", Type::Fire, 80, 95, 75, 95, 220, "けがれを もやす\nまっしろな ほのお。",
+         {{1, M::Tackle}, {1, M::Leer}, {5, M::Ember}, {11, M::Roll}, {17, M::Fireball}, {24, M::Kitsunebi}, {42, M::Homura}}},
+        {"ころいし", Type::Earth, 45, 45, 65, 25, 48, "かわらで ころころ。\nけっこう がんこ。",
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::MudSlap}, {12, M::Roll}, {18, M::Tsubute}}, S::Iwakura, 22},
+        {"いわくら", Type::Earth, 70, 70, 95, 30, 130, "かみが やどる おおいわ。\nしめなわが じまん。",
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::MudSlap}, {12, M::Roll}, {18, M::Tsubute}, {26, M::Aun}, {34, M::Moushin}},
+         S::Iwanagame, 42},
+        {"いわながめ", Type::Earth, 100, 80, 125, 40, 225, "どんな こうげきにも\nびくとも しない いわの ひめ。",
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::MudSlap}, {12, M::Roll}, {18, M::Tsubute}, {26, M::Aun}, {34, M::Moushin}, {44, M::Jinari}}},
+        {"どんどび", Type::Fire, 65, 80, 60, 70, 150, "おしょうがつの かざりを もやして\nいちねんの ぶじを いのる。",
+         {{1, M::Ember}, {1, M::Growl}, {10, M::Fireball}, {20, M::Kitsunebi}, {30, M::Tokinokoe}, {38, M::Homura}}},
+        {"ふいごん", Type::Metal, 45, 50, 50, 40, 52, "ふーふー かぜを おくって\nひを つよく する。",
+         {{1, M::Tackle}, {1, M::Gust}, {7, M::Kanazuchi}, {14, M::Ember}, {22, M::Fireball}}, S::Mahitotsu, 34},
+        {"まひとつ", Type::Metal, 85, 100, 90, 55, 170, "ひとつめで てつの いろを\nみきわめる かじの かみ。",
+         {{1, M::Tackle}, {1, M::Gust}, {7, M::Kanazuchi}, {14, M::Ember}, {22, M::Fireball}, {36, M::Tamahagane}}},
+
+        // ---- かみなり とうげ
+        {"びりっこ", Type::Thunder, 35, 40, 35, 60, 48, "さわると ぴりっ。\nふゆは とくに げんき。",
+         {{1, M::Tackle}, {1, M::Growl}, {5, M::Gorogoro}, {12, M::Peck}, {18, M::Inabikari}}, S::Inazuma, 20},
+        {"いなずま", Type::Thunder, 55, 65, 50, 85, 120, "いねを みのらせる\nひかりと いわれる。",
+         {{1, M::Tackle}, {1, M::Growl}, {5, M::Gorogoro}, {12, M::Peck}, {18, M::Inabikari}, {30, M::Kazakiri}}, S::Mikazuchi, 42},
+        {"みかづち", Type::Thunder, 85, 105, 80, 100, 230, "つるぎの うえに すわる\nつよい いかずちの かみ。",
+         {{1, M::Tackle}, {1, M::Growl}, {5, M::Gorogoro}, {12, M::Peck}, {18, M::Inabikari}, {30, M::Kazakiri}, {44, M::Raimei}}},
+        {"らいてん", Type::Thunder, 45, 50, 40, 60, 52, "かみなりの ひに\nそらから おちてきた。",
+         {{1, M::Scratch}, {1, M::Growl}, {6, M::Gorogoro}, {14, M::Roll}, {20, M::Inabikari}}, S::Raijuu, 28},
+        {"らいじゅう", Type::Thunder, 75, 85, 65, 95, 160, "いなずまと いっしょに\nそらを かけまわる。",
+         {{1, M::Scratch}, {1, M::Growl}, {6, M::Gorogoro}, {14, M::Roll}, {20, M::Inabikari}, {32, M::Raimei}}},
+        {"くもびり", Type::Thunder, 60, 65, 60, 55, 140, "もくもく ふくらむと\nたまに ぴかっと ひかる。",
+         {{1, M::Gust}, {1, M::Gorogoro}, {12, M::WaterGun}, {20, M::Inabikari}, {30, M::Habataki}, {40, M::Raimei}}},
+        {"へそとり", Type::Thunder, 55, 75, 55, 75, 140, "おなかを だして ねていると\nやってくる。 ごようじん。",
+         {{1, M::Scratch}, {1, M::Leer}, {10, M::Gorogoro}, {18, M::Mochitsuki}, {26, M::Inabikari}, {36, M::Yamiuchi}}},
+        {"しでっぴ", Type::Thunder, 40, 45, 45, 50, 50, "いなずまの かたちの かみ。\nしめなわで ゆれている。",
+         {{1, M::Tackle}, {1, M::Leer}, {6, M::Gorogoro}, {13, M::Hotarubi}, {20, M::Inabikari}}, S::Oonusa, 30},
+        {"おおぬさ", Type::Thunder, 70, 80, 75, 80, 160, "ひと ふりで\nけがれを はらう。",
+         {{1, M::Tackle}, {1, M::Leer}, {6, M::Gorogoro}, {13, M::Hotarubi}, {20, M::Inabikari}, {32, M::Hikarinoya}, {40, M::Raimei}}},
+        {"たこっぴ", Type::Wind, 40, 45, 40, 55, 48, "かぜが ふくと\nうれしくて あがる。",
+         {{1, M::Tackle}, {1, M::Gust}, {8, M::Peck}, {14, M::Habataki}}, S::Yakkodako, 25},
+        {"やっこだこ", Type::Wind, 65, 75, 65, 85, 140, "りょうてを ひろげて\nそらを まもる。",
+         {{1, M::Tackle}, {1, M::Gust}, {8, M::Peck}, {14, M::Habataki}, {27, M::Kazakiri}}},
+
+        // ---- なるかみの さと
+        {"べこっこ", Type::Normal, 50, 45, 50, 40, 50, "くびを ゆらゆら。\nうなずくのが とくい。",
+         {{1, M::Tackle}, {1, M::Growl}, {7, M::Curl}, {13, M::Mochitsuki}}, S::Akabeko, 22},
+        {"あかべこ", Type::Normal, 85, 70, 80, 55, 145, "わざわいを せおって\nはこんで くれる あかい うし。",
+         {{1, M::Tackle}, {1, M::Growl}, {7, M::Curl}, {13, M::Mochitsuki}, {30, M::Shishimai}}},
+        {"ころだるま", Type::Normal, 50, 45, 55, 30, 50, "なんど たおされても\nおきあがる。",
+         {{1, M::Tackle}, {1, M::Curl}, {8, M::Roll}, {15, M::Aun}, {20, M::Mochitsuki}}, S::Oodaruma, 30},
+        {"おおだるま", Type::Normal, 95, 80, 90, 35, 160, "ねがいが かなうと\nもう かたほうの めが はいる。",
+         {{1, M::Tackle}, {1, M::Curl}, {8, M::Roll}, {15, M::Aun}, {20, M::Mochitsuki}, {32, M::Shishimai}}},
     };
     static_assert(std::size(defs) == static_cast<size_t>(SpeciesId::Count));
     return defs[static_cast<int>(s)];
@@ -317,7 +382,9 @@ int zukanNo(SpeciesId s) {
                              50,  51,  59,  60,  61,  119, 120, 135, 136, 137, 138, 67,  68,  69,  147, 148, 149,
                              23,  24,  34,  35,  81,  82,  83,
                              38,  39,  57,  58,  45,  46,  75,  76,  121, 122, 127, 128, 10,  11,  12,  13,  156, 157, 158,
-                             162, 163, 168, 169, 170};
+                             162, 163, 168, 169, 170,
+                             19,  20,  21,  16,  17,  18,  54,  55,  56,  22,  116, 117, 88,  89,  90,  84,  85,  91,  92,
+                             86,  87,  73,  74,  175, 176, 171, 172};
     static_assert(std::size(no) == static_cast<size_t>(SpeciesId::Count));
     return no[static_cast<int>(s)];
 }
