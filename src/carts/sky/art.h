@@ -107,10 +107,19 @@ inline void enemy(Screen& s,const Enemy& e,int stage) {
         s.blit(drone,x-7*z,y-4*z,{false,z,flash});
     }
 }
+constexpr const char* codes[]={"W","C","H"};
+constexpr const char* names[]={"WIDE","CANNON","HULL"};
+constexpr Color colors[]={ice,gold,hex(0x76ff92)};
+inline void legend(Screen& s,int y) {
+    s.text(18,y,"W かくさん",ice);
+    s.text(94,y,"C きょうだん",gold);
+    s.text(177,y,"H たいりょく",colors[Hull]);
+}
 inline void render(Screen& s,const Flight& g,int t) {
     int dx=g.shake?t%5-2:0;
     for(auto& p:g.shots) {
-        s.fillRect(p.x-1,p.y,3,10,g.focus?blue:ice);
+        int r=1+p.damage/2;
+        s.fillRect(p.x-r,p.y,2*r+1,10,p.damage>1?gold:g.focus?blue:ice);
         s.vline(p.x,p.y,8,white);
     }
     for(auto& e:g.foes) enemy(s,e,g.stage);
@@ -121,15 +130,17 @@ inline void render(Screen& s,const Flight& g,int t) {
     }
     for(auto& item:g.items) {
         int a=item.x,b=item.y;
-        s.roundRect(a-9,b-9,19,19,ink,t%24<12?white:ice);
-        s.rect(a-7,b-7,15,15,ice);
-        s.text(a-3,b-4,"P",gold);
+        s.roundRect(a-9,b-9,19,19,ink,t%24<12?white:colors[item.kind]);
+        s.rect(a-7,b-7,15,15,colors[item.kind]);
+        s.text(a-3,b-4,codes[item.kind],colors[item.kind]);
     }
     int x=g.x,y=g.y;
     if(!g.inv || t%6<4) fighter(s,x,y,t);
+    for(int i=0;i<g.count(Hull);i++) for(int d:{-1,1})
+        s.vline(x+d*(11+i*2),y-3,8,colors[Hull]);
     if(g.notice) {
-        const char* label=g.power==2?"TWIN":g.power==3?"3 WAY":"MAX";
-        s.text(std::clamp(x-16,3,196),y-26,label,gold,ink);
+        Mod last=g.slots[g.used-1];
+        s.text(std::clamp(x-16,3,188),y-26,names[last],colors[last],ink);
     }
     s.fillRect(x-2,y-2,5,5,ink);
     s.fillRect(x-1,y-1,3,3,g.focus?gold:ice);
@@ -141,14 +152,33 @@ inline void render(Screen& s,const Flight& g,int t) {
     }
     char str[80];
     s.fillRect(0,0,240,16,ink);
-    std::snprintf(str,sizeof str,"%07d  x%02d ST%d LV%d",g.score,g.combo,g.stage+1,g.power);
+    std::snprintf(str,sizeof str,"%07d x%02d S%d",g.score,g.combo,g.stage+1);
     s.text(5,4,str,white);
-    for(int j=0;j<5;j++) s.fillRect(177+j*12,4,10,8,g.hp>j?pink:purple);
+    for(int i=0;i<3;i++) {
+        int a=123+i*14;
+        s.rect(a,2,13,12,i<g.used?colors[g.slots[i]]:steel);
+        if(i<g.used) s.text(a+3,4,codes[g.slots[i]],colors[g.slots[i]]);
+    }
+    int w=66/g.maxHp();
+    for(int j=0;j<g.maxHp();j++) s.fillRect(170+j*w,4,w-1,8,g.hp>j?(j>=5?colors[Hull]:pink):purple);
     s.fillRect(0,273,240,15,ink);
     s.text(5,277,"B  BREAK",ice);
     s.fillRect(77,277,100,6,purple);
     s.fillRect(77,277,g.charge,6,g.charge==100?gold:ice);
     if(g.charge==100) s.text(187,277,"READY",gold);
+    if(!g.items.empty()) {
+        Mod m=g.items.front().kind;
+        const char* info[]={"W かくさん","C きょうだん","H HP+2"};
+        s.fillRect(0,273,76,15,ink);
+        s.text(3,277,info[m],colors[m]);
+    }
+    if(g.used<3 && g.tick<Flight::alarm) {
+        for(int i=0;i<Flight::offers;i++) {
+            Color mark=i>=g.rolled?white:steel;
+            if(!g.items.empty() && i==g.rolled-1) mark=colors[g.items.front().kind];
+            s.fillRect(124+i*8,15,6,3,mark);
+        }
+    }
     if(g.tick<85) mid(s,59,g.stage==0?"01  BLUE REEF":g.stage==1?"02  IRON DUSK":"03  ZERO ORBIT",white);
     if(g.tick>=Flight::alarm && g.tick<Flight::arrival && t%32<24) mid(s,92,"WARNING",gold,2);
     for(auto& e:g.foes) if(e.type==3) {

@@ -13,6 +13,13 @@ class Play final:public Scene {
     Flight g;
     bool title=true,paused=false;
     int t=0,best=0,wait=0;
+    int release=0;
+    void launch(Console& c) {
+        g={}; release=0;
+        auto now=c.localTime();
+        g.rng=(now.tm_hour*3600+now.tm_min*60+now.tm_sec)*2654435761u
+            +c.frame()*2246822519u;
+    }
     void enter(Console& c) override {
         std::istringstream file(c.loadData(key));
         if(!(file>>best) || best<0) best=0;
@@ -22,7 +29,7 @@ class Play final:public Scene {
         auto& in=c.input(); auto& a=c.audio();
         if(!paused) ++t;
         if(title) {
-            if(in.pressed(kA|kStart)) { title=false; g={}; a.play(sfx::confirm()); }
+            if(in.pressed(kA|kStart)) { title=false; launch(c); a.play(sfx::confirm()); }
             return;
         }
         if(g.phase!=Flying) {
@@ -32,8 +39,13 @@ class Play final:public Scene {
                 std::erase_if(g.sparks,[](auto& p){return !p.life;});
                 return;
             }
+            if(g.phase==Victory && in.pressed(kRight|kLeft)) {
+                release=(release+(in.held(kRight)?1:g.used))%(g.used+1);
+                a.play(sfx::cursor());
+            }
             if(in.pressed(kA|kStart)) {
-                if(g.phase==Victory) g.next(); else g={};
+                if(g.phase==Victory) { g.next(release-1); release=0; }
+                else launch(c);
                 a.playMusic(&track);
             } else if(in.pressed(kB)) { title=true; a.playMusic(&track); }
             return;
@@ -73,7 +85,7 @@ class Play final:public Scene {
                 fighter(s,120+d*75,153,t,2);
                 s.vline(120+d*75,95+t%15,30,ice);
             }
-            mid(s,190,"P をとって パワーアップ！",gold);
+            legend(s,190);
             s.roundRect(13,202,214,76,ink,blue);
             mid(s,211,"A  スタート",t%64<48?gold:white,2);
             mid(s,236,"オートれんしゃ  A ながおし しゅうちゅう",white);
@@ -85,7 +97,19 @@ class Play final:public Scene {
         if(paused || (g.phase!=Flying && wait<23)) {
             s.roundRect(17,94,206,100,ink,ice);
             mid(s,106,paused?"PAUSE":g.phase==Lost?"GAME OVER":g.phase==Complete?"ALL CLEAR":"STAGE CLEAR",gold,2);
-            mid(s,136,"SCORE  "+std::to_string(g.score),white);
+            if(g.phase==Victory) {
+                if(!release) mid(s,135,"←  そのまま  →",white);
+                else mid(s,135,"← "+std::to_string(release)+" "+names[g.slots[release-1]]+" はずす →",gold);
+            } else mid(s,136,"SCORE  "+std::to_string(g.score),white);
+            if(paused || g.phase==Victory) {
+                s.roundRect(5,205,230,63,ink,blue);
+                legend(s,214);
+                if(paused && g.used<3)
+                    mid(s,250,"つぎの アイテム あと "+std::to_string(Flight::offers-g.rolled)+" こ",gold);
+                else if(g.phase==Victory) mid(s,250,"← → えらぶ    A けってい",gold);
+                else mid(s,250,"FULL",gold);
+                mid(s,234,paused?"3わく  ほしいものだけ とろう":"1つ はずして つぎへも OK",white);
+            }
             if(!wait) mid(s,157,paused?"START つづける":g.phase==Victory?"A つぎへ":"A リトライ",ice);
             mid(s,174,"B タイトル",white);
         }

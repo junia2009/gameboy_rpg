@@ -1,11 +1,15 @@
 #pragma once
 #include "../../core/input.h"
 #include <vector>
+#include <array>
+#include <cstdint>
 #include <algorithm>
 #include <cmath>
 
 namespace uri::sky {
 struct Dot { float x,y,u,v; bool grazed=false; };
+struct Shot : Dot { int damage; };
+enum Mod { Wide, Cannon, Hull };
 struct Spark : Dot { int life; };
 struct Enemy {
     float x,y,home;
@@ -19,33 +23,62 @@ struct Flight {
     bool focus=false, hit=false, destroyed=false, fired=false, near=false;
     Phase phase=Flying;
     std::vector<Enemy> foes;
-    std::vector<Dot> bullets, shots;
+    std::vector<Dot> bullets;
+    std::vector<Shot> shots;
     std::vector<Spark> sparks;
     static constexpr int alarm=2040, arrival=2160;
-    struct Item { float x,y; };
+    struct Item { float x,y; Mod kind; };
     std::vector<Item> items;
-    int power=1, nextDrop=0, notice=0;
+    std::array<Mod,3> slots{};
+    int used=0, notice=0;
     bool picked=false;
+    uint32_t rng=1;
+    int count(Mod kind) const {
+        return std::count(slots.begin(),slots.begin()+used,kind);
+    }
+    int maxHp() const { return 5+2*count(Hull); }
+    // One independent roll per wave window. A missed drop is never replaced.
+    static constexpr int offers=5;
+    int rolled=0;
+    Mod roll() {
+        rng=rng*1664525u+1013904223u;
+        return Mod((uint64_t(rng)*3)>>32);
+    }
+    void supply() {
+        if(used==3 || rolled==offers || tick!=110+rolled*385) return;
+        Mod kind=roll();
+        ++rolled;
+        float a=35+float((rng>>8)%171);
+        items.push_back({a,26,kind});
+    }
     void collect() {
         picked=false;
         if(notice) --notice;
         for(auto& p:items) {
-            p.y+=1.28f;
-            float dx=x-p.x, dy=y-p.y;
-            if(dx*dx+dy*dy<42*42) {
-                p.x+=dx*.13f;
-                p.y+=dy*.13f;
-            }
-            if(std::abs(p.x-x)<15 && std::abs(p.y-y)<15) {
-                ++power;
+            p.y+=1.2f;
+            if(used<3 && std::abs(p.x-x)<13 && std::abs(p.y-y)<13) {
+                slots[used++]=p.kind;
+                if(p.kind==Hull) hp+=2;
                 inv=std::max(inv,60);
-                nextDrop=std::max(nextDrop,tick+420);
                 picked=true; notice=64; p.y=320;
                 explode(x,y,16);
             }
         }
         std::erase_if(items,[](auto& p){return p.y>290;});
     }
+    void fire() {
+        int cannon=count(Cannon);
+        shots.push_back({{x,y-7,0,-7},1+2*cannon});
+        // Each pair fires every other volley. Focus narrows the spread.
+        int wide=count(Wide);
+        if((volleys++%2)==0) for(int i=1;i<=wide;i++) {
+            float spread=focus?.16f*i:1.1f*i;
+            for(int side:{-1,1})
+                shots.push_back({{x+side*(3.f+i),y-3,side*spread,-6.5f},1});
+        }
+        cooldown=6+cannon; fired=true;
+    }
+    int volleys=0;
     int armor() const { return 150+stage*65; }
     void add(int n) { charge=std::min(100,charge+n); }
     void explode(float a,float b,int n) {
@@ -57,7 +90,7 @@ struct Flight {
     void damage() {
         if(inv) return;
         hit=true; shake=9; inv=112; combo=0;
-        add(25); explode(x,y,24);
+        add(25+10*count(Hull)); explode(x,y,24);
         if(--hp==0) phase=Lost;
     }
     void pattern(Enemy& e) {
@@ -114,15 +147,9 @@ struct Flight {
         float speed=(focus?1.45f:3.25f)*(dx&&dy?.7071f:1.f);
         x=std::clamp(x+dx*speed,11.f,229.f);
         y=std::clamp(y+dy*speed,50.f,263.f);
+        supply();
         collect();
-        if(cooldown==0) {
-            if(power==1 || power==3) shots.push_back({x,y-7,0,-7});
-            for(int side:{-1,1}) {
-                if(power==2 || power==4) shots.push_back({x+side*3,y-7,0,-7});
-                if(power>=3) shots.push_back({x+side*7,y-3,side*(focus?0.08f:power==3?1.14f:1.76f),-6.5f});
-            }
-            cooldown=6; fired=true;
-        }
+        if(cooldown==0) fire();
         --cooldown;
         wave();
         if(in.pressed(kB) && charge==100) {
@@ -140,17 +167,12 @@ struct Flight {
             if(blast==34) e.hp-=boss?42:20;
             for(auto& p:shots) {
                 if(p.y<16 || std::abs(p.x-e.x)>w+2 || std::abs(p.y-e.y)>h+4) continue;
-                --e.hp; e.flash=3; explode(p.x,p.y,2); p.y=-100;
+                e.hp-=p.damage; e.flash=3; explode(p.x,p.y,2); p.y=-100;
             }
             if(e.hp<=0) {
                 destroyed=true; ++kills; streak=114; combo=std::min(10,combo+1);
                 score+=(boss?2500:e.type==2?350:100)*combo;
                 add(boss?50:4); explode(e.x,e.y,boss?86:21);
-                // Reserve a drop for the first kill in each window. Missed items return sooner.
-                if(!boss && power<4 && tick>=nextDrop && items.empty()) {
-                    items.push_back({std::clamp(e.x,14.f,226.f),std::clamp(e.y,26.f,170.f)});
-                    nextDrop=tick+260;
-                }
                 if(boss) { phase=stage==2?Complete:Victory; bullets.clear(); }
             } else if(std::abs(x-e.x)<w && std::abs(y-e.y)<h) damage();
         }
@@ -166,9 +188,11 @@ struct Flight {
         }
         std::erase_if(bullets,[](auto& b){return b.y>300 || b.y<14 || b.x<-8 || b.x>248;});
     }
-    void next() {
+    void next(int remove=-1) {
         Flight f;
-        f.stage=stage+1; f.score=score; f.hp=std::min(5,hp+2); f.charge=charge; f.power=power;
+        f.stage=stage+1; f.score=score; f.charge=charge; f.rng=rng;
+        for(int i=0;i<used;i++) if(i!=remove) f.slots[f.used++]=slots[i];
+        f.hp=std::min(f.maxHp(),hp+2);
         *this=std::move(f);
     }
 };
