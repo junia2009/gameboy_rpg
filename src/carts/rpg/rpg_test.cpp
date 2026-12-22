@@ -9,6 +9,7 @@
 #include "music.h"
 #include "battle.h"
 #include "scenes.h"
+#include "ui.h"
 #include "world.h"
 
 namespace uri::rpg {
@@ -181,6 +182,8 @@ void checkReach(Context& ctx) {
             things.push_back({n.x, n.y});
         }
         for (const auto& t : things) at(t.first, t.second) = 1;
+        for (const auto& f : flySpots())
+            if (static_cast<int>(f.map) == mi && at(f.x, f.y)) ctx.fail("fly spot is blocked: " + std::string(m.name));
         // 1つの いりぐちから ぜんぶの いりぐちへ いけること (とうげの だんさは おりるだけ)
         std::vector<std::pair<int, int>> doors;
         for (const auto& w : m.warps) doors.push_back({w.x, w.y});
@@ -292,7 +295,7 @@ void extras(Context& ctx) {
     at(MapId::Town, 13, 13, Dir::Right);
     ctx.play({{kA, 2, 60, "s0_hakase"}});
     for (int i = 0; i < 8; ++i) ctx.play({{kB, 2, 40, nullptr}});
-    ctx.play({{kStart, 2, 20, nullptr}, {kUp, 2, 10, nullptr}, {kUp, 2, 10, nullptr}, {kUp, 2, 10, nullptr}, {kUp, 2, 10, nullptr},
+    ctx.play({{kStart, 2, 20, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, nullptr},
               {kA, 2, 20, nullptr}, {kA, 2, 20, "s1_notebook"}});
     at(MapId::Route1, 3, 18, Dir::Left);
     ctx.play({{0, 0, 10, "s2_treasure"}, {kA, 2, 60, "s3_open"}});
@@ -439,6 +442,73 @@ void raising(Context& ctx) {
         ctx.shot("rg_endure");
         if (!inBattle(ctx)) ctx.fail("charm did not hold");
     }
+}
+
+// あそびやすさ: せってい・ひとっとび・オートレポート・ずかんの すみか
+void comfort(Context& ctx) {
+    GameState g;
+    g.name = "ウリ";
+    g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+    g.party = {lead(SpeciesId::Honoko, 30)};
+    {
+        GameState a = g, b;
+        a.opt = {2, 1, 1, 0, 0, 1, 0};
+        a.visited.set(static_cast<size_t>(MapId::Yomi));
+        if (!b.deserialize(a.serialize()) || b.opt.text != 2 || !b.opt.battle || !b.opt.run || b.opt.mate || b.opt.autosave || b.opt.bgm != 1 ||
+            b.opt.se != 0 || !b.visited.test(static_cast<size_t>(MapId::Yomi)) || b.name != "ウリ")
+            ctx.fail("option save");
+        // ふるい セーブ: しるしの ある さとへ とべる
+        GameState o;
+        if (!o.deserialize("v=1;m=0;x=13;y=16;d=0;f=127;t=5;p=0.9.729.20.1.2.0.0;w=001;n=ウリ")) ctx.fail("old save");
+        if (o.opt.bgm != 3 || !o.opt.autosave || !o.visited.test(static_cast<size_t>(MapId::Town)) || o.visited.test(static_cast<size_t>(MapId::Asahi)))
+            ctx.fail("old save options");
+        if (o.beat(kTrainerMizuki) != o.visited.test(static_cast<size_t>(MapId::Kawase))) ctx.fail("old save visited");
+    }
+    int homes = 0;
+    for (int i = 0; i < static_cast<int>(SpeciesId::Count); ++i) homes += !habitatsOf(static_cast<SpeciesId>(i)).empty();
+    if (homes < 60) ctx.fail("habitats " + std::to_string(homes));
+    auto field = [&](const GameState& s, MapId m, int x, int y) {
+        GameState t = s;
+        t.map = m;
+        t.x = x;
+        t.y = y;
+        t.dir = Dir::Down;
+        ctx.console.goTo(makeField(t, false), 1);
+        ctx.play({{0, 0, 40, nullptr}});
+    };
+    auto menu = [&](int n) {
+        ctx.play({{kStart, 2, 20, nullptr}});
+        for (int i = 0; i < n; ++i) ctx.play({{kDown, 2, 8, nullptr}});
+        ctx.play({{kA, 2, 20, nullptr}});
+    };
+    for (int m = 0; m < 17; ++m) g.visited.set(static_cast<size_t>(m));
+    for (int i = 0; i < 90; ++i) (i % 3 ? g.own(static_cast<SpeciesId>(i)) : g.see(static_cast<SpeciesId>(i)));
+    field(g, MapId::Town, 13, 16);
+    menu(4);
+    ctx.play({{kDown, 2, 8, nullptr}, {kDown, 2, 8, nullptr}, {kDown, 2, 20, "t0_fly"}, {kA, 2, 34, "t1_flying"}});
+    ctx.storage.erase(kAutoKey);
+    ctx.play({{0, 0, 60, nullptr}, {0, 0, 22, "t2_landing"}, {0, 0, 60, "t3_landed"}});
+    GameState a;
+    if (!loadGame(ctx.console, a, kAutoKey) || a.map != MapId::Narukami) ctx.fail("fly or autosave");
+    if (!ctx.storage[kSaveKey].empty() && ctx.storage[kSaveKey] == ctx.storage[kAutoKey]) ctx.fail("autosave overwrote the report");
+    menu(2);  // カーソルは ひとっとびに のこっている
+    ctx.play({{0, 0, 5, "t4_option"}, {kRight, 2, 10, nullptr}, {kDown, 2, 8, nullptr}, {kRight, 2, 10, nullptr}, {kDown, 2, 8, nullptr}, {kRight, 2, 10, nullptr},
+              {kUp, 2, 8, nullptr}, {kUp, 2, 8, nullptr}, {kUp, 2, 8, nullptr}, {kLeft, 2, 10, "t5_option2"}});
+    if (MessageBox::speed() != 2) ctx.fail("text speed not applied");
+    ctx.play({{kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
+    field(g, MapId::Town, 13, 16);
+    if (MessageBox::speed() != 1) ctx.fail("text speed not restored");
+    menu(2);
+    ctx.play({{kDown, 2, 8, nullptr}, {kDown, 2, 8, nullptr}, {kDown, 2, 8, nullptr}, {kDown, 2, 8, nullptr}, {kDown, 2, 8, nullptr}, {kDown, 2, 8, nullptr},
+              {kDown, 2, 8, nullptr}, {kDown, 2, 8, nullptr}, {kA, 2, 20, "t6_habitat"}, {kSelect, 2, 20, "t7_filter"}, {kSelect, 2, 20, "t8_filter2"},
+              {kSelect, 2, 10, nullptr}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
+    // タイトル: オートの つづき
+    ctx.console.goTo(makeTitle(), 1);
+    ctx.play({{0, 0, 40, nullptr}, {kStart, 2, 20, "t9_title"}});
+    // しつないと あなの なかでは とべない
+    field(g, MapId::Home, 3, 4);
+    menu(4);
+    ctx.play({{0, 0, 40, "ta_nofly"}});
 }
 
 // ばしょごとの バトルの はいけいと、カットイン
@@ -1705,9 +1775,12 @@ void runLate(Context& ctx) {
 
 }  // namespace
 
-// ながいので 6つに わけて、べつべつに (いっしょに) はしらせられるように している
+// ながいので 7つに わけて、べつべつに (いっしょに) はしらせられるように している
 URI_CART_TEST("rpg", run);
 URI_CART_TEST("rpg2", runForest);
+URI_CART_TEST("rpg7", [](Context& ctx) {
+    if (ctx.bootCart("やおよろず")) comfort(ctx);
+});
 URI_CART_TEST("rpg6", [](Context& ctx) {
     if (ctx.bootCart("やおよろず")) raising(ctx);
 });

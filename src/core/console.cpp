@@ -61,6 +61,7 @@ void Console::setPower(bool on) {
     next_.reset();
     input_.reset();
     audio_.stopAll();
+    audio_.setLevels(1.f, 1.f);
     // 電源を入れるたびに本体は最初から起動する
     scene_ = on ? scenes::makeBoot() : nullptr;
     if (scene_) scene_->enter(*this);
@@ -81,6 +82,7 @@ void Console::goTo(std::unique_ptr<Scene> next, int fadeStepFrames) {
 }
 
 void Console::goToMenu(int selected) {
+    audio_.setLevels(1.f, 1.f);
     audio_.stopMusic();
     goTo(scenes::makeMenu(selected));
 }

@@ -44,9 +44,12 @@ public:
     void update(Console& c);
     void draw(Screen& s, uint32_t frame) const;
     // ばしょを かえる (バトルの したの わく に あわせる とき)。top < 0 で もとに もどす
+    static void setSpeed(int v) { speed_ = v; }  // 0 ゆっくり / 1 ふつう / 2 いっき
+    static int speed() { return speed_; }
     void place(int top, int height) { top_ = top; height_ = height; }
 
 private:
+    static inline int speed_ = 1;
     int top_ = -1, height_ = 0;
     Lines pages_;
     size_t page_ = 0;

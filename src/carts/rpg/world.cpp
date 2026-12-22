@@ -2679,4 +2679,57 @@ const MapDef& mapDef(MapId id) {
     return maps[static_cast<size_t>(id)];
 }
 
+const std::vector<FlySpot>& flySpots() {
+    static const std::vector<FlySpot> v = {
+        {MapId::Town, 13, 16, -1},
+        {MapId::Kawase, 11, 7, kTrainerMizuki},     {MapId::Hinomoto, 10, 13, kTrainerHomura},
+        {MapId::Narukami, 10, 13, kTrainerRaizou},  {MapId::Tatara, 10, 14, kTrainerKanae},
+        {MapId::Tsumuji, 10, 14, kTrainerSoramaru}, {MapId::Yukimi, 12, 14, kTrainerShizuri},
+        {MapId::Tsukimi, 10, 14, kTrainerYoi},      {MapId::Asahi, 10, 20, kTrainerAsahi},
+        {MapId::Takama, 6, 15, kClearBit},
+    };
+    return v;
+}
+
+MapPos worldPos(MapId id) {
+    switch (id) {
+        case MapId::Town: case MapId::Home: case MapId::Neighbor: case MapId::Shrine: return {10, 94};
+        case MapId::Route1: return {10, 79};
+        case MapId::Forest: return {10, 64};
+        case MapId::Kawase: case MapId::Trial: return {10, 49};
+        case MapId::Inaho: return {10, 34};
+        case MapId::Hinomoto: case MapId::FireTrial: return {10, 18};
+        case MapId::FireMt: return {36, 6};
+        case MapId::Pass: return {36, 22};
+        case MapId::Narukami: case MapId::ThunderTrial: return {36, 38};
+        case MapId::Mine: return {36, 54};
+        case MapId::Tatara: case MapId::MetalTrial: return {36, 70};
+        case MapId::Kazahaya: return {44, 88};
+        case MapId::Shirayuki: return {70, 96};
+        case MapId::Yukimi: case MapId::SnowTrial: return {88, 84};
+        case MapId::Tsumuji: case MapId::WindTrial: return {62, 70};
+        case MapId::Tsukimi: case MapId::NightTrial: return {62, 52};
+        case MapId::Lake: return {86, 58};
+        case MapId::Yomi: return {88, 42};
+        case MapId::Asahi: case MapId::LightTrial: case MapId::Tower: return {62, 34};
+        case MapId::Kakehashi: return {62, 18};
+        case MapId::Iwayado: return {76, 6};
+        case MapId::Takama: return {90, 18};
+        case MapId::Count: break;
+    }
+    return {};
+}
+
+std::vector<Habitat> habitatsOf(SpeciesId s) {
+    std::vector<Habitat> v;
+    for (int m = 0; m < static_cast<int>(MapId::Count); ++m) {
+        int when = 0;
+        for (int t = 0; t < 4; ++t)
+            for (const auto& e : encountersAt(static_cast<MapId>(m), static_cast<Tod>(t)))
+                if (e.species == s && e.weight > 0) when |= 1 << t;
+        if (when) v.push_back({static_cast<MapId>(m), when});
+    }
+    return v;
+}
+
 }  // namespace uri::rpg

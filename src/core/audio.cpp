@@ -146,13 +146,13 @@ void Audio::tick() {
             if (tr.notes.empty() || tr.total <= 0) continue;
             while (p.index < tr.notes.size() && (p.base + tr.notes[p.index].tick) * framesPerTick <= musicFrame_) {
                 const MusicNote& n = tr.notes[p.index];
-                if (n.freq > 0 && enabled_ && sink_) {
+                if (n.freq > 0 && enabled_ && sink_ && musicLevel_ > 0) {
                     Tone tone;
                     tone.channel = 3 + static_cast<int>(t);
                     tone.freq = n.freq;
                     tone.duration = n.fixedDur > 0 ? n.fixedDur
                                                     : static_cast<float>(n.len * framesPerTick / kFps * n.gate / 8.0);
-                    tone.volume = n.volume;
+                    tone.volume = n.volume * musicLevel_;
                     tone.wave = n.wave;
                     sink_(tone);
                 }
@@ -171,7 +171,11 @@ void Audio::tick() {
 
     for (auto& p : playing_) {
         while (p.index < p.sfx.size() && p.wait <= 0) {
-            if (enabled_ && sink_) sink_(p.sfx[p.index].tone);
+            if (enabled_ && sink_ && sfxLevel_ > 0) {
+                Tone tone = p.sfx[p.index].tone;
+                tone.volume *= sfxLevel_;
+                sink_(tone);
+            }
             ++p.index;
             if (p.index < p.sfx.size()) p.wait = p.sfx[p.index].delayFrames;
         }

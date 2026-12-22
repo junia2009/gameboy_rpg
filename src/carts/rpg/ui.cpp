@@ -117,7 +117,8 @@ void MessageBox::update(Console& c) {
     if (shown_ < pageLen_) {
         // 文字送り: ふつうは 2 フレームに 1 文字、A/B を押していると はやい
         const bool fast = in.held(kA) || in.held(kB);
-        if (fast || tick_ % 2 == 0) ++shown_;
+        if (speed_ == 2) shown_ = pageLen_;
+        if (fast || tick_ % (speed_ == 0 ? 4 : 2) == 0) ++shown_;
         if (fast) ++shown_;
         if (shown_ > pageLen_) shown_ = pageLen_;
         return;

@@ -6,6 +6,8 @@
 #include <map>
 
 #include "../../core/console.h"
+#include "ui.h"
+#include "world.h"
 
 namespace uri::rpg {
 
@@ -81,8 +83,10 @@ std::string GameState::serialize() const {
     for (int i = 0; i < kItemCount; ++i) it += (i ? "." : "") + std::to_string(items[i]);
     std::string ch;
     for (int i = 0; i < kCharmCount; ++i) ch += (i ? "." : "") + std::to_string(charms[i]);
+    const std::string op = std::to_string(opt.text) + "." + std::to_string(opt.battle) + "." + std::to_string(opt.run) + "." + std::to_string(opt.mate) +
+                           "." + std::to_string(opt.autosave) + "." + std::to_string(opt.bgm) + "." + std::to_string(opt.se);
     return std::string(buf) + ";p=" + serializeParty(party) + ";i=" + it + ";c=" + std::to_string(money) +
-           ";w=" + bitsToHex(beaten) + ";k=" + serializeParty(box) + ";z=" + bitsToHex(seen) + "." + bitsToHex(caught) + ";r=" + bitsToHex(kira) + ";u=" + std::to_string(towerBest) + ";o=" + ch + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
+           ";w=" + bitsToHex(beaten) + ";k=" + serializeParty(box) + ";z=" + bitsToHex(seen) + "." + bitsToHex(caught) + ";r=" + bitsToHex(kira) + ";u=" + std::to_string(towerBest) + ";o=" + ch + ";g=" + op + ";j=" + std::to_string(visited.to_ullong()) + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
 }
 
 bool GameState::deserialize(const std::string& s) {
@@ -145,6 +149,16 @@ bool GameState::deserialize(const std::string& s) {
             j = dot + 1;
         }
     }
+    int o[7];
+    if (std::sscanf(kv["g"].c_str(), "%d.%d.%d.%d.%d.%d.%d", o, o + 1, o + 2, o + 3, o + 4, o + 5, o + 6) == 7)
+        opt = {std::clamp(o[0], 0, 2), o[1] == 1, o[2] == 1, o[3] == 1, o[4] == 1, std::clamp(o[5], 0, 3), std::clamp(o[6], 0, 3)};
+    if (kv.count("j")) {
+        visited = std::bitset<64>(std::strtoull(kv["j"].c_str(), nullptr, 10));
+    } else {  // ふるい セーブ: しるしを もらった ところまでは いっている
+        for (const auto& f : flySpots())
+            if (f.trainer < 0 || beat(f.trainer)) visited.set(static_cast<size_t>(f.map));
+    }
+    visited.set(static_cast<size_t>(map));
     return true;
 }
 
@@ -153,8 +167,8 @@ bool hasSave(Console& c) {
     return loadGame(c, g);
 }
 
-bool loadGame(Console& c, GameState& out) {
-    const std::string s = c.loadData(kSaveKey);
+bool loadGame(Console& c, GameState& out, const char* key) {
+    const std::string s = c.loadData(key);
     if (s.empty()) return false;
     GameState g;
     if (!g.deserialize(s)) return false;
@@ -162,7 +176,13 @@ bool loadGame(Console& c, GameState& out) {
     return true;
 }
 
-void saveGame(Console& c, const GameState& g) { c.saveData(kSaveKey, g.serialize()); }
+void saveGame(Console& c, const GameState& g, const char* key) { c.saveData(key, g.serialize()); }
+
+void applyOptions(Console& c, const Options& o) {
+    static const float lv[] = {0.f, 0.35f, 0.65f, 1.f};
+    c.audio().setLevels(lv[o.bgm], lv[o.se]);
+    MessageBox::setSpeed(o.text);
+}
 
 std::string playTimeText(uint32_t frames) {
     const uint32_t minutes = static_cast<uint32_t>(frames / 59.7275 / 60);

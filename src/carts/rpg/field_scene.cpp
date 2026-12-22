@@ -63,14 +63,14 @@ struct Actor {
     }
 };
 
-enum class Mode { Walk, Talk, Menu, Card, Party, Zukan, Box, Bag, Shop, Warp, Exclaim, Spotted, Choose, Sleep, Encounter, Detail };
+enum class Mode { Walk, Talk, Menu, Card, Party, Zukan, Box, Bag, Shop, Warp, Exclaim, Spotted, Choose, Sleep, Encounter, Detail, Fly, Flying, Option };
 enum class After {
     None, PushBack, AskReport, AskQuit, Quit, DoAction, ConfirmStarter, StartRival, AfterRival, StartTrainer,
     StartLegend, StartRematch
 };
 
-const char* const kMenuItems[] = {"なかま", "バッグ", "ずかん", "{N}", "レポート", "おわる", "とじる"};
-constexpr int kMenuCount = 7;
+const char* const kMenuItems[] = {"なかま", "バッグ", "ずかん", "{N}", "ひとっとび", "レポート", "せってい", "おわる", "とじる"};
+constexpr int kMenuCount = 9;
 constexpr int kZukanRows = 10;
 constexpr int kBoxRows = 10;     // おやしろの リストに みえる ぎょう  // ずかんの リストに みえる ぎょう
 
@@ -78,8 +78,9 @@ class FieldScene final : public Scene {
 public:
     FieldScene(const GameState& g, bool banner, FieldEvent ev) : g_(g), showBanner_(banner), event_(ev) {}
 
-    void enter(Console&) override {
+    void enter(Console& c) override {
         rng_ ^= g_.playFrames * 2654435761u;
+        applyOptions(c, g_.opt);
         loadMap(g_.map, g_.x, g_.y, g_.dir);
         unstick();
         if (showBanner_) bannerT_ = 150;
@@ -162,6 +163,7 @@ public:
             c.audio().play(sfx::save());
         }
         if (bannerT_ > 0) --bannerT_;
+        if (autoMarkT_ > 0) --autoMarkT_;
 
         switch (mode_) {
             case Mode::Warp: updateWarp(c); break;
@@ -176,6 +178,9 @@ public:
             case Mode::Spotted: updateSpotted(c); break;
             case Mode::Choose: updateChoose(c); break;
             case Mode::Detail: updateDetail(c); break;
+            case Mode::Fly: updateFly(c); break;
+            case Mode::Flying: updateFlying(c); break;
+            case Mode::Option: updateOption(c); break;
             case Mode::Sleep: updateSleep(c); break;
             case Mode::Encounter:
                 if (++encT_ >= (hasCutIn(pendingBattle_.kind) ? 96 : 40)) {
@@ -276,6 +281,10 @@ public:
                     break;
                 }
                 case 3:
+                    if (mode_ == Mode::Flying || landT_ > 0) {
+                        drawFlying(s, camX, camY);
+                        break;
+                    }
                     drawActor(s, player_, camX, camY);
                     // くさむらに いると 足もとが かくれる
                     if (!player_.moving() && tile(player_.x, player_.y) == '"') {
@@ -322,6 +331,9 @@ public:
         if (mode_ == Mode::Bag) { drawMenu(s); drawBag(s); }
         if (mode_ == Mode::Party) drawParty(s);
         if (mode_ == Mode::Detail) drawDetail(s);
+        if (mode_ == Mode::Fly) drawFly(s);
+        if (mode_ == Mode::Option) drawOption(s);
+        drawAutoMark(s);
         if (mode_ == Mode::Zukan) drawZukan(s);
         if (mode_ == Mode::Box) drawBox(s);
         if (mode_ == Mode::Shop) drawShop(s);
@@ -351,6 +363,7 @@ private:
         g_.map = id;
         if (id != MapId::Tower) g_.towerFloor = 0;  // とうを でたら 1かいから
         map_ = &mapDef(id);
+        g_.visited.set(static_cast<size_t>(id));
         player_ = Actor{};
         player_.x = x;
         player_.y = y;
@@ -473,7 +486,7 @@ private:
                     return;
                 }
         }
-        tryMove(c, p, in.held(kB) ? 2 : 1);
+        tryMove(c, p, in.held(kB) != (g_.opt.run == 1) ? 2 : 1);
     }
 
     void tryMove(Console& c, Actor& a, int speed) {
@@ -524,7 +537,7 @@ private:
     }
     const Chibi* mate() const { return const_cast<FieldScene*>(this)->mate(); }
     bool mateVisible() const {
-        return mate() && (mate_.moving() || player_.moving() || mate_.x != player_.x || mate_.y != player_.y) &&
+        return g_.opt.mate && mode_ != Mode::Flying && landT_ == 0 && mate() && (mate_.moving() || player_.moving() || mate_.x != player_.x || mate_.y != player_.y) &&
                !(mate_.px() == player_.px() && mate_.py() == player_.py());
     }
     // しゅじんこうが いた マスへ、しゅじんこうと おなじ じかんで うごく
@@ -1090,35 +1103,63 @@ private:
             case 2: mode_ = Mode::Zukan; break;
             case 3: mode_ = Mode::Card; cardPage_ = 0; noteTop_ = 0; break;
             case 4:
+                if (!g_.has(kFlagGotStarter)) openTalk({"ちびがみと であったら\nつかえるように なるよ。"});
+                else if (map_->indoor || !hasSky(g_.map)) openTalk({"そらの みえる ところで\nつかおう。"});
+                else { mode_ = Mode::Fly; flySel_ = 0; }
+                break;
+            case 6: mode_ = Mode::Option; optSel_ = 0; break;
+            case 5:
                 openTalk({"いままでの ぼうけんを\nレポートに かきますか？"}, true);
                 after_ = After::AskReport;
                 break;
-            case 5:
+            case 7:
                 openTalk({"ゲームを おわって\nうりぼーいの メニューに もどる？",
                           "レポートに かいていない ぶんは\nきえてしまうよ。 いい？"},
                          true);
                 after_ = After::AskQuit;
                 break;
-            case 6: mode_ = Mode::Walk; break;
+            case 8: mode_ = Mode::Walk; break;
         }
     }
 
     // ------------------------------------------------------------ ずかん
+    // しぼりこんだ ずかんの ばんごう
+    std::vector<int> zukanList() const {
+        std::vector<int> v;
+        for (int no = 1; no <= kZukanSize; ++no) {
+            const SpeciesId sp = speciesAtZukan(no);
+            const bool caught = sp != SpeciesId::None && g_.hasCaught(sp), seen = sp != SpeciesId::None && g_.hasSeen(sp);
+            if (zukanFilter_ == 0 || (zukanFilter_ == 1 && seen && !caught) || (zukanFilter_ == 2 && caught)) v.push_back(no);
+        }
+        return v;
+    }
     void updateZukan(Console& c) {
         Input& in = c.input();
+        if (in.pressed(kSelect)) {
+            const int no = zukanList()[static_cast<size_t>(zukanSel_)];
+            do zukanFilter_ = (zukanFilter_ + 1) % 3;
+            while (zukanList().empty());
+            const auto v = zukanList();
+            zukanSel_ = 0;
+            for (size_t k = 0; k < v.size(); ++k)
+                if (v[k] <= no) zukanSel_ = static_cast<int>(k);
+            zukanTop_ = std::max(0, zukanSel_ - 4);
+            c.audio().play(uri::sfx::confirm());
+        }
+        const auto list = zukanList();
         int sel = zukanSel_;
         if (in.repeat(kUp)) sel -= 1;
         if (in.repeat(kDown)) sel += 1;
         if (in.repeat(kLeft)) sel -= kZukanRows;
         if (in.repeat(kRight)) sel += kZukanRows;
-        sel = std::clamp(sel, 0, kZukanSize - 1);
+        sel = std::clamp(sel, 0, static_cast<int>(list.size()) - 1);
         if (sel != zukanSel_) {
             zukanSel_ = sel;
             c.audio().play(uri::sfx::cursor());
         }
         if (zukanSel_ < zukanTop_) zukanTop_ = zukanSel_;
         if (zukanSel_ >= zukanTop_ + kZukanRows) zukanTop_ = zukanSel_ - kZukanRows + 1;
-        const SpeciesId cur = speciesAtZukan(zukanSel_ + 1);
+        const SpeciesId cur = speciesAtZukan(list[static_cast<size_t>(zukanSel_)]);
         if (in.pressed(kStart) && cur != SpeciesId::None && g_.kira.test(static_cast<size_t>(cur))) {
             zukanKira_ = !zukanKira_;
             c.audio().play(uri::sfx::confirm());
@@ -1126,8 +1167,36 @@ private:
             c.audio().play(uri::sfx::cancel());
             mode_ = Mode::Menu;
         } else if (in.pressed(kA)) {
-            const SpeciesId sp = speciesAtZukan(zukanSel_ + 1);
-            if (sp != SpeciesId::None && g_.hasSeen(sp)) c.audio().play(cry(sp));
+            if (cur != SpeciesId::None && g_.hasSeen(cur)) {
+                zukanWhere_ = !zukanWhere_;
+                c.audio().play(cry(cur));
+            }
+        }
+    }
+
+    // すみか: どこの くさむらに いつ でるか
+    void drawHabitat(Screen& s, SpeciesId sp) const {
+        const auto v = habitatsOf(sp);
+        if (v.empty()) {
+            const char* t = "ふしぎな であいを まとう…";
+            for (int i = 0; i < static_cast<int>(SpeciesId::Count); ++i)
+                if (speciesDef(static_cast<SpeciesId>(i)).evolvesTo == sp) t = "しんかすると であえるよ。";
+            for (auto st : kStarters)
+                if (st == sp) t = "おばばの ぎしきで であう。";
+            s.text(16, 118, t, ui::kText, kClear);
+            return;
+        }
+        static const char* const when[] = {"あさ", "ひる", "ゆう", "よる"};
+        for (size_t k = 0; k < v.size() && k < 3; ++k) {
+            std::string l(mapDef(v[k].map).name);
+            if (v[k].when != 15) {
+                l += " (";
+                for (int t = 0; t < 4; ++t)
+                    if (v[k].when & (1 << t)) l += when[t];
+                l += ")";
+            }
+            if (k == 2 && v.size() > 3) l += " ほか";
+            s.text(16, 113 + static_cast<int>(k) * 12, l, ui::kText, kClear);
         }
     }
 
@@ -1138,12 +1207,15 @@ private:
             seen += g_.hasSeen(static_cast<SpeciesId>(i));
             caught += g_.hasCaught(static_cast<SpeciesId>(i));
         }
-        s.text(10, 7, "ちびがみ ずかん", kWhite, hex(0x702018));
+        static const char* const filterName[] = {"", "[まだの こ]", "[なかま]"};
+        s.text(10, 7, zukanFilter_ ? filterName[zukanFilter_] : "ちびがみ ずかん", kWhite, hex(0x702018));
         const std::string cnt = "みつけた" + std::to_string(seen) + " なかま" + std::to_string(caught);
         s.text(kScreenW - 10 - Screen::textWidth(cnt), 7, cnt, hex(0xFFE8C0), hex(0x702018));
 
         // うえ: えと せつめい
-        const SpeciesId sp = speciesAtZukan(zukanSel_ + 1);
+        const auto list = zukanList();
+        const int curNo = list[static_cast<size_t>(std::clamp(zukanSel_, 0, static_cast<int>(list.size()) - 1))];
+        const SpeciesId sp = speciesAtZukan(curNo);
         const bool isSeen = sp != SpeciesId::None && g_.hasSeen(sp);
         const bool isCaught = sp != SpeciesId::None && g_.hasCaught(sp);
         ui::window(s, 4, 22, kScreenW - 8, 128);
@@ -1157,7 +1229,7 @@ private:
             }
         }
         char no[24];
-        std::snprintf(no, sizeof no, "No.%03d", zukanSel_ + 1);
+        std::snprintf(no, sizeof no, "No.%03d", curNo);
         s.text(102, 32, no, ui::kText, ui::kTextShadow);
         if (isSeen) {
             const SpeciesDef& d = speciesDef(sp);
@@ -1165,7 +1237,9 @@ private:
             const int tw = Screen::textWidth(typeName(d.type)) + 12;
             s.roundRect(102, 48, tw, 14, typeColor(d.type), mix(typeColor(d.type), 0, 6));
             s.text(108, 51, typeName(d.type), kWhite, kClear);
-            if (isCaught) {
+            if (zukanWhere_) {
+                drawHabitat(s, sp);
+            } else if (isCaught) {
                 s.text(16, 118, d.about, ui::kText, kClear, 14);
                 if (d.evolvesTo != SpeciesId::None)
                     s.text(102, 72, "Lv" + std::to_string(d.evolveLevel) + "で しんか", hex(0x807870), kClear);
@@ -1182,12 +1256,15 @@ private:
         // した: リスト
         const int ly = 154;
         ui::window(s, 4, ly, kScreenW - 8, kScreenH - ly - 4);
+        s.text(kScreenW - 20 - Screen::textWidth(isSeen ? (zukanWhere_ ? "A:せつめい" : "A:すみか") : ""), 139,
+               isSeen ? (zukanWhere_ ? "A:せつめい" : "A:すみか") : "", hex(0xA06848), kClear);
         for (int r = 0; r < kZukanRows; ++r) {
             const int i = zukanTop_ + r;
-            if (i >= kZukanSize) break;
+            if (i >= static_cast<int>(list.size())) break;
+            const int no2 = list[static_cast<size_t>(i)];
             const int y = ly + 9 + r * 12;
-            const SpeciesId e = speciesAtZukan(i + 1);
-            std::snprintf(no, sizeof no, "%03d", i + 1);
+            const SpeciesId e = speciesAtZukan(no2);
+            std::snprintf(no, sizeof no, "%03d", no2);
             const bool on = i == zukanSel_;
             if (on) s.fillRect(10, y - 2, kScreenW - 20, 12, hex(0xF8E0B0));
             s.text(34, y, no, ui::kText, kClear);
@@ -1204,8 +1281,9 @@ private:
             if (on) ui::cursor(s, 14, y, frame_);
         }
         // スクロールバー
-        const int bh = (kZukanRows * 12) * kZukanRows / kZukanSize + 4;
-        const int by = ly + 8 + (kZukanRows * 12 - bh) * zukanTop_ / (kZukanSize - kZukanRows);
+        const int total = std::max(kZukanRows + 1, static_cast<int>(list.size()));
+        const int bh = std::min(kZukanRows * 12 - 4, (kZukanRows * 12) * kZukanRows / total + 4);
+        const int by = ly + 8 + (kZukanRows * 12 - bh) * std::min(zukanTop_, total - kZukanRows) / (total - kZukanRows);
         s.fillRect(kScreenW - 14, ly + 8, 3, kZukanRows * 12, hex(0xE0D0B8));
         s.fillRect(kScreenW - 14, by, 3, bh, ui::kFrame);
     }
@@ -1610,6 +1688,14 @@ private:
             if (in.repeat(kUp)) { sel = (sel + n - 1) % n; c.audio().play(uri::sfx::cursor()); }
             if (in.repeat(kDown)) { sel = (sel + 1) % n; c.audio().play(uri::sfx::cursor()); }
         }
+        if (in.pressed(kStart) && nBox > 1) {  // ならべかえ: つよい じゅん → ずかんの じゅん
+            boxSort_ ^= 1;
+            std::stable_sort(g_.box.begin(), g_.box.end(), [this](const Chibi& a, const Chibi& b) {
+                return boxSort_ ? a.level > b.level : zukanNo(a.species) < zukanNo(b.species);
+            });
+            boxSel_[1] = boxTop_ = 0;
+            partyNote(c, boxSort_ ? "つよい じゅんに ならべた" : "ずかんの じゅんに ならべた", true);
+        }
         if (boxSel_[1] < boxTop_) boxTop_ = boxSel_[1];
         if (boxSel_[1] >= boxTop_ + kBoxRows) boxTop_ = boxSel_[1] - kBoxRows + 1;
         if (in.pressed(kA) && n > 0) {
@@ -1695,7 +1781,7 @@ private:
             s.text(94, dy + 33, typeName(m->def().type), kWhite, kClear);
             s.text(88, dy + 52, "HP " + std::to_string(m->hp) + "/" + std::to_string(m->maxHp()), ui::kText, kClear);
         }
-        s.text(14, kScreenH - 18, "←→:きりかえ  A:えらぶ  B:おわる", hex(0x8A7A68), kClear);
+        s.text(14, kScreenH - 18, "A:えらぶ  START:ならべかえ  B:おわる", hex(0x8A7A68), kClear);
         pop_.draw(s, boxCol_ == 0 ? 60 : 150, 120, frame_);
         drawNote(s, 116);
     }
@@ -2047,20 +2133,218 @@ private:
         chain_ = false;
     }
 
-    void updateWarp(Console&) {
+    void updateWarp(Console& c) {
         fade_ += fadeDir_ * 2;
         if (fadeDir_ > 0 && fade_ >= 16) {
             fade_ = 16;
             loadMap(warpTo_, warpX_, warpY_, warpDir_);
+            autoSave(c);
+            if (landT_ > 0) player_.dir = Dir::Down;
             if (bannerNext_) bannerT_ = 150;
             bannerNext_ = false;
             fadeDir_ = -1;
         } else if (fadeDir_ < 0 && fade_ <= 0) {
             fade_ = 0;
+            if (landT_ > 0) {  // くもから おりてくる
+                --landT_;
+                return;
+            }
             fadeDir_ = 0;
             mode_ = Mode::Walk;
             afterBattleEvent();
         }
+    }
+
+    // ------------------------------------------------------------ オートレポート
+    // ばしょが かわる たびに、じぶんの レポートとは べつの ところに かく
+    void autoSave(Console& c) {
+        if (!g_.opt.autosave || !g_.has(kFlagGotStarter) || g_.map == MapId::Tower) return;
+        g_.x = player_.x;
+        g_.y = player_.y;
+        g_.dir = player_.dir;
+        saveGame(c, g_, kAutoKey);
+        autoMarkT_ = 70;
+    }
+    void drawAutoMark(Screen& s) const {
+        if (autoMarkT_ <= 0 || mode_ == Mode::Encounter) return;
+        const int x = kScreenW - 22, y = 8;
+        s.roundRect(x, y, 14, 14, hex(0xFFF8E8), hex(0x8A5A38));  // ちいさな てちょう
+        s.vline(x + 3, y + 1, 12, hex(0xD04830));
+        for (int i = 0; i < 3; ++i) {
+            const int w = std::clamp((70 - autoMarkT_) / 4 - i * 4, 0, 6);
+            if (w > 0) s.hline(x + 5, y + 4 + i * 3, w, hex(0x806850));
+        }
+    }
+
+    // ------------------------------------------------------------ ひとっとび
+    std::vector<FlySpot> flyList() const {
+        std::vector<FlySpot> v;
+        for (const auto& f : flySpots())
+            if (g_.visited.test(static_cast<size_t>(f.map))) v.push_back(f);
+        return v;
+    }
+    void updateFly(Console& c) {
+        Input& in = c.input();
+        const auto v = flyList();
+        const int n = static_cast<int>(v.size());
+        if (in.pressed(kB) || n == 0) {
+            c.audio().play(uri::sfx::cancel());
+            mode_ = Mode::Menu;
+            return;
+        }
+        if (n > 1 && (in.repeat(kUp) || in.repeat(kDown))) {
+            flySel_ = (flySel_ + (in.repeat(kUp) ? n - 1 : 1)) % n;
+            c.audio().play(uri::sfx::cursor());
+        }
+        if (!in.pressed(kA)) return;
+        flyTo_ = v[static_cast<size_t>(flySel_)];
+        c.audio().play(sfx::jump());
+        flyT_ = 0;
+        mode_ = Mode::Flying;
+    }
+    void updateFlying(Console& c) {
+        if (++flyT_ < 60) return;
+        startWarp(c, flyTo_.map, flyTo_.x, flyTo_.y, Dir::Down, false);
+        landT_ = 40;
+    }
+    void drawFlying(Screen& s, int camX, int camY) const {
+        const int x = player_.px() - camX, y = player_.py() - camY;
+        // のぼる: だんだん はやく / おりる: だんだん ゆっくり
+        const bool land = landT_ > 0 && fadeDir_ <= 0;
+        const int up = land ? landT_ * landT_ / 10 : mode_ == Mode::Flying ? (flyT_ < 14 ? 0 : (flyT_ - 14) * (flyT_ - 14) / 9) : 400;
+        const int sway = static_cast<int>(std::lround(3 * std::sin(frame_ * 0.15)));
+        const Color c0 = hex(0xFFFFFF), c1 = hex(0xC8D8F0);
+        drawPerson(s, Look::Hero, Dir::Down, 0, x + sway, y - up - 6);
+        if (const Chibi* m = mate(); m && g_.opt.mate) drawChibiMini(s, m->species, x + 13 + sway, y - up - 8, false, false, m->kira);
+        const int cy = y - up + 9;
+        s.roundRect(x - 10 + sway, cy, 44, 10, c0, c1);
+        s.roundRect(x - 2 + sway, cy - 3, 12, 8, c0, c0);
+        s.roundRect(x + 14 + sway, cy + 3, 14, 9, c0, c1);
+    }
+    void drawFly(Screen& s) const {
+        s.gradientV(0, 0, kScreenW, kScreenH, hex(0x78B8E8), hex(0xC8E8F8));
+        for (int i = 0; i < 5; ++i) {  // ながれる くも
+            const int x = static_cast<int>((frame_ / 3 + static_cast<uint32_t>(i) * 67) % 300) - 40;
+            s.roundRect(x, 30 + i * 55, 38, 9, hex(0xE8F6FF), hex(0xE8F6FF));
+            s.roundRect(x + 9, 25 + i * 55, 16, 9, hex(0xE8F6FF), hex(0xE8F6FF));
+        }
+        s.text(12, 8, "ひとっとび ー どこへ いく？", kWhite, hex(0x3878A8));
+        const auto v = flyList();
+        const int n = static_cast<int>(v.size());
+        // ひだり: いきさき
+        ui::window(s, 4, 22, 104, 10 * 18 + 18);
+        for (int i = 0; i < n; ++i) {
+            const int y = 33 + i * 18;
+            if (i == flySel_) {
+                s.fillRect(10, y - 3, 92, 15, hex(0xF8E0B0));
+                ui::cursor(s, 13, y, frame_);
+            }
+            s.text(24, y, mapDef(v[static_cast<size_t>(i)].map).name, ui::kText, kClear);
+        }
+        // みぎ: ちず
+        const int mx = 112, my = 22, mw = kScreenW - mx - 4, mh = 198;
+        ui::window(s, mx, my, mw, mh);
+        s.fillRect(mx + 6, my + 6, mw - 12, mh - 12, hex(0xD8ECC0));
+        auto px = [&](MapPos p) { return mx + 14 + p.x * (mw - 28) / 100; };
+        auto py = [&](MapPos p) { return my + 10 + p.y * (mh - 24) / 100; };
+        static const MapId links[][2] = {
+            {MapId::Town, MapId::Route1}, {MapId::Route1, MapId::Forest}, {MapId::Forest, MapId::Kawase}, {MapId::Kawase, MapId::Inaho},
+            {MapId::Inaho, MapId::Hinomoto}, {MapId::Hinomoto, MapId::FireMt}, {MapId::FireMt, MapId::Pass}, {MapId::Pass, MapId::Narukami},
+            {MapId::Narukami, MapId::Mine}, {MapId::Mine, MapId::Tatara}, {MapId::Tatara, MapId::Kazahaya}, {MapId::Kazahaya, MapId::Shirayuki},
+            {MapId::Shirayuki, MapId::Yukimi}, {MapId::Kazahaya, MapId::Tsumuji}, {MapId::Tsumuji, MapId::Tsukimi}, {MapId::Tsukimi, MapId::Lake},
+            {MapId::Lake, MapId::Yomi}, {MapId::Tsukimi, MapId::Asahi}, {MapId::Asahi, MapId::Kakehashi}, {MapId::Kakehashi, MapId::Iwayado},
+            {MapId::Iwayado, MapId::Takama}};
+        auto been = [&](MapId m) { return g_.visited.test(static_cast<size_t>(m)); };
+        for (const auto& l : links) {
+            const MapPos a = worldPos(l[0]), b = worldPos(l[1]);
+            const bool on = been(l[0]) && been(l[1]);
+            for (int k = 0; k <= 24; ++k) {
+                if (!on && k % 4 > 1) continue;
+                s.fillRect((px(a) * (24 - k) + px(b) * k) / 24, (py(a) * (24 - k) + py(b) * k) / 24, 2, 2, on ? hex(0xC89860) : hex(0xB8CCA0));
+            }
+        }
+        for (int m = 0; m < static_cast<int>(MapId::Count); ++m) {
+            const MapPos p = worldPos(static_cast<MapId>(m));
+            if (p.x < 0 || mapDef(static_cast<MapId>(m)).indoor || !been(static_cast<MapId>(m))) continue;
+            const bool town = std::any_of(v.begin(), v.end(), [&](const FlySpot& f) { return static_cast<int>(f.map) == m; });
+            if (town) s.roundRect(px(p) - 3, py(p) - 3, 8, 8, hex(0xE86040), hex(0x803020));
+            else s.roundRect(px(p) - 1, py(p) - 1, 4, 4, hex(0x509858), hex(0x306838));
+        }
+        if (n > 0) {
+            const MapPos p = worldPos(v[static_cast<size_t>(flySel_)].map);
+            const int r = 6 + static_cast<int>(frame_ / 10 % 3);
+            s.rect(px(p) + 1 - r, py(p) + 1 - r, r * 2, r * 2, hex(0xFFFFFF));
+            s.rect(px(p) - r, py(p) - r, r * 2 + 2, r * 2 + 2, ui::kAccent);
+        }
+        if (const MapPos p = worldPos(g_.map); p.x >= 0 && (frame_ / 16) % 2) {
+            s.text(px(p) - 3, py(p) - 14, "▼", hex(0x2860C0), kWhite);
+        }
+        ui::window(s, 4, 226, kScreenW - 8, 58);
+        s.text(16, 238, "くもに のって いった ことの ある\nさとへ ひとっとび！", ui::kText, kClear, 16);
+        s.text(16, 270, "A:とぶ  B:もどる", hex(0x808088), kClear);
+    }
+
+    // ------------------------------------------------------------ せってい
+    static constexpr int kOptCount = 7;
+    int* optValue(int i, int& hi) {
+        int* const p[kOptCount] = {&g_.opt.text, &g_.opt.battle, &g_.opt.run, &g_.opt.mate, &g_.opt.autosave, &g_.opt.bgm, &g_.opt.se};
+        static const int his[kOptCount] = {2, 1, 1, 1, 1, 3, 3};
+        hi = his[i];
+        return p[i];
+    }
+    void updateOption(Console& c) {
+        Input& in = c.input();
+        if (in.repeat(kUp) || in.repeat(kDown)) {
+            optSel_ = (optSel_ + (in.repeat(kUp) ? kOptCount - 1 : 1)) % kOptCount;
+            c.audio().play(uri::sfx::cursor());
+        }
+        if (in.pressed(kB) || in.pressed(kStart)) {
+            c.audio().play(uri::sfx::cancel());
+            mode_ = Mode::Menu;
+            return;
+        }
+        const int d = in.pressed(kLeft) ? -1 : in.pressed(kRight) || in.pressed(kA) ? 1 : 0;
+        if (d == 0) return;
+        int hi = 1;
+        int* v = optValue(optSel_, hi);
+        *v = (*v + d + hi + 1) % (hi + 1);
+        applyOptions(c, g_.opt);
+        c.audio().play(uri::sfx::confirm());
+    }
+    void drawOption(Screen& s) const {
+        s.gradientV(0, 0, kScreenW, kScreenH, hex(0xD8E8D0), hex(0xA8C8A8));
+        s.text(12, 8, "せってい", hex(0x386048), hex(0xF0F8E8));
+        static const char* const label[kOptCount] = {"もじの はやさ", "バトルの はやさ", "いつも はしる", "つれあるき", "オートレポート", "おんがく", "こうかおん"};
+        static const char* const val[5][3] = {{"ゆっくり", "ふつう", "いっき"}, {"ふつう", "はやい", ""}, {"しない", "する", ""}, {"しない", "する", ""}, {"しない", "する", ""}};
+        static const char* const help[kOptCount] = {
+            "はなしの もじが でる はやさ。", "たたかいの うごきを\nはやく する。", "ボタンを おさなくても はしる。\n(Bを おすと あるく)",
+            "ちびがみが うしろを\nついてくる。", "ばしょが かわる たびに じどうで\nかく。レポートは そのまま のこる。", "きょくの おおきさ。", "ボタンや わざの おとの\nおおきさ。"};
+        const int vals[kOptCount] = {g_.opt.text, g_.opt.battle, g_.opt.run, g_.opt.mate, g_.opt.autosave, g_.opt.bgm, g_.opt.se};
+        ui::window(s, 4, 22, kScreenW - 8, kOptCount * 24 + 18);
+        for (int i = 0; i < kOptCount; ++i) {
+            const int y = 36 + i * 24;
+            const bool on = i == optSel_;
+            if (on) {
+                s.fillRect(10, y - 6, kScreenW - 20, 20, hex(0xF8E0B0));
+                ui::cursor(s, 14, y, frame_);
+            }
+            s.text(26, y, label[i], ui::kText, kClear);
+            if (i < 5) {
+                const std::string t = val[i][vals[i]];
+                const int cx = 184 - Screen::textWidth(t) / 2;
+                s.text(cx, y, t, on ? ui::kAccent : hex(0x6A7A70), kClear);
+            } else {
+                for (int k = 0; k < 3; ++k) s.fillRect(166 + k * 14, y + 6 - k * 3, 10, 3 + k * 3, k < vals[i] ? hex(0x58A868) : hex(0xD0D0C8));
+                if (vals[i] == 0) s.text(170, y, "なし", hex(0x908880), kClear);
+            }
+            if (on) {
+                s.text(142, y, "←", hex(0xA08868), kClear);
+                s.text(218, y, "→", hex(0xA08868), kClear);
+            }
+        }
+        ui::window(s, 4, 222, kScreenW - 8, 58);
+        s.text(16, 232, help[optSel_], ui::kText, kClear, 15);
+        s.text(16, 264, "←→:かえる  B:もどる", hex(0x808088), kClear);
     }
 
     // ------------------------------------------------------------ 描画
@@ -2150,6 +2434,10 @@ private:
     bool gotSound_ = false;
     int cardPage_ = 0, noteTop_ = 0;
     Actor mate_;            // つれあるき
+    int autoMarkT_ = 0, flySel_ = 0, flyT_ = 0, landT_ = 0, optSel_ = 0;
+    FlySpot flyTo_{};
+    int zukanFilter_ = 0;   // 0 ぜんぶ / 1 まだ なかまでない / 2 なかま
+    bool zukanWhere_ = false;
     int mateHeartT_ = 0;
     uint32_t steps_ = 0;
     int detSel_ = 0, petT_ = 0, charmSel_ = 0;
@@ -2177,6 +2465,7 @@ private:
     int menuSel_ = 0;
     Pop pop_;
     int swapFrom_ = -1;  // なかま がめんで いれかえる もとの こ (-1 = いれかえ ちゅう でない)
+    int boxSort_ = 0;
     int boxCol_ = 0, boxSel_[2] = {0, 0}, boxTop_ = 0;
     bool releaseFromParty_ = true;
     int releaseIdx_ = 0;

@@ -1,5 +1,7 @@
 // タイトル画面: やおよろず
 #include <cmath>
+#include <string>
+#include <vector>
 
 #include "../../core/console.h"
 #include "music.h"
@@ -21,7 +23,16 @@ void outlinedText(Screen& s, int x, int y, std::string_view str, Color fg, Color
 class TitleScene final : public Scene {
 public:
     void enter(Console& c) override {
-        canContinue_ = hasSave(c);
+        GameState g;
+        canContinue_ = loadGame(c, g);
+        if (canContinue_) applyOptions(c, g.opt);
+        // オートレポートの ほうが さきに すすんでいたら えらべる
+        GameState a;
+        canAuto_ = loadGame(c, a, kAutoKey) && (!canContinue_ || a.playFrames > g.playFrames);
+        if (canAuto_) applyOptions(c, a.opt);
+        items_ = {"はじめから"};
+        if (canContinue_) items_.push_back("つづきから");
+        if (canAuto_) items_.push_back("オートの つづき");
         c.audio().playMusic(&music::title());
     }
 
@@ -32,17 +43,17 @@ public:
             if (in.pressed(kStart) || in.pressed(kA)) {
                 c.audio().play(uri::sfx::confirm());
                 menu_ = true;
-                sel_ = canContinue_ ? 1 : 0;
+                sel_ = items_.size() > 1 ? 1 : 0;
             } else if (in.pressed(kB) || in.pressed(kSelect)) {
                 c.audio().play(uri::sfx::cancel());
                 c.goToMenu(0);
             }
             return;
         }
-        const int count = canContinue_ ? 2 : 1;
+        const int count = static_cast<int>(items_.size());
         if (in.repeat(kUp) || in.repeat(kDown)) {
             if (count > 1) {
-                sel_ ^= 1;
+                sel_ = (sel_ + (in.repeat(kUp) ? count - 1 : 1)) % count;
                 c.audio().play(uri::sfx::cursor());
             }
         }
@@ -53,9 +64,9 @@ public:
         }
         if (in.pressed(kA) || in.pressed(kStart)) {
             c.audio().play(uri::sfx::confirm());
-            if (sel_ == 1) {
+            if (sel_ >= 1) {
                 GameState g;
-                if (loadGame(c, g)) {
+                if (loadGame(c, g, canAuto_ && sel_ == static_cast<int>(items_.size()) - 1 ? kAutoKey : kSaveKey)) {
                     c.goTo(makeField(g, true), 2);
                     return;
                 }
@@ -116,12 +127,11 @@ public:
                 s.text((kScreenW - Screen::textWidth(hint)) / 2, 222, hint, kWhite, hex(0x1A2A28));
             }
         } else {
-            const int count = canContinue_ ? 2 : 1;
-            const int w = 120, h = count * 20 + 14;
-            const int x = (kScreenW - w) / 2, y = 206;
+            const int count = static_cast<int>(items_.size());
+            const int w = 132, h = count * 20 + 14;
+            const int x = (kScreenW - w) / 2, y = count > 2 ? 194 : 206;
             ui::window(s, x, y, w, h);
-            const char* items[] = {"はじめから", "つづきから"};
-            for (int i = 0; i < count; ++i) s.text(x + 26, y + 11 + i * 20, items[i], ui::kText, ui::kTextShadow);
+            for (int i = 0; i < count; ++i) s.text(x + 26, y + 11 + i * 20, items_[static_cast<size_t>(i)], ui::kText, ui::kTextShadow);
             ui::cursor(s, x + 12, y + 11 + sel_ * 20, static_cast<uint32_t>(t_));
         }
         s.text(6, kScreenH - 12, "B:メニュー", hex(0x88A098), kClear);
@@ -133,7 +143,8 @@ public:
 private:
     int t_ = 0;
     bool menu_ = false;
-    bool canContinue_ = false;
+    bool canContinue_ = false, canAuto_ = false;
+    std::vector<std::string> items_ = {"はじめから"};
     int sel_ = 0;
 };
 

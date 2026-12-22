@@ -179,6 +179,23 @@ struct MapDef {
 
 const MapDef& mapDef(MapId id);
 
+// ひとっとびで いける さと
+struct FlySpot {
+    MapId map;
+    int x, y;
+    int trainer;  // ふるい セーブで「いった ことが ある」と みなす しるし (-1 = いつも)
+};
+const std::vector<FlySpot>& flySpots();
+// ちずの うえの ばしょ (0〜100)。x < 0 = のっていない
+struct MapPos { int x = -1, y = -1; };
+MapPos worldPos(MapId id);
+// すみか: その ちびがみが くさむらに でる ばしょ。when = 4つの じかんたいの ビット (15 = いつでも)
+struct Habitat {
+    MapId map;
+    int when;
+};
+std::vector<Habitat> habitatsOf(SpeciesId s);
+
 // ---- とけいと つながる せかい (daynight.cpp)
 bool hasSky(MapId m);
 struct Light { int x, y, r, power; };  // がめんの ざひょう

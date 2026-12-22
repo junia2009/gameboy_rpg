@@ -325,13 +325,18 @@ private:
             }
         }
         ++evT_;
+        // はやい えんしゅつ: 2ばいで すすむ
+        const bool quick = g_.opt.battle == 1;
+        if (quick && (e.kind == Ev::Hp || e.kind == Ev::Faint || e.kind == Ev::Send || e.kind == Ev::Flash || e.kind == Ev::Anim || e.kind == Ev::Wait ||
+                      e.kind == Ev::Withdraw))
+            ++evT_;
         bool done = false;
         switch (e.kind) {
             case Ev::Msg: {
                 const int len = codepointCount(text_);
                 const bool fast = c.input().held(kA) || c.input().held(kB);
                 if (shown_ < len) {
-                    shown_ += fast ? 3 : 1;
+                    shown_ += g_.opt.text == 2 ? len : fast || quick ? 3 : g_.opt.text == 0 && evT_ % 2 ? 0 : 1;
                     if (shown_ >= len) {
                         shown_ = len;
                         msgHold_ = 0;
@@ -339,13 +344,13 @@ private:
                 } else {
                     ++msgHold_;
                     // A で すすむ。おさなくても しばらくしたら すすむ
-                    if (c.input().pressed(kA) || c.input().pressed(kB) || msgHold_ > 70) done = true;
+                    if (c.input().pressed(kA) || c.input().pressed(kB) || msgHold_ > (quick ? 28 : 70)) done = true;
                 }
                 break;
             }
             case Ev::Hp: {
                 Disp& d = disp_[e.side];
-                const int step = std::max(1, d.maxHp / 40);
+                const int step = std::max(1, d.maxHp / (quick ? 16 : 40));
                 if (d.hp > e.value) d.hp = std::max(e.value, d.hp - step);
                 else if (d.hp < e.value) d.hp = std::min(e.value, d.hp + step);
                 done = d.hp == e.value && evT_ > 6;
@@ -354,7 +359,7 @@ private:
             case Ev::Exp: {
                 Disp& d = disp_[kMe];
                 const int target = std::min(e.value, d.expMax);
-                const int step = std::max(1, (d.expMax - d.expMin) / 48);
+                const int step = std::max(1, (d.expMax - d.expMin) / (quick ? 16 : 48));
                 d.exp = std::min(target, d.exp + step);
                 done = d.exp >= target;
                 break;

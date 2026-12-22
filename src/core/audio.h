@@ -71,6 +71,8 @@ public:
     using Sink = std::function<void(const Tone&)>;
 
     void setSink(Sink s) { sink_ = std::move(s); }
+    // ゲームの なかの おとの おおきさ (0〜1)。カセットを ぬくと もとに もどる
+    void setLevels(float music, float sfx) { musicLevel_ = music; sfxLevel_ = sfx; }
     void setEnabled(bool e) { enabled_ = e; }
     bool enabled() const { return enabled_; }
 
@@ -96,6 +98,7 @@ private:
         int wait = 0;
     };
     Sink sink_;
+    float musicLevel_ = 1.f, sfxLevel_ = 1.f;
     bool enabled_ = true;
     std::vector<Playing> playing_;
 

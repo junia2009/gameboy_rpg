@@ -56,7 +56,19 @@ bool applyMedicine(ItemId id, Chibi& c, std::string& note);
 constexpr int kItemMax = 99;
 constexpr int kMoneyMax = 99999;
 
+// せってい
+struct Options {
+    int text = 1;      // もじの はやさ 0 ゆっくり / 1 ふつう / 2 いっき
+    int battle = 0;    // バトルの えんしゅつ 0 ふつう / 1 はやい
+    int run = 0;       // 1 = いつも はしる (B で あるく)
+    int mate = 1;      // つれあるき
+    int autosave = 1;  // オートレポート
+    int bgm = 3, se = 3;  // おとの おおきさ 0〜3
+};
+
 struct GameState {
+    Options opt;
+    std::bitset<64> visited;  // いった ことの ある ばしょ (MapId)
     std::string name = "ウリ";
     MapId map = MapId::Home;
     int x = 3;
@@ -128,10 +140,12 @@ struct GameState {
 };
 
 constexpr const char* kSaveKey = "yaoyorozu.save";
+constexpr const char* kAutoKey = "yaoyorozu.auto";  // オートレポート (じぶんで かいた レポートは うわがき しない)
 
 bool hasSave(Console& c);
-bool loadGame(Console& c, GameState& out);
-void saveGame(Console& c, const GameState& g);
+bool loadGame(Console& c, GameState& out, const char* key = kSaveKey);
+void saveGame(Console& c, const GameState& g, const char* key = kSaveKey);
+void applyOptions(Console& c, const Options& o);  // おとと もじの はやさ
 
 // プレイじかん "12:34" のような文字列
 std::string playTimeText(uint32_t frames);

@@ -433,6 +433,7 @@ def front_pages():
          '<li>めぶき (き) … ぼうぎょが たかい。ミズキ に つよく、さいしょが いちばん らく。</li></ul></div>', "", None, "さいしょの 3びき")
     type_chart()
     tactics_pages()
+    handy_page()
     raise_pages()
     living_pages()
     world_map()
@@ -483,6 +484,12 @@ def tactics_pages():
 
 
 TODS = [("あさ", "5じ〜9じ", "#fff0d0"), ("ひる", "9じ〜16じ", "#e4f4ff"), ("ゆうがた", "16じ〜19じ", "#ffdcc0"), ("よる", "19じ〜5じ", "#d4d8f4")]
+
+
+def handy_page():
+    cards = "".join(f'<div class="hcard"><b>{n}</b><p>{x}</p></div>' for n, x in C.HANDY)
+    page("handy", head(None, "べんり ちょう", "しっていると とくを する") + cards +
+         f'<div class="opart">{chibi(2, "chibi hero")}{chibi(60, "chibi hero")}</div>', "", None, "べんり ちょう")
 
 
 def raise_pages():
@@ -680,7 +687,7 @@ def toc_html():
     def row(label, pid, cls=""):
         return f'<li class="{cls}"><a href="#{pid}" data-goto="{pid}"><span>{label}</span><i></i><b>{ANCHOR[pid]}</b></a></li>'
     items = [row("ものがたり", "story"), row("とうじょう じんぶつ", "chars"), row("あそびかた", "howto"), row("さいしょの 3びき", "starters"),
-             row("タイプ あいしょう ひょう", "types"), row("じょうたいへんか", "status"), row("どうぐ カタログ", "items"), row("なかよし と せいかく", "bond"), row("おまもり ずかん", "charms"), row("とけいと つながる せかい", "clock"), row("きらめく ちびがみ", "kira"), row("ぜんたい マップ", "world")]
+             row("タイプ あいしょう ひょう", "types"), row("じょうたいへんか", "status"), row("どうぐ カタログ", "items"), row("べんり ちょう", "handy"), row("なかよし と せいかく", "bond"), row("おまもり ずかん", "charms"), row("とけいと つながる せかい", "clock"), row("きらめく ちびがみ", "kira"), row("ぜんたい マップ", "world")]
     for ci, ch in enumerate(C.CHAPTERS):
         items.append(row(f"だい{ci + 1}しょう　{html.escape(ch['title'])}", f"ch{ci + 1}", "chap"))
     items += [row("でんせつの ちびがみ", "legends", "chap"), row("おねがいごと", "quests", "chap"),
