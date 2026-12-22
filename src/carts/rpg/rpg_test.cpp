@@ -1,5 +1,6 @@
 // やおよろず の どうさテスト (ヘッドレス)。
 //   ./build/native/uriboy_headless shots   → shots/rpg/*.ppm
+#include <algorithm>
 #include <cstdio>
 
 #include "../../platform/native/cart_test.h"
