@@ -79,8 +79,10 @@ std::string GameState::serialize() const {
                   static_cast<int>(dir), flags, playFrames);
     std::string it;
     for (int i = 0; i < kItemCount; ++i) it += (i ? "." : "") + std::to_string(items[i]);
+    std::string ch;
+    for (int i = 0; i < kCharmCount; ++i) ch += (i ? "." : "") + std::to_string(charms[i]);
     return std::string(buf) + ";p=" + serializeParty(party) + ";i=" + it + ";c=" + std::to_string(money) +
-           ";w=" + bitsToHex(beaten) + ";k=" + serializeParty(box) + ";z=" + bitsToHex(seen) + "." + bitsToHex(caught) + ";r=" + bitsToHex(kira) + ";u=" + std::to_string(towerBest) + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
+           ";w=" + bitsToHex(beaten) + ";k=" + serializeParty(box) + ";z=" + bitsToHex(seen) + "." + bitsToHex(caught) + ";r=" + bitsToHex(kira) + ";u=" + std::to_string(towerBest) + ";o=" + ch + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
 }
 
 bool GameState::deserialize(const std::string& s) {
@@ -130,6 +132,16 @@ bool GameState::deserialize(const std::string& s) {
             size_t dot = it.find('.', j);
             if (dot == std::string::npos) dot = it.size();
             items[k] = std::clamp(std::atoi(it.substr(j, dot - j).c_str()), 0, kItemMax);
+            j = dot + 1;
+        }
+    }
+    {
+        const std::string& o = kv["o"];  // おまもり (ふるい セーブには ない)
+        size_t j = 0;
+        for (int k = 0; k < kCharmCount && j < o.size(); ++k) {
+            size_t dot = o.find('.', j);
+            if (dot == std::string::npos) dot = o.size();
+            charms[k] = std::clamp(std::atoi(o.substr(j, dot - j).c_str()), 0, 9);
             j = dot + 1;
         }
     }

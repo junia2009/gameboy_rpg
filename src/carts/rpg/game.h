@@ -67,6 +67,8 @@ struct GameState {
     std::vector<Chibi> party; // なかまの ちびがみ (さいだい 6)
     std::vector<Chibi> box;   // おやしろに あずけた ちびがみ (さいだい kBoxMax)
     int items[kItemCount] = {}; // どうぐの かず
+    int charms[kCharmCount] = {};  // もっている おまもり (もたせている ぶんは ふくまない)
+    int wday = 0;             // ようび (セーブ しない)
     int money = 300;          // おこづかい (もん)
     std::bitset<256> beaten;  // うでくらべで かった ひと (trainerDef の ばんごうの ビット)
 
@@ -89,6 +91,10 @@ struct GameState {
     bool hasSeen(SpeciesId s) const { return seen.test(static_cast<size_t>(s)); }
     bool hasCaught(SpeciesId s) const { return caught.test(static_cast<size_t>(s)); }
 
+    void addCharm(CharmId id) {
+        int& n = charms[static_cast<int>(id)];
+        if (id != CharmId::None && n < 9) ++n;
+    }
     int& item(ItemId id) { return items[static_cast<int>(id)]; }
     int item(ItemId id) const { return items[static_cast<int>(id)]; }
     // もっている どうぐ (ならびじゅん)

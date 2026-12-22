@@ -380,3 +380,19 @@ figure.map .legend { position: absolute; height: auto; filter: drop-shadow(0 0 3
 .rcard > div { display: flex; gap: 3px; }
 .rcard span { display: grid; justify-items: center; }
 .rcard small { font-size: 9.5px; color: var(--ink2); line-height: 1; }
+
+/* そだてる */
+.mk.charm { background: #2f8f6a; color: #fff; }
+.hearts .hh { color: #e8486c; white-space: nowrap; letter-spacing: 1px; }
+.hearts .hh i { color: #e4d6c4; font-style: normal; }
+.ngrid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+.ncell { background: #fffaf0; border: 1.5px solid #e4d2b0; border-radius: 8px; padding: 3px 8px; font-size: 10.5px; display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; }
+.ncell strong { flex: 1 0 100%; font-size: 12.5px; }
+.ncell .up { color: #d04830; }
+.ncell .dn { color: #3f68c0; }
+.ncell span { color: var(--ink2); }
+.charms td { font-size: 10.5px; line-height: 1.25; padding-top: 2px; padding-bottom: 2px; }
+.charms td:first-child { white-space: nowrap; }
+.toc li { line-height: 1.17; }
+.mkey { font-size: 9.5px; gap: 2px 7px; flex-wrap: nowrap; }
+.mkey span { white-space: nowrap; }

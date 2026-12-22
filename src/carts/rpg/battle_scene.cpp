@@ -6,6 +6,7 @@
 
 #include "../../core/console.h"
 #include "battle.h"
+#include "bond.h"
 #include "learn_prompt.h"
 #include "music.h"
 #include "scenes.h"
@@ -247,6 +248,7 @@ private:
             if (foe().kira) msg("いろが ちがう！\nとても めずらしい ちびがみだ！");
         }
         msg("たのんだよ、" + std::string(me().name()) + "！");
+        if (hearts(me()) >= kHeartMax) msg(std::string(me().name()) + "は きみの ために\nやるき まんまんだ！");
         call([this] { syncDisp(kMe); disp_[kMe].visible = true; disp_[kMe].appear = 1; });
         push(Ev::Send, kMe);
         startEvents(Phase::Command);
@@ -728,6 +730,7 @@ private:
         return std::max(1, v);
     }
 
+    unsigned obiUsed_ = 0, bondUsed_ = 0;  // ふんばった こ (てもちの ばんごうの ビット)
     void beginTurn() { faintedThisTurn_ = downThisTurn_[0] = downThisTurn_[1] = false; }
 
     void doTurn(Console&, MoveId myMove) {
@@ -770,6 +773,17 @@ private:
             if (over_) return;
             Chibi& c = side == kMe ? me() : foe();
             if (downThisTurn_[side] || c.fainted()) continue;
+            if (side == kMe && c.charm == CharmId::Tsuyu && c.hp < c.maxHp()) {
+                c.hp = std::min(c.maxHp(), c.hp + std::max(1, c.maxHp() / 16));
+                push(Ev::Hp, side, c.hp);
+                msg(label(side) + "は\nいやしの つゆで かいふくした！");
+            }
+            if (side == kMe && c.status != Status::None && hearts(c) >= 3 && rand() % 5 == 0) {
+                c.cure();
+                call([this] { sfxQueue_ = &bsfx::heal(); });
+                showStatus(kMe, Status::None);
+                msg(label(side) + "は きみの こえで\nげんきを とりもどした！");
+            }
             if (c.status != Status::Poison && c.status != Status::Burn) continue;
             const bool poison = c.status == Status::Poison;
             c.hp = std::max(0, c.hp - std::max(1, c.maxHp() / (poison ? 8 : 16)));
@@ -795,6 +809,10 @@ private:
         }
         if (c.status != Status::None) {
             if (!quiet) msg("しかし なにも おこらなかった！");
+            return;
+        }
+        if (c.charm == CharmId::Fuda && rand() % 2 == 0) {
+            if (!quiet) msg("まよけの ふだが\n" + label(side) + "を まもった！");
             return;
         }
         c.status = st;
@@ -879,13 +897,28 @@ private:
         const int D = std::max(1, d.defense() * stageMul100(defStage_[other]) / 100);
         int dmg = ((2 * a.level / 5 + 2) * m.power * A / D) / 50 + 2;
         if (m.type == a.def().type) dmg = dmg * 3 / 2;
+        if (m.type == a.def().type && a.charm == CharmId::Magatama) dmg = dmg * 115 / 100;
         const int eff = effectiveness(m.type, d.def().type);
         dmg = dmg * eff / 100;
         if (a.status == Status::Burn) dmg = dmg * 2 / 3;  // やけどすると ちからが でない
-        const bool crit = rand() % (m.sharp ? 5 : 16) == 0;
+        const bool keen = a.charm == CharmId::Kanzashi || (side == kMe && hearts(a) >= kHeartMax);
+        const bool crit = rand() % (m.sharp ? (keen ? 3 : 5) : keen ? 8 : 16) == 0;
         if (crit) dmg = dmg * 3 / 2;
         dmg = dmg * (85 + static_cast<int>(rand() % 16)) / 100;
         dmg = std::max(1, dmg);
+        // たおれそうな とき: おびか、なかよしの ちからで ふんばる
+        int held = 0;
+        if (dmg >= d.hp && d.hp > 1 && other == kMe) {
+            const unsigned bit = 1u << me_;
+            if (d.charm == CharmId::Obi && d.hp == d.maxHp() && !(obiUsed_ & bit)) {
+                obiUsed_ |= bit;
+                held = 1;
+            } else if (hearts(d) >= 4 && !(bondUsed_ & bit) && rand() % 2 == 0) {
+                bondUsed_ |= bit;
+                held = 2;
+            }
+            if (held) dmg = d.hp - 1;
+        }
         d.hp = std::max(0, d.hp - dmg);
 
         push(Ev::Anim, side, typeBits | (std::min(255, m.power) << 8));
@@ -896,6 +929,8 @@ private:
         if (crit) msg("いいところに はいった！");
         if (eff > 100) msg("とても よく きいている！");
         else if (eff < 100) msg("あまり きいていない…");
+        if (held == 1) msg(label(other) + "は\nふんばりの おびで もちこたえた！");
+        if (held == 2) msg(label(other) + "は きみを\nかなしませまいと ふんばった！");
 
         if (m.drain && a.hp < a.maxHp()) {
             a.hp = std::min(a.maxHp(), a.hp + std::max(1, dmg / 2));
@@ -924,8 +959,9 @@ private:
         int gain = foe().def().baseExp * foe().level / 5;
         if (setup_.trainer) gain = gain * 3 / 2;
         gain = std::max(1, gain);
-        msg(std::string(me().name()) + "は " + std::to_string(gain) + " けいけんちを\nもらった！");
-        giveExp(me_, gain, true);
+        auto boosted = [this](int idx, int v) { return g_.party[static_cast<size_t>(idx)].charm == CharmId::Sumi ? v * 3 / 2 : v; };
+        msg(std::string(me().name()) + "は " + std::to_string(boosted(me_, gain)) + " けいけんちを\nもらった！");
+        giveExp(me_, boosted(me_, gain), true);
         const int share = std::max(1, gain / 2);
         bool told = false;
         for (int i = 0; i < static_cast<int>(g_.party.size()); ++i) {
@@ -935,7 +971,15 @@ private:
                 msg("なかまの ちびがみも\n" + std::to_string(share) + " けいけんちを もらった！");
                 told = true;
             }
-            giveExp(i, share, false);
+            giveExp(i, boosted(i, share), false);
+        }
+        // いっしょに たたかうと なかよく なる
+        for (int i = 0; i < static_cast<int>(g_.party.size()); ++i) {
+            Chibi& o = g_.party[static_cast<size_t>(i)];
+            if (!o.fainted() && gainBond(o, i == me_ ? 3 : 1)) {
+                call([this] { sfxQueue_ = &bsfx::heal(); });
+                msg(std::string(o.name()) + "と まえより\nもっと なかよく なった！");
+            }
         }
 
         // つぎの あいて
@@ -962,8 +1006,10 @@ private:
             msg(setup_.trainerName + "との\nうでくらべに かった！");
             if (!setup_.loseLine.empty()) msg(setup_.loseLine);
             if (setup_.reward > 0) {
-                g_.money = std::min(kMoneyMax, g_.money + setup_.reward);
-                msg("{N}は おれいに\n" + std::to_string(setup_.reward) + "もん もらった！");
+                const bool koban = std::any_of(g_.party.begin(), g_.party.end(), [](const Chibi& o) { return o.charm == CharmId::Koban; });
+                const int reward = koban ? setup_.reward * 3 / 2 : setup_.reward;
+                g_.money = std::min(kMoneyMax, g_.money + reward);
+                msg("{N}は おれいに\n" + std::to_string(reward) + "もん もらった！");
             }
             if (!setup_.prizeLine.empty()) {
                 call([this] { sfxQueue_ = &bsfx::levelUp(); });

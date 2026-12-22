@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "../../platform/native/cart_test.h"
+#include "bond.h"
 #include "extras.h"
 #include "music.h"
 #include "battle.h"
@@ -238,6 +239,7 @@ void extras(Context& ctx) {
         for (int sp = 0; sp < 150; ++sp) g.own(static_cast<SpeciesId>(sp));
         g.kira.set(1);
         g.party = {makeChibi(SpeciesId::Ootengu, 45), makeChibi(SpeciesId::Karasuten, 30), makeChibi(SpeciesId::Honoko, 9)};
+        g.party[0].bond = kBondMax;
         if (std::string_view(q.title) == "よるの やくそく") g.tod = Tod::Night;
         if (std::string_view(q.title) == "あさの おつとめ") g.tod = Tod::Morning;
         if (q.costN > 0) g.item(q.cost) = q.costN;
@@ -331,6 +333,111 @@ void extras(Context& ctx) {
     GameState a, b;
     a.towerBest = 37;
     if (!b.deserialize(a.serialize()) || b.towerBest != 37 || b.name != a.name) ctx.fail("tower save");
+}
+
+// そだてる: つれあるき・なかよし・せいかく・おまもり・なまえ
+void raising(Context& ctx) {
+    {  // セーブ: なまえ・おまもり・ふるい かたち
+        GameState a, b;
+        a.party = {makeChibi(SpeciesId::Honoko, 9), makeChibi(SpeciesId::Mebuki, 9)};
+        a.party[0].nick = "ぽんた！";
+        a.party[0].bond = 123;
+        a.party[0].nature = 4;
+        a.party[0].charm = CharmId::Kagami;
+        a.charms[static_cast<int>(CharmId::Suzu)] = 3;
+        if (!b.deserialize(a.serialize()) || b.party.size() != 2) return ctx.fail("raise save");
+        const Chibi& c = b.party[0];
+        if (c.name() != "ぽんた！" || c.bond != 123 || c.nature != 4 || c.charm != CharmId::Kagami || !b.party[1].nick.empty() ||
+            b.charms[static_cast<int>(CharmId::Suzu)] != 3 || b.name != a.name)
+            ctx.fail("raise save values");
+        const auto old = deserializeParty("0.9.729.20.1.2.0.0.0.1");
+        if (old.size() != 1 || !old[0].kira || hearts(old[0]) < 1) ctx.fail("old party without bond");
+    }
+    {  // はんのうの せりふは 2ぎょう 18もじに おさまる
+        auto width = [](const std::string& l) {
+            int w = 0, mx = 0, rows = 1;
+            for (unsigned char ch : l) {
+                if (ch == 10) { w = 0; ++rows; }
+                else if ((ch & 0xC0) != 0x80) mx = std::max(mx, ++w);
+            }
+            return rows > 2 ? 99 : mx;
+        };
+        std::vector<std::string> bad;
+        auto check = [&](const Lines& ls) {
+            for (const auto& l : ls)
+                if (width(l) > 18 && std::find(bad.begin(), bad.end(), l) == bad.end()) bad.push_back(l);
+        };
+        size_t longest = 0;
+        SpeciesId sp = SpeciesId::Honoko;
+        for (int i = 0; i < static_cast<int>(SpeciesId::Count); ++i)
+            if (speciesDef(static_cast<SpeciesId>(i)).name.size() > longest) {
+                longest = speciesDef(static_cast<SpeciesId>(i)).name.size();
+                sp = static_cast<SpeciesId>(i);
+            }
+        GameState g;
+        Chibi c = makeChibi(sp, 10);
+        for (int m = 0; m < static_cast<int>(MapId::Count); ++m)
+            for (int t = 0; t < 4; ++t)
+                for (int n = 0; n < kNatureCount; ++n)
+                    for (int b : {0, 20, 60, 110, 170, 255}) {
+                        g.map = static_cast<MapId>(m);
+                        g.tod = static_cast<Tod>(t);
+                        c.nature = n;
+                        c.bond = b;
+                        c.kira = true;
+                        c.charm = CharmId::Obi;
+                        for (uint32_t s = 0; s < 24; ++s) check(bondLines(g, c, s));
+                        check(petLines(c, 0));
+                        check(petLines(c, 1));
+                    }
+        for (const auto& l : bad) ctx.fail("line too long: " + l);
+        for (int i = 1; i < kCharmCount; ++i) check({charmDef(static_cast<CharmId>(i)).desc});
+    }
+    GameState g;
+    g.name = "ウリ";
+    g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+    g.party = {lead(SpeciesId::Honoko, 30), lead(SpeciesId::Mebuki, 20)};
+    g.party[0].bond = 59;
+    g.party[0].nature = 5;
+    g.charms[static_cast<int>(CharmId::Obi)] = 1;
+    g.charms[static_cast<int>(CharmId::Suzu)] = 1;
+    auto at = [&](const GameState& s, MapId m, int x, int y, Dir d) {
+        GameState t = s;
+        t.map = m;
+        t.x = x;
+        t.y = y;
+        t.dir = d;
+        ctx.console.goTo(makeField(t, false), 1);
+        ctx.play({{0, 0, 40, nullptr}});
+    };
+    at(g, MapId::Town, 13, 16, Dir::Down);
+    ctx.play({{kDown, 50, 30, "r0_follow"}, {kLeft, 30, 30, nullptr}, {kRight, 3, 20, "r1_face"}, {kA, 2, 100, "r2_talk"}, {kA, 2, 20, nullptr}});
+    ctx.play({{kStart, 2, 20, nullptr}, {kA, 2, 20, nullptr}, {kA, 2, 20, nullptr}, {kA, 2, 20, "r3_detail"}, {kA, 2, 30, "r4_pet"},
+              {0, 0, 40, "r5_pet2"}, {kA, 2, 20, nullptr}, {kA, 2, 20, "r6_enough"}, {0, 0, 90, nullptr}, {kRight, 2, 10, nullptr},
+              {kA, 2, 20, "r7_charms"}, {kDown, 2, 10, nullptr}, {kA, 2, 20, "r8_equipped"}, {kRight, 2, 10, nullptr}, {kA, 2, 20, "r9_name"},
+              {kA, 2, 10, nullptr}, {kRight, 2, 10, nullptr}, {kA, 2, 10, nullptr}, {kStart, 2, 10, "ra_name2"}, {kA, 2, 30, "rb_named"}});
+    ctx.play({{kB, 2, 20, "rc_party"}});
+    // だんさを とびおりる・いえに はいる
+    at(g, MapId::Route1, 9, 8, Dir::Down);
+    ctx.play({{kDown, 140, 20, "rd_route"}});
+    // おまもりや
+    at(g, MapId::Kawase, 11, 12, Dir::Up);
+    ctx.play({{kA, 2, 60, nullptr}, {kA, 2, 60, "re_charmgift"}});
+    for (int i = 0; i < 6; ++i) ctx.play({{kA, 2, 50, nullptr}});
+    ctx.play({{0, 0, 20, "rf_shop"}});
+    // なかよしの ちから: たおれそうでも ふんばる (なんどか ためす)
+    {
+        GameState t = g;
+        t.party = {makeChibi(SpeciesId::Honoko, 20)};
+        t.party[0].charm = CharmId::Obi;
+        t.party[0].moves = {MoveId::Hayate, MoveId::None, MoveId::None, MoveId::None};
+        BattleSetup b;
+        b.enemies = {makeChibi(SpeciesId::Mizuhame, 60)};
+        ctx.console.goTo(makeBattle(t, b), 1);
+        for (int i = 0; i < 14; ++i) ctx.play({{kA, 2, 30, nullptr}});
+        ctx.shot("rg_endure");
+        if (!inBattle(ctx)) ctx.fail("charm did not hold");
+    }
 }
 
 // ばしょごとの バトルの はいけいと、カットイン
@@ -961,7 +1068,7 @@ void runForest(Context& ctx) {
                   {0, 0, 100, "g8_box_after"}, {kB, 2, 30, nullptr}});
         // なかま がめんの ポップアップ
         ctx.play({{kStart, 2, 20, nullptr}, {kA, 2, 30, nullptr}, {kDown, 2, 10, nullptr}, {kA, 2, 20, "g9_party_pop"},
-                  {kDown, 2, 10, nullptr}, {kA, 2, 20, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, "h0_swap_pick"},
+                  {kDown, 2, 10, nullptr}, {kDown, 2, 10, nullptr}, {kA, 2, 20, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, "h0_swap_pick"},
                   {kA, 2, 30, "h1_swapped"}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
     }
 
@@ -1597,9 +1704,12 @@ void runLate(Context& ctx) {
 
 }  // namespace
 
-// ながいので 5つに わけて、べつべつに (いっしょに) はしらせられるように している
+// ながいので 6つに わけて、べつべつに (いっしょに) はしらせられるように している
 URI_CART_TEST("rpg", run);
 URI_CART_TEST("rpg2", runForest);
+URI_CART_TEST("rpg6", [](Context& ctx) {
+    if (ctx.bootCart("やおよろず")) raising(ctx);
+});
 URI_CART_TEST("rpg5", [](Context& ctx) {
     if (ctx.bootCart("やおよろず")) extras(ctx);
 });

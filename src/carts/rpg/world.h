@@ -26,6 +26,7 @@ enum class Action : int {
     Ending,         // エンディングへ
     Got,            // なにか もらった (おとを ならす だけ)
     Tower,          // ためしの とうに いどむ
+    BuyCharm,       // ひがわりの おまもりを かう
     RematchMinamo,  // クリアの あとの ミナモと しょうぶ
 };
 

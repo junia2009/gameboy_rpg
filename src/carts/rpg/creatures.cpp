@@ -707,9 +707,39 @@ int statOf(int base, int level) { return (2 * base + 8) * level / 100 + 5; }
 }  // namespace
 
 int Chibi::maxHp() const { return (2 * def().hp + 8) * level / 100 + level + 10; }
-int Chibi::atk() const { return statOf(def().atk, level); }
-int Chibi::defense() const { return statOf(def().def, level); }
-int Chibi::spd() const { return statOf(def().spd, level); }
+namespace {
+int tuned(int v, int nature, bool charm) { return v * (100 + nature) / 100 * (charm ? 110 : 100) / 100; }
+}  // namespace
+int Chibi::atk() const { return tuned(statOf(def().atk, level), natureDef(nature).atk, charm == CharmId::Suzu); }
+int Chibi::defense() const { return tuned(statOf(def().def, level), natureDef(nature).def, charm == CharmId::Kawara); }
+int Chibi::spd() const { return tuned(statOf(def().spd, level), natureDef(nature).spd, charm == CharmId::Hane); }
+
+const NatureDef& natureDef(int n) {
+    static const NatureDef d[kNatureCount] = {{"まいぺーす", 0, 0, 0},     {"まけずぎらい", 10, -10, 0}, {"ごうかい", 10, 0, -10}, {"どっしり", 0, 10, -10},
+                                              {"おひとよし", -10, 10, 0},  {"あわてんぼう", 0, -10, 10}, {"おてんば", -10, 0, 10},  {"くいしんぼう", 0, 0, 0},
+                                              {"はずかしがり", 0, 0, 0}, {"いたずらずき", 0, 0, 0}};
+    return d[n >= 0 && n < kNatureCount ? n : 0];
+}
+
+const CharmDef& charmDef(CharmId id) {
+    static const CharmDef d[] = {
+        {"なし", "おまもりを もっていない。", 0},
+        {"ちからの すず", "もつと こうげきが\nすこし あがる。", 1500},
+        {"まもりの かわら", "もつと ぼうぎょが\nすこし あがる。", 1500},
+        {"はやての はね", "もつと すばやさが\nすこし あがる。", 1500},
+        {"いやしの つゆ", "たたかいで まいターン\nHPが すこし かいふく。", 2500},
+        {"ふんばりの おび", "HPまんたんなら いちどだけ\nたおれずに ふんばる。", 3000},
+        {"まなびの すみ", "もらえる けいけんちが\n1.5ばいに なる。", 4000},
+        {"なかよしの ひも", "なかよく なる はやさが\n2ばいに なる。", 1000},
+        {"まよけの ふだ", "どくや ねむりなどを\nはんぶん ふせぐ。", 2500},
+        {"ひらめきの かんざし", "いいところに はいる\nかくりつが あがる。", 3500},
+        {"たましいの まがたま", "じぶんと おなじ タイプの\nわざが つよく なる。", 5000},
+        {"ふくの こばん", "うでくらべで もらえる\nおかねが 1.5ばい。", 4000},
+        {"きらめきの かがみ", "せんとうに いると きらめく\nちびがみに あいやすい。", 9000},
+    };
+    static_assert(std::size(d) == static_cast<size_t>(kCharmCount));
+    return d[static_cast<int>(id)];
+}
 int Chibi::moveCount() const {
     int n = 0;
     for (auto m : moves)
@@ -903,17 +933,55 @@ void drawChibiBack(Screen& s, SpeciesId sp, int x, int y, int scale, Color solid
     drawSprite(s, sprite(sp, true, kira), x, y, scale, false, solid, clipBottom);
 }
 
+namespace {
+// 2x2 ドットを 1ドットに: いちばん おおい いろ (おなじ なら りんかくを のこす)
+Sprite shrink(const Sprite& src) {
+    Sprite out;
+    out.w = out.h = 16;
+    out.px.assign(16 * 16, kClear);
+    for (int j = 0; j < 16; ++j)
+        for (int i = 0; i < 16; ++i) {
+            Color c[4];
+            int n = 0;
+            for (int k = 0; k < 4; ++k) {
+                const Color v = src.at(i * 2 + k % 2, j * 2 + k / 2);
+                if (!(v & kClear)) c[n++] = v;
+            }
+            if (n < 2) continue;
+            int best = -1;
+            for (int a = 0; a < n; ++a) {
+                int w = ((c[a] & 31) + ((c[a] >> 5) & 31) + ((c[a] >> 10) & 31)) < 30 ? 4 : 0;
+                for (int b = 0; b < n; ++b) w += c[a] == c[b] ? 10 : 0;
+                if (w > best) {
+                    best = w;
+                    out.px[static_cast<size_t>(j * 16 + i)] = c[a];
+                }
+            }
+        }
+    return out;
+}
+}  // namespace
+
+void drawChibiMini(Screen& s, SpeciesId sp, int x, int y, bool back, bool flip, bool kira) {
+    static std::vector<Sprite> cache[4];
+    auto& v = cache[(back ? 1 : 0) + (kira ? 2 : 0)];
+    if (v.empty()) v.resize(static_cast<size_t>(SpeciesId::Count));
+    Sprite& m = v[static_cast<size_t>(sp)];
+    if (m.px.empty()) m = shrink(sprite(sp, back, kira));
+    s.blit(m, x, y, {.flipX = flip});
+}
+
 // ---------------------------------------------------------------- セーブ
-// 1 ぴき = "しゅぞく.レベル.けいけんち.HP.わざ1.わざ2.わざ3.わざ4.じょうたい.きらめき" (さいごの 2つは あとから ふえた)、なかまは ',' でつなぐ
+// 1 ぴき = "しゅぞく.レベル.けいけんち.HP.わざ1.わざ2.わざ3.わざ4.じょうたい.きらめき.なかよし.せいかく.おまもり.なまえ" (じょうたい からは あとから ふえた)、なかまは ',' でつなぐ
 std::string serializeParty(const std::vector<Chibi>& party) {
     std::string out;
     for (const auto& c : party) {
-        char buf[96];
-        std::snprintf(buf, sizeof buf, "%d.%d.%d.%d.%d.%d.%d.%d.%d.%d", static_cast<int>(c.species), c.level, c.exp, c.hp,
+        char buf[128];
+        std::snprintf(buf, sizeof buf, "%d.%d.%d.%d.%d.%d.%d.%d.%d.%d.%d.%d.%d.", static_cast<int>(c.species), c.level, c.exp, c.hp,
                       static_cast<int>(c.moves[0]), static_cast<int>(c.moves[1]), static_cast<int>(c.moves[2]),
-                      static_cast<int>(c.moves[3]), static_cast<int>(c.status), c.kira ? 1 : 0);
+                      static_cast<int>(c.moves[3]), static_cast<int>(c.status), c.kira ? 1 : 0, c.bond, c.nature, static_cast<int>(c.charm));
         if (!out.empty()) out += ',';
-        out += buf;
+        out += buf + c.nick;
     }
     return out;
 }
@@ -925,21 +993,32 @@ std::vector<Chibi> deserializeParty(const std::string& s, size_t max) {
         size_t end = s.find(',', i);
         if (end == std::string::npos) end = s.size();
         const std::string one = s.substr(i, end - i);
-        int v[10] = {};
+        int v[13] = {};
+        std::string nick;
         int n = 0;
         size_t j = 0;
-        while (j <= one.size() && n < 10) {
+        while (j <= one.size() && n < 13) {
             size_t dot = one.find('.', j);
             if (dot == std::string::npos) dot = one.size();
             v[n++] = std::atoi(one.substr(j, dot - j).c_str());
             j = dot + 1;
         }
+        if (n == 13 && j < one.size()) nick = one.substr(j);
         if (n >= 8 && v[0] >= 0 && v[0] < static_cast<int>(SpeciesId::Count) && v[1] >= 1 && v[1] <= kMaxLevel) {
             Chibi c;
             c.species = static_cast<SpeciesId>(v[0]);
             c.level = v[1];
             c.exp = v[2];
             c.kira = v[9] == 1;
+            if (n >= 13) {
+                c.bond = std::clamp(v[10], 0, 255);
+                c.nature = v[11] >= 0 && v[11] < kNatureCount ? v[11] : 0;
+                c.charm = v[12] >= 0 && v[12] < kCharmCount ? static_cast<CharmId>(v[12]) : CharmId::None;
+                c.nick = nick.size() <= 20 ? nick : std::string();
+            } else {  // まえからの なかま: もう すこし なかよし。せいかくは その こ らしく きまる
+                c.bond = 60;
+                c.nature = (v[0] * 7 + v[2] + v[4] * 3 + v[5]) % kNatureCount;
+            }
             for (int k = 0; k < 4; ++k) {
                 const int m = v[4 + k];
                 c.moves[static_cast<size_t>(k)] =

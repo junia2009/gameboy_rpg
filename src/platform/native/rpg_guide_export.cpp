@@ -16,6 +16,7 @@
 
 #include "../../carts/rpg/battle.h"
 #include "../../carts/rpg/creatures.h"
+#include "../../carts/rpg/bond.h"
 #include "../../carts/rpg/extras.h"
 #include "../../carts/rpg/game.h"
 #include "../../carts/rpg/gfx.h"
@@ -207,6 +208,23 @@ int main(int argc, char** argv) {
     for (size_t b = 0; b < badges().size(); ++b)
         j += std::string(b ? "," : "") + "{\"trainer\":" + std::to_string(badges()[b].trainer) + ",\"name\":" +
              esc(badges()[b].name) + ",\"type\":" + std::to_string(I(badges()[b].type)) + "}";
+    j += "],\n";
+    // せいかく と おまもり
+    j += "\"natures\":[";
+    for (int k = 0; k < kNatureCount; ++k) {
+        const auto& n = natureDef(k);
+        j += std::string(k ? "," : "") + "[" + esc(n.name) + "," + std::to_string(n.atk) + "," + std::to_string(n.def) + "," + std::to_string(n.spd) + "]";
+    }
+    j += "],\n\"charms\":[";
+    for (int k = 1; k < kCharmCount; ++k) {
+        const auto& n = charmDef(static_cast<CharmId>(k));
+        j += std::string(k > 1 ? "," : "") + "[" + esc(n.name) + "," + esc(n.desc) + "," + std::to_string(n.price) + "]";
+    }
+    j += "],\n\"leaderCharms\":[";
+    for (size_t k = 0; k < leaderCharms().size(); ++k)
+        j += std::string(k ? "," : "") + "[" + std::to_string(leaderCharms()[k].trainer) + "," + std::to_string(I(leaderCharms()[k].charm)) + "]";
+    j += "],\n\"dayCharms\":[";
+    for (int k = 0; k < 7; ++k) j += std::string(k ? "," : "") + std::to_string(I(charmOfDay(k)));
     j += "],\n";
     // おねがいごと
     j += "\"quests\":[";

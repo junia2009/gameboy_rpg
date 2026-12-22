@@ -1,5 +1,7 @@
 #include "extras.h"
 
+#include "bond.h"
+
 #include <algorithm>
 #include <array>
 #include <utility>
@@ -123,6 +125,13 @@ const std::vector<QuestDef>& quests() {
          {"おお… おおお…！\nわしの ゆめが かなった！", "きみこそ ちびがみ はかせじゃ！\nわしの すべてを うけとって おくれ。"},
          {"きみは わしの じまんの でしじゃ。\n…いや、もう ししょうかの？"},
          [](const GameState& g) { return g.caught.count() >= 140; }, ItemId::Dango, 0, ItemId::KiwamiDango, 20, 20000},
+        {"なかよしの ひけつ", "なかよし ハート4の こを つれる", MapId::Hinomoto, 12, 13, Dir::Down, Look::Mom,
+         {"うちの こ、ちっとも なついて\nくれないの。 ひけつは なに？", "とっても なかよしの ちびがみを\nつれてきて みせて ほしいわ。"},
+         {"ハートが 4つ いじょうの こを\nみせて ほしいわ。"},
+         {"まあ！ めと めで つうじあってる！", "いっしょに あるいて あそぶ…\nそれが ひけつ なのね！"},
+         {"あれから まいにち さんぽ してるの。\nちょっと なついて くれたわ！"},
+         [](const GameState& g) { return std::any_of(g.party.begin(), g.party.end(), [](const Chibi& c) { return hearts(c) >= 4; }); },
+         ItemId::Dango, 0, ItemId::Mannouyaku, 3, 3000},
     };
     return q;
 }
@@ -365,6 +374,10 @@ void addExtras(std::vector<MapDef>& maps) {
     const auto& t = treasures();
     for (size_t i = 0; i < t.size(); ++i)
         maps[static_cast<size_t>(t[i].map)].props.push_back({t[i].x, t[i].y, PropKind::Treasure, tf[i], static_cast<int>(i)});
+
+    // ひがわりの おまもりや
+    maps[static_cast<size_t>(MapId::Kawase)].npcs.push_back({11, 11, Dir::Down, Look::Merchant, false, talkCharmShop});
+    maps[static_cast<size_t>(MapId::Asahi)].npcs.push_back({14, 10, Dir::Down, Look::Merchant, false, talkCharmShop});
 
     // あさひの みやの とう (まえは かぎの かかった いえ)
     for (auto& b : maps[static_cast<size_t>(MapId::Asahi)].buildings)

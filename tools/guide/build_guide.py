@@ -189,6 +189,8 @@ def map_figure(mi, maxw=404, maxh=380, show_legends=False, numbered=True, extra=
             parts.append(f'<i class="mk quest" style="left:{cx};top:{cy}">？</i>')
         elif "やすませて" in talk or "げんきに なった" in talk:
             parts.append(f'<i class="mk heal" style="left:{cx};top:{cy}">♥</i>')
+        elif "おまもりや" in talk:
+            parts.append(f'<i class="mk charm" style="left:{cx};top:{cy}">守</i>')
         elif "おだんごは いかが" in talk:
             parts.append(f'<i class="mk shop" style="left:{cx};top:{cy}">🍡</i>')
     for p in m["props"]:
@@ -273,7 +275,7 @@ def tips_box(mi):
 
 def area_pages(ch, mi):
     m = D["maps"][mi]
-    keys = [("pin", "1", "みちの ひと"), ("heal", "♥", "かいふく"), ("shop", "🍡", "だんごや"), ("box", "⛩", "おやしろ"), ("quest", "？", "おねがい")]
+    keys = [("pin", "1", "みちの ひと"), ("heal", "♥", "かいふく"), ("shop", "🍡", "だんごや"), ("box", "⛩", "おやしろ"), ("quest", "？", "おねがい"), ("charm", "守", "おまもり")]
     body = head(ch, mapname(mi), f'{m["w"]}×{m["h"]} マス') + map_figure(mi, show_legends=(mi == 31)) + legend_key(keys) + tips_box(mi)
     page(f"map{mi}", body, "map", ch, mapname(mi))
     # データの ページ (ながければ つづきへ)
@@ -431,6 +433,7 @@ def front_pages():
          '<li>めぶき (き) … ぼうぎょが たかい。ミズキ に つよく、さいしょが いちばん らく。</li></ul></div>', "", None, "さいしょの 3びき")
     type_chart()
     tactics_pages()
+    raise_pages()
     living_pages()
     world_map()
 
@@ -480,6 +483,33 @@ def tactics_pages():
 
 
 TODS = [("あさ", "5じ〜9じ", "#fff0d0"), ("ひる", "9じ〜16じ", "#e4f4ff"), ("ゆうがた", "16じ〜19じ", "#ffdcc0"), ("よる", "19じ〜5じ", "#d4d8f4")]
+
+
+def raise_pages():
+    def arrows(n):
+        ks = [("こうげき", n[1]), ("ぼうぎょ", n[2]), ("すばやさ", n[3])]
+        up = "".join(f'<b class="up">{k}▲</b>' for k, v in ks if v > 0)
+        dn = "".join(f'<b class="dn">{k}▼</b>' for k, v in ks if v < 0)
+        return up + dn or "<span>バランスが いい</span>"
+    cells = "".join(f'<div class="ncell"><strong>{flat(n[0])}</strong>{arrows(n)}</div>' for n in D["natures"])
+    hs = "".join(f'<tr><td class="hh">{"♥" * k}<i>{"♥" * (5 - k)}</i></td><td>{e}</td></tr>' for k, e in C.HEARTS)
+    page("bond", head(None, "なかよし と せいかく", "いっしょに あるこう！") +
+         '<p class="lead small">せんとうの ちびがみは うしろを ついてくる。ふりむいて Aボタンで はなしかけよう！ なかまの「ようす」では、かまったり なまえを つけたり できるぞ。</p>'
+         f'<table class="moves hearts"><tr><th>なかよし</th><th>バトルで こんな ことが…</th></tr>{hs}</table>'
+         f'<h3>せいかく</h3><div class="ngrid">{cells}</div>', "data", None, "なかよし")
+    where = {}
+    for tr_, ch in D["leaderCharms"]:
+        where.setdefault(ch, []).append(flat(D["trainers"][tr_]["name"]))
+    for k, ch in enumerate(D["dayCharms"]):
+        where.setdefault(ch, []).append(["にち", "げつ", "か", "すい", "もく", "きん", "ど"][k] + "ようび")
+    where.setdefault(11, []).append("とう 10かい")
+    where.setdefault(12, []).append("とう 20かい")
+    where.setdefault(10, []).append("とう 30かい")
+    rows = "".join(f'<tr><td><b>{flat(c[0])}</b></td><td>{flat(c[1])}</td><td>{"・".join(where.get(i + 1, []))}</td></tr>' for i, c in enumerate(D["charms"]))
+    page("charms", head(None, "おまもり ずかん", "1ぴきに 1つ もたせよう") +
+         f'<table class="moves charms"><tr><th>おまもり</th><th>こうか</th><th>てに いれる</th></tr>{rows}</table>'
+         '<div class="tips"><b>こうりゃく メモ</b><ul><li>「○ようび」は かわせの さと・あさひの みやの おまもりやに ならぶ ひ。さいしょに はなすと 1つ もらえる！</li>'
+         '<li>やしろの ぬしは、かった あとに もういちど はなすと くれる。</li></ul></div>', "data", None, "おまもり")
 
 
 def living_pages():
@@ -650,7 +680,7 @@ def toc_html():
     def row(label, pid, cls=""):
         return f'<li class="{cls}"><a href="#{pid}" data-goto="{pid}"><span>{label}</span><i></i><b>{ANCHOR[pid]}</b></a></li>'
     items = [row("ものがたり", "story"), row("とうじょう じんぶつ", "chars"), row("あそびかた", "howto"), row("さいしょの 3びき", "starters"),
-             row("タイプ あいしょう ひょう", "types"), row("じょうたいへんか", "status"), row("どうぐ カタログ", "items"), row("とけいと つながる せかい", "clock"), row("きらめく ちびがみ", "kira"), row("ぜんたい マップ", "world")]
+             row("タイプ あいしょう ひょう", "types"), row("じょうたいへんか", "status"), row("どうぐ カタログ", "items"), row("なかよし と せいかく", "bond"), row("おまもり ずかん", "charms"), row("とけいと つながる せかい", "clock"), row("きらめく ちびがみ", "kira"), row("ぜんたい マップ", "world")]
     for ci, ch in enumerate(C.CHAPTERS):
         items.append(row(f"だい{ci + 1}しょう　{html.escape(ch['title'])}", f"ch{ci + 1}", "chap"))
     items += [row("でんせつの ちびがみ", "legends", "chap"), row("おねがいごと", "quests", "chap"),

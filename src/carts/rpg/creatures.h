@@ -105,6 +105,24 @@ int zukanNo(SpeciesId s);
 // その ばんごうの しゅぞく (まだ いない ばんごうは None)
 SpeciesId speciesAtZukan(int no);
 
+// せいかく (のうりょくの とくいと にがて。はんのうも かわる)
+struct NatureDef {
+    const char* name;
+    int atk, def, spd;  // % (+10 とくい / -10 にがて)
+};
+constexpr int kNatureCount = 10;
+const NatureDef& natureDef(int n);
+
+// おまもり (1ぴきに 1つ もたせられる)
+enum class CharmId : int { None = 0, Suzu, Kawara, Hane, Tsuyu, Obi, Sumi, Himo, Fuda, Kanzashi, Magatama, Koban, Kagami, Count };
+constexpr int kCharmCount = static_cast<int>(CharmId::Count);
+struct CharmDef {
+    const char* name;
+    const char* desc;  // 2ぎょうまで
+    int price;
+};
+const CharmDef& charmDef(CharmId id);
+
 // ちびがみ 1 ひき
 struct Chibi {
     SpeciesId species = SpeciesId::Koromochi;
@@ -114,10 +132,15 @@ struct Chibi {
     std::array<MoveId, 4> moves{MoveId::None, MoveId::None, MoveId::None, MoveId::None};
     Status status = Status::None;
     bool kira = false;   // きらめく (いろが ちがう めずらしい) ちびがみ
+    int bond = 20;       // なかよし (bond.h)
+    int nature = 0;      // せいかく
+    CharmId charm = CharmId::None;
+    std::string nick;    // つけた なまえ (からっぽ = しゅぞくの なまえ)
+    int mood = 0;        // かまって まんぞく している (あるくと へる。セーブ しない)
     int sleepTurns = 0;  // ねむりが さめるまで (バトル ちゅうだけ)
 
     const SpeciesDef& def() const { return speciesDef(species); }
-    std::string_view name() const { return def().name; }
+    std::string_view name() const { return nick.empty() ? def().name : std::string_view(nick); }
     int maxHp() const;
     int atk() const;
     int defense() const;
@@ -151,6 +174,8 @@ void drawChibi(Screen& s, SpeciesId sp, int x, int y, int scale = 1, bool flip =
 // みかたがわの うしろすがた (あいての ほうを むいている)
 void drawChibiBack(Screen& s, SpeciesId sp, int x, int y, int scale = 1, Color solid = kClear, int clipBottom = 1 << 20,
                    bool kira = false);
+// つれあるき ようの ちいさい え (16x16)
+void drawChibiMini(Screen& s, SpeciesId sp, int x, int y, bool back, bool flip, bool kira);
 constexpr int kKiraRate = 80;  // きらめく かくりつ (1/80)
 
 // セーブ用

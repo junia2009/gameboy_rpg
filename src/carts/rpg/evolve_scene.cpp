@@ -134,7 +134,7 @@ private:
             const std::string before(m.name());
             evolve(m);
             g_.own(m);
-            resultLines_ = {"おめでとう！ " + before + "は\n" + std::string(m.name()) + "に しんかした！"};
+            resultLines_ = {"おめでとう！ " + before + "は\n" + std::string(m.def().name) + "に しんかした！"};
             pending_.clear();
             for (const auto& l : m.def().learn)
                 if (l.level == m.level) pending_.push_back(l.move);
