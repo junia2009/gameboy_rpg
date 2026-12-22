@@ -297,6 +297,9 @@ void extras(Context& ctx) {
     ctx.play({{0, 0, 10, "s4_tower_out"}, {kUp, 60, 80, "s5_lobby"}});
     at(MapId::Tower, 4, 3, Dir::Up);
     ctx.play({{kA, 2, 60, "s6_closed"}});
+    // むかしの セーブ: いまの とうの うらに いても あるきだせる
+    at(MapId::Asahi, 18, 2, Dir::Down);
+    ctx.play({{0, 0, 20, "sc_unstuck"}, {kLeft, 40, 10, nullptr}, {kDown, 60, 10, "sd_walked"}});
     // クリアの あと: とう
     g.beaten.set(kClearBit);
     at(MapId::Tower, 4, 3, Dir::Up);
@@ -1533,16 +1536,16 @@ void runLate(Context& ctx) {
         at(MapId::FireMt, 3, 22, Dir::Up);
         ctx.play({{0, 0, 10, "w0_before_clear"}});
         g.beaten.set(kClearBit);
-        struct Spot { MapId m; int x, y; const char* shot; };
+        struct Spot { MapId m; int x, y; const char* shot; Dir d = Dir::Up; };
         const Spot spots[] = {
-            {MapId::FireMt, 3, 22, "w1_kagutsuchi"}, {MapId::Kawase, 5, 13, "w2_watatsumi"},
+            {MapId::FireMt, 3, 22, "w1_kagutsuchi"}, {MapId::Kawase, 5, 11, "w2_watatsumi", Dir::Down},
             {MapId::Forest, 11, 3, "w3_kukunochi"}, {MapId::Takama, 20, 4, "w4_ooyamatsu"},
             {MapId::Kazahaya, 25, 4, "w5_fuuji"}, {MapId::Pass, 5, 2, "w6_raiji"},
             {MapId::Shirayuki, 5, 2, "w7_shirahime"}, {MapId::Mine, 22, 5, "w8_kanayama"},
-            {MapId::Lake, 15, 11, "w9_tsukuyo"}, {MapId::Yomi, 10, 28, "wz_yomotsu"},
+            {MapId::Lake, 15, 11, "w9_tsukuyo"}, {MapId::Yomi, 10, 26, "wz_yomotsu", Dir::Down},
         };
         for (const auto& sp : spots) {
-            at(sp.m, sp.x, sp.y, Dir::Up);
+            at(sp.m, sp.x, sp.y, sp.d);
             ctx.play({{0, 0, 10, sp.shot}});
             if (sp.m == MapId::Takama) {
                 // くもの うみが ひだりうえに うつるので inBattle() が つかえない: きまった かずだけ すすめる
@@ -1557,10 +1560,10 @@ void runLate(Context& ctx) {
         (void)legends;
         at(MapId::Yomi, 10, 26, Dir::Down);
         ctx.play({{0, 0, 10, "wa_yomi_after"}});
-        at(MapId::Town, 21, 14, Dir::Up);
+        at(MapId::Town, 21, 12, Dir::Down);
         ctx.play({{0, 0, 10, "wb_town_no_ookuni"}});
         for (int i = 0; i < 160; ++i) g.caught.set(static_cast<size_t>(i));
-        at(MapId::Town, 21, 14, Dir::Up);
+        at(MapId::Town, 21, 12, Dir::Down);
         ctx.play({{0, 0, 10, "wc_ookuni"}});
         fight("ookuni");
         at(MapId::Town, 5, 14, Dir::Up);

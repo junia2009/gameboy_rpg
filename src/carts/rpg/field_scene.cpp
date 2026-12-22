@@ -79,10 +79,27 @@ public:
     void enter(Console&) override {
         rng_ ^= g_.playFrames * 2654435761u;
         loadMap(g_.map, g_.x, g_.y, g_.dir);
+        unstick();
         if (showBanner_) bannerT_ = 150;
         fade_ = 16;
         fadeDir_ = -1;
         mode_ = Mode::Warp;
+    }
+
+    // むかしの セーブの ばしょに たてものや つづらが できていたら、いちばん ちかい あいた マスへ
+    void unstick() {
+        if (map_->indoor || !blocked(g_.x, g_.y, &player_)) return;
+        int best = 1 << 20, bx = g_.x, by = g_.y;
+        for (int y = 0; y < map_->h(); ++y)
+            for (int x = 0; x < map_->w(); ++x) {
+                const int d = std::abs(x - g_.x) + std::abs(y - g_.y);
+                if (d < best && !blocked(x, y, &player_) && !buildingAt(x, y)) {
+                    best = d;
+                    bx = x;
+                    by = y;
+                }
+            }
+        loadMap(g_.map, bx, by, g_.dir);
     }
 
     // バトルから もどってきたときの つづき
