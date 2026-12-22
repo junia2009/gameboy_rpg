@@ -18,11 +18,11 @@ class Play final : public Scene {
     Mode mode=Endless;
     int level=0, panel=0, page=0, notice=0;
     Journal records, prior;
-    bool newBest=false;
+    bool newBest=false, showRoute=false;
     void start(Console& c) {
         g=Game(c.frame()*2654435761u,mode,level);
         prior={};
-        title=paused=newBest=false;
+        title=paused=newBest=showRoute=false;
         hint=notice=0;
         fx={};
         c.audio().play(sfx::confirm());
@@ -57,9 +57,16 @@ public:
             if (lr) {
                 mode=Mode((mode+lr+ModeCount)%ModeCount);
                 level=0;
+                if (mode==Puzzle && records.puzzleTotal()<puzzleCount)
+                    while (level<puzzleCount-1 && records.solved(level)) ++level;
                 c.audio().play(sfx::cursor());
             }
-            if (mode==Puzzle || mode==Mission) level=(level+ud+3)%3;
+            if (mode==Puzzle || mode==Mission) {
+                int count=stageCount(mode);
+                int step=int(in.repeat(kDown))-int(in.repeat(kUp));
+                if (mode==Puzzle && in.pressed(kL)) step=chapterSize;
+                level=(level+step+count)%count;
+            }
             if (in.pressed(kB)) { c.goToMenu(); return; }
             if (in.pressed(kStart) || in.pressed(kA)) start(c);
             return;
@@ -67,7 +74,7 @@ public:
         if (g.phase==Phase::Over) {
             if (in.pressed(kB)) { title=true; return; }
             if (in.pressed(kStart) || in.pressed(kA)) {
-                if (g.won && level<2) ++level;
+                if (g.won && level+1<stageCount(mode)) ++level;
                 start(c);
             }
             return;
@@ -86,6 +93,11 @@ public:
         fx.advance();
         if (hint) --hint;
         if (g.phase==Phase::Falling) {
+            if (mode==Puzzle && in.pressed(kUp)) {
+                g.spawn(g.piece);
+                c.audio().play(sfx::cursor());
+                return;
+            }
             if (in.pressed(kL) || in.pressed(kR)) {
                 if (g.lock(in.pressed(kR)?1:-1)) {
                     fx.sweep=24;
@@ -94,7 +106,10 @@ public:
                 }
                 else { hint=36; c.audio().play(sfx::buzz()); }
             } else if (in.pressed(kSelect)) {
-                c.audio().play(g.reserve()?sfx::cursor():sfx::buzz());
+                if (mode==Puzzle) {
+                    showRoute=!showRoute;
+                    c.audio().play(sfx::cursor());
+                } else c.audio().play(g.reserve()?sfx::cursor():sfx::buzz());
             } else {
                 if (in.pressed(kA) || in.pressed(kB))
                     c.audio().play(g.rotate(in.pressed(kA)?1:-1)?sfx::cursor():sfx::buzz());
@@ -143,17 +158,28 @@ public:
         }
         char buf[32];
         s.fillRect(0,0,240,42,ink);
-        s.text(10,5,"HOLD",g.held?violet:dim);
-        s.text(198,5,"NEXT",dim);
-        gem(s,9,18,g.hold.a,records.skin); gem(s,27,18,g.hold.b,records.skin);
-        gem(s,197,18,g.next.a,records.skin); gem(s,215,18,g.next.b,records.skin);
-        if (mode==Timed) std::snprintf(buf,sizeof buf,"TIME  %03d",int(std::ceil(g.remaining/Console::kFps)));
-        else if (mode==Mission) std::snprintf(buf,sizeof buf,"%s",menus::goals[level]);
-        else if (mode==Extreme) std::snprintf(buf,sizeof buf,"AUTO R  %d",4-g.placed%4);
-        else std::snprintf(buf,sizeof buf,"%s",menus::names[mode]);
-        center(s,5,buf,mode==Timed && g.remaining<600?pink:mint);
-        std::snprintf(buf,sizeof buf,"%07d",g.score);
-        center(s,18,buf,white,2);
+        if (mode==Puzzle) {
+            std::snprintf(buf,sizeof buf,"PUZZLE  %02d / %d",level+1,puzzleCount);
+            center(s,5,buf,mint);
+            if (showRoute && g.phase==Phase::Falling)
+                center(s,23,"さいしょから / きいろは ながおし",colors[3]);
+            else if (g.chain) {
+                std::snprintf(buf,sizeof buf,"%d CHAIN   %d PTS",g.chain,g.score);
+                center(s,23,buf,white);
+            } else center(s,23,"1てで ぜんぶ けそう",white);
+        } else {
+            s.text(10,5,"HOLD",g.held?violet:dim);
+            s.text(198,5,"NEXT",dim);
+            gem(s,9,18,g.hold.a,records.skin); gem(s,27,18,g.hold.b,records.skin);
+            gem(s,197,18,g.next.a,records.skin); gem(s,215,18,g.next.b,records.skin);
+            if (mode==Timed) std::snprintf(buf,sizeof buf,"TIME  %03d",int(std::ceil(g.remaining/Console::kFps)));
+            else if (mode==Mission) std::snprintf(buf,sizeof buf,"%s",menus::goals[level]);
+            else if (mode==Extreme) std::snprintf(buf,sizeof buf,"AUTO R  %d",4-g.placed%4);
+            else std::snprintf(buf,sizeof buf,"%s",menus::names[mode]);
+            center(s,5,buf,mode==Timed && g.remaining<600?pink:mint);
+            std::snprintf(buf,sizeof buf,"%07d",g.score);
+            center(s,18,buf,white,2);
+        }
         s.fillRect(20,48,200,200,ink);
         Color rim=g.fever?colors[1+time/5%4]:g.danger()?pink:violet;
         s.rect(18,46,204,204,rim);
@@ -198,35 +224,43 @@ public:
         }
         fx.draw(s,g);
         s.fillRect(0,263,240,25,ink);
-        s.text(8,271,"L/R",mint);
-        for (int i=0;i<12;++i)
-            s.fillRect(38+i*5+i/4*4,270,4,10,i<g.energy?mint:violet);
-        s.hline(8,265,224,violet);
-        int fill=g.fever?224*g.fever/Game::kRush:224*g.meter/Game::kMeter;
-        if (fill) s.hline(8,265,fill,g.fever?pink:colors[3]);
-        if (g.fever) {
-            std::snprintf(buf,sizeof buf,"FEVER x3 %02d",int(std::ceil(g.fever/Console::kFps)));
-            s.text(128,271,buf,colors[3]);
-        }
-        else if (notice) s.text(130,271,"BADGE +",mint);
-        else if (hint) s.text(130,271,"NO CHARGE",pink);
-        else if (g.chain) {
-            std::snprintf(buf,sizeof buf,"%d CHAIN",g.chain);
-            s.text(130,271,buf,white);
+        if (mode==Puzzle) {
+            if (g.phase==Phase::Falling) menus::puzzleControls(s,level,showRoute);
+            else {
+                std::snprintf(buf,sizeof buf,"CLEAR  %d / %d",records.puzzleTotal(),puzzleCount);
+                center(s,271,buf,mint);
+            }
         } else {
-            s.text(130,271,arrows[g.gravity],mint);
-            s.text(146,271,"はやおとし",white);
+            s.text(8,271,"L/R",mint);
+            for (int i=0;i<12;++i)
+                s.fillRect(38+i*5+i/4*4,270,4,10,i<g.energy?mint:violet);
+            s.hline(8,265,224,violet);
+            int fill=g.fever?224*g.fever/Game::kRush:224*g.meter/Game::kMeter;
+            if (fill) s.hline(8,265,fill,g.fever?pink:colors[3]);
+            if (g.fever) {
+                std::snprintf(buf,sizeof buf,"FEVER x3 %02d",int(std::ceil(g.fever/Console::kFps)));
+                s.text(128,271,buf,colors[3]);
+            }
+            else if (notice) s.text(130,271,"BADGE +",mint);
+            else if (hint) s.text(130,271,"NO CHARGE",pink);
+            else if (g.chain) {
+                std::snprintf(buf,sizeof buf,"%d CHAIN",g.chain);
+                s.text(130,271,buf,white);
+            } else {
+                s.text(130,271,arrows[g.gravity],mint);
+                s.text(146,271,"はやおとし",white);
+            }
         }
         if (paused || g.phase==Phase::Over) {
             s.blendRect(0,44,240,216,ink,10);
             s.roundRect(18,89,204,119,ink,mint);
-            const char* result=g.won?"CLEAR!":mode==Timed && !g.remaining?"TIME UP":mode==Puzzle?"TRY AGAIN":"GAME OVER";
+            const char* result=g.won && mode==Puzzle && records.puzzleTotal()==puzzleCount?"ALL CLEAR!":g.won?"CLEAR!":mode==Timed && !g.remaining?"TIME UP":mode==Puzzle?"TRY AGAIN":"GAME OVER";
             center(s,102,paused?"PAUSE":result,paused || g.won?mint:pink,2);
             std::snprintf(buf,sizeof buf,"%s %07d",newBest?"NEW BEST":"BEST",records.best[mode]);
             center(s,131,buf,newBest?colors[3]:white);
             std::snprintf(buf,sizeof buf,"%d BLOCKS  %d CHAIN",g.cleared,g.bestChain);
             center(s,148,buf,dim);
-            center(s,170,paused?"START つづける":g.won && level<2?"A つぎへ":"A もういちど",white);
+            center(s,170,paused?"START つづける":g.won && level+1<stageCount(mode)?"A つぎへ":"A もういちど",white);
             center(s,187,"B タイトル",dim);
         }
     }
