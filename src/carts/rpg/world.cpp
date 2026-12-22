@@ -843,9 +843,11 @@ MapDef makeTatara() {
 
 // ---------------------------------------------------------------- だい4しょう: かざはやの はら・つむじの さと
 Talk readKazahayaSign(GameState&) { return {"かざはやの はら", "→ ひがし つむじの さと   ↓ たたらの まち"}; }
-Talk readSnowNorth(GameState&) {
-    return {"↑ きた しらゆき やま", "…ふぶきで みちが とざされている。"};
+Talk readSnowNorth(GameState&) { return {"↑ きた しらゆき やま", "ゆきやまの さきに ゆきみの ゆ"}; }
+Talk talkSnowGuard(GameState&) {
+    return {"この さきは ふぶきが ひどくて\nとても のぼれないよ。", "かぜの しるしを もつ ひと なら\nかぜを よめるかも しれないね。"};
 }
+bool showSnowGuard(const GameState& g) { return !g.beat(kTrainerSoramaru); }
 Talk talkWindRumor(GameState& g) {
     if (g.beat(kTrainerSoramaru))
         return {"かぜが おだやかに なったね。", "くもの うえには ふうじんさまと\nらいじんさまが いるって きいたよ。"};
@@ -861,8 +863,8 @@ MapDef makeKazahaya() {
     m.indoor = false;
     m.border = 'T';
     m.rows = {
-        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
-        "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+        "TTTTTTTTTTTTTTTT::TTTTTTTTTTTTTTTT",
+        "TTTTTTTTTTTTTTTT::TTTTTTTTTTTTTTTT",
         "TT..............................TT",
         "TT.......\"\"\"\"\"\"\"................TT",
         "TT.......\"\"\"\"\"\"\"...*..........Z.TT",
@@ -897,6 +899,8 @@ MapDef makeKazahaya() {
         {20, 8, Dir::Down, Look::Lass, false, talkTrainer, nullptr, 38},
         {4, 21, Dir::Down, Look::Farmer, false, talkWindmillMan},
         {29, 9, Dir::Left, Look::Kid, true, talkWindRumor},
+        {16, 2, Dir::Down, Look::Hiker, false, talkSnowGuard, showSnowGuard},
+        {17, 2, Dir::Down, Look::Hiker, false, talkSnowGuard, showSnowGuard},
     };
     m.props = {
         {18, 26, PropKind::Sign, readKazahayaSign},
@@ -907,6 +911,8 @@ MapDef makeKazahaya() {
         {17, 27, MapId::Tatara, 13, 1, Dir::Down},
         {33, 6, MapId::Tsumuji, 1, 11, Dir::Right},
         {33, 7, MapId::Tsumuji, 1, 12, Dir::Right},
+        {16, 0, MapId::Shirayuki, 11, 38, Dir::Up},
+        {17, 0, MapId::Shirayuki, 12, 38, Dir::Up},
     };
     m.encounters = {
         {SpeciesId::Soyorin, 32, 35, 20}, {SpeciesId::Kururin, 32, 35, 20}, {SpeciesId::Tsurukko, 33, 35, 15},
@@ -1021,6 +1027,194 @@ MapDef makeWindTrial() {
     };
     m.props = {{3, 1, PropKind::Hidden, readFan}, {4, 1, PropKind::Hidden, readFan}, {5, 1, PropKind::Hidden, readFan}};
     m.exits = {{4, 7, MapId::Tsumuji, 7, 7}};
+    return m;
+}
+
+// ---------------------------------------------------------------- だい5しょう: しらゆき やま・ゆきみの ゆ
+Talk readShirayukiSign(GameState&) { return {"しらゆき やま", "→ ひがし ゆきみの ゆ"}; }
+Talk readPeak(GameState&) {
+    return {"↑ いただき", "…ふぶきの むこうに\nだれかの けはいが する。"};
+}
+Talk talkFrozenHiker(GameState& g) {
+    if (g.beat(kTrainerShizuri)) return {"ふぶきが すこし やんだよ。", "いただきには ゆきの めがみさまが\nいるって いいつたえが あるんだ。"};
+    return {"さむい… まがつしゅうが\nいただきで なにか していたんだ。", "あいつらが とおってから\nふぶきが ひどく なった…"};
+}
+
+MapDef makeShirayuki() {
+    MapDef m;
+    m.name = "しらゆき やま";
+    m.indoor = false;
+    m.border = 'P';
+    m.rows = {
+        "PPPPPPPPPPPPPPPPPPPPPPPP",
+        "PPSSSSSSSSSGGSSSSSSSSSPP",
+        "PPJJJJJJJPSGGSJJJJJPJSPP",
+        "PPJJJJJJJSSGGSJJJJJJJSPP",
+        "PPJJJJJJJSSGGSJJJJJJJSPP",
+        "PPSSSSSSSSSGGSSSSSSSSSPP",
+        "PPSSSSGGGGGGGGGGGGGGGGGG",
+        "PPSSSSGGGGGGGGGGGGGGGGGG",
+        "PPSSSSGGSSSSSSSSSSSSSSPP",
+        "PPSSPSGGSJJJJJJPSSSJJJPP",
+        "PPSSSSGGSJJJJJJJSSSJJJPP",
+        "PPSSSSGGSJJJJJJJSSSJJJPP",
+        "PPSSSSGGSSPSSSSSSSSJJJPP",
+        "PPSSSSGGGGGGGGGGGGGSSSPP",
+        "PPSSSSGGGGGGGGGGGGGSSSPP",
+        "PPJJJSSSSSSSSSSSSGGSSSPP",
+        "PPJJJSSSSJJJJJJJSGGSPSPP",
+        "PPJJJSSSSJJJJIIJSGGSSSPP",
+        "PPJJJSSPSJJJJJJJSGGSSSPP",
+        "PPJJJSSSSJJJJJJJSGGSSSPP",
+        "PPJJJSSSSJJJJJJJSGGSSPPP",
+        "PPSSSSSSSSSSSSSSSGGSSSPP",
+        "PPSSGGGGGGGGGGGGGGGSSSPP",
+        "PPSSGGGGGGGGGGGGGGGSSSPP",
+        "PPSPGGSSSSSSSSSSSSSJJJPP",
+        "PPSSGGSJJJJJJIIJSSSJJJPP",
+        "PPSSGGSJJJJJJJJJPSSJJJPP",
+        "PPSSGGSJJJJJJJJJSSSJJJPP",
+        "PPSSGGSJJJJJJJJJSSSJJJPP",
+        "PPSSGGSJJJJJJJJJSSSJJJPP",
+        "PPSSGGSSSSSSSSSSSSSJJJPP",
+        "PPSSGGGGGGGGGSSPSSSSSSPP",
+        "PPSSGGGGGGGGGSSSSSSSSSPP",
+        "PPSSSSSSSIIGGSJJJJJJJSPP",
+        "PPJJJJJJPJSGGSJJJJJJJSPP",
+        "PPJJJJJJJJSGGSJJJJJJJSPP",
+        "PPJJJJJJJJSGGSJJJJJJJSPP",
+        "PPJJJJJJJJSGGSJJJJJJJSPP",
+        "PPSSSSSSSSSGGSSSSSSSSSPP",
+        "PPPPPPPPPPPGGPPPPPPPPPPP",
+    };
+    m.npcs = {
+        {13, 31, Dir::Left, Look::Hiker, false, talkTrainer, nullptr, 45},
+        {6, 27, Dir::Down, Look::Magatsu, false, talkTrainer, nullptr, 46},
+        {16, 18, Dir::Left, Look::Magatsu, false, talkTrainer, nullptr, 47},
+        {8, 9, Dir::Down, Look::Kid, false, talkTrainer, nullptr, 48},
+        {3, 30, Dir::Right, Look::Hiker, false, talkFrozenHiker},
+    };
+    m.props = {
+        {13, 38, PropKind::Sign, readShirayukiSign},
+        {13, 1, PropKind::Sign, readPeak},
+        {11, 0, PropKind::Hidden, readPeak},
+        {12, 0, PropKind::Hidden, readPeak},
+    };
+    m.warps = {
+        {11, 39, MapId::Kazahaya, 16, 1, Dir::Down},
+        {12, 39, MapId::Kazahaya, 17, 1, Dir::Down},
+        {23, 6, MapId::Yukimi, 1, 11, Dir::Right},
+        {23, 7, MapId::Yukimi, 1, 12, Dir::Right},
+    };
+    m.encounters = {
+        {SpeciesId::Yukinko, 37, 40, 20}, {SpeciesId::Tsuraran, 37, 40, 18}, {SpeciesId::Yukidarukko, 37, 40, 15},
+        {SpeciesId::Yukiusa, 37, 39, 17}, {SpeciesId::Shimobashira, 38, 41, 10}, {SpeciesId::Yukimushi, 38, 41, 10},
+        {SpeciesId::Shirousagi, 40, 42, 5}, {SpeciesId::Yukiwarashi, 40, 42, 5},
+    };
+    return m;
+}
+
+Talk readYukimiSign(GameState&) { return {"ゆきみの ゆ", "ー ゆきを みながら つかる おんせん ー"}; }
+Talk readSnowShrineSign(GameState&) {
+    return {"ゆきの やしろ", "ゆきおんなの シズリが\nゆきの しれんを うけつけます。"};
+}
+Talk readOnsen(GameState& g) {
+    g.healParty();
+    return {"あたたかい おんせんだ。", "ちびがみと いっしょに つかると\nからだの しんまで あたたまった！"};
+}
+Talk talkOnsenKeeper(GameState& g) {
+    if (g.beat(kTrainerShizuri))
+        return {"まがつしゅうは ひがしの\nつくよの みずうみに いる らしい。", "つむじの さとの きりも\nあいつらの しわざ かもしれないね。"};
+    return {"ゆけむりの むこうに\nまがつしゅうが いたよ。", "シズリさまの ところへ\nむかったみたいだ…"};
+}
+Talk talkYukimiKid(GameState&) {
+    return {"シズリさまの ゆきの ちびがみは\nひと かねの わざに よわいよ。", "おんせんに つかると\nげんきに なるよ！"};
+}
+
+MapDef makeYukimi() {
+    MapDef m;
+    m.name = "ゆきみの ゆ";
+    m.indoor = false;
+    m.border = 'P';
+    m.rows = {
+        "PPPPPPPPPPPPPPPPPPPPPPPPPP",
+        "PPSSSSSSSSSSSSSSSSSSSSSSPP",
+        "PPSSSSSSSSSSSSSSSSSSSSPSPP",
+        "PPSPSSSSSSSSSSSSSSSSSSSSPP",
+        "PPSSSSSSSSSSGGSSSSSSSSSSPP",
+        "PPSSSSSSSSSSGGSSSSSSSSSSPP",
+        "PPSSSSSSSSSSGGSSSSSSSSSSPP",
+        "PPSSSSSGSSSSGGSSSSGSSSSSPP",
+        "PPSSSSSGSSSSGGSSSSGSSSSSPP",
+        "PPSSSSSGSSSSGGSSSSGSSSSSPP",
+        "PPSSSSSGSSSSGGSSSSGSSSSSPP",
+        "GGGGGGGGGGGGGGGGGGGGGGGGPP",
+        "GGGGGGGGGGGGGGGGGGGGGGGGPP",
+        "PPSSSSSSSSSSGGSSSSSSSSSSPP",
+        "PPSSSSSSSSPSGGSSSSSSSSSSPP",
+        "PPSKKKKKKSSSGGSSJJJJJJJSPP",
+        "PPSKKKKKKGGSGGSSJJJJJJJSPP",
+        "PPSKKKKKKGGSGGSSJJJJJJJSPP",
+        "PPSKKKKKKSSSGGSSJJJJJJJSPP",
+        "PPSSSSSSSSSSGGSSSSSSSSSSPP",
+        "PPSSSPSSSSSSGGSSSSSSSPSSPP",
+        "PPPPPPPPPPPPPPPPPPPPPPPPPP",
+    };
+    m.buildings = {
+        {4, 3, 7, 4, BuildingStyle::Shrine, 3, MapId::SnowTrial, 4, 6},
+        {15, 3, 6, 4, BuildingStyle::House, 3, MapId::Count, 0, 0},
+    };
+    m.npcs = {
+        {10, 13, Dir::Down, Look::Obaba, false, talkHealer},
+        {16, 13, Dir::Down, Look::Merchant, false, talkMerchant},
+        {9, 15, Dir::Down, Look::Farmer, false, talkOnsenKeeper},
+        {20, 20, Dir::Down, Look::Kid, true, talkYukimiKid},
+        {18, 10, Dir::Down, Look::Magatsu, false, talkTrainer, nullptr, 49},
+    };
+    m.props = {
+        {11, 10, PropKind::Sign, readYukimiSign},
+        {9, 7, PropKind::Sign, readSnowShrineSign},
+        {11, 13, PropKind::Hokora, readBoxShrine},
+        {15, 13, PropKind::Stall, readStall},
+        {16, 12, PropKind::Hidden, readStall},
+        {8, 16, PropKind::Hidden, readOnsen},
+        {8, 17, PropKind::Hidden, readOnsen},
+    };
+    m.warps = {
+        {0, 11, MapId::Shirayuki, 22, 6, Dir::Left},
+        {0, 12, MapId::Shirayuki, 22, 7, Dir::Left},
+    };
+    m.encounters = {
+        {SpeciesId::Chibimizuchi, 41, 43, 35}, {SpeciesId::Pokapo, 41, 43, 35}, {SpeciesId::Yukiusa, 41, 43, 20},
+        {SpeciesId::Hinatan, 42, 44, 10},
+    };
+    return m;
+}
+
+Talk readIceMirror(GameState&) { return {"こおりの かがみが ある。", "じぶんの いきが しろく うつる。"}; }
+
+MapDef makeSnowTrial() {
+    MapDef m;
+    m.name = "ゆきの やしろ";
+    m.indoor = true;
+    m.border = 'x';
+    m.rows = {
+        "wwwWwWwww",
+        "pffbbbffp",
+        "fffffffff",
+        "ftttttttf",
+        "ftttttttf",
+        "ftttttttf",
+        "fffffffff",
+        "ffffmffff",
+    };
+    m.npcs = {
+        {4, 2, Dir::Down, Look::Yukionna, false, talkTrainer, nullptr, kTrainerShizuri},
+        {2, 3, Dir::Right, Look::Lass, false, talkTrainer, nullptr, 51},
+        {6, 5, Dir::Left, Look::Kid, false, talkTrainer, nullptr, 50},
+    };
+    m.props = {{3, 1, PropKind::Hidden, readIceMirror}, {4, 1, PropKind::Hidden, readIceMirror}, {5, 1, PropKind::Hidden, readIceMirror}};
+    m.exits = {{4, 7, MapId::Yukimi, 7, 7}};
     return m;
 }
 
@@ -1593,6 +1787,46 @@ const TrainerDef& trainerDef(int id) {
           "まがつしゅうは きたの しらゆき やまへ\nむかった。 ふぶきが やめば みちも ひらく。",
           "ゆきの かみに なにか されては かなわん。\nたのんだぞ！"}, 1700,
          "{N}は『かぜの しるし』を\nさずかった！"},
+        // ---- しらゆき やま (45〜48)
+        {"やまおとこの ゴウ", 3, {{S::Shimobashira, 38}, {S::Yukidarukko, 38}, {S::Iwakura, 39}},
+         {"ゆきやまを なめるなよ！"},
+         "ゴウ「ゆきに うもれちまった…」",
+         {"ふかい ゆきの なかには\\nちびがみが ひそんでいるぞ。"}, 700},
+        {"まがつしゅうの したっぱ", 3, {{S::Yorunotobari, 39}, {S::Yukimushi, 39}},
+         {"さむい… でも しごとだ！\\nじゃまは させない！"},
+         "したっぱ「はなみずが こおった…」",
+         {"いただきで ゆきの めがみの\\nちからを うばう つもり だったんだ。"}, 720},
+        {"まがつしゅうの したっぱ", 3, {{S::Oonamazu, 39}, {S::Tsuraran, 39}, {S::Hitodama, 40}},
+         {"ふぶきを よんだのは おれたちさ！"},
+         "したっぱ「…さむい」",
+         {"ヤソマガさまは つきの みずうみで\\nまっている…"}, 740},
+        {"そりあそびの ユキト", 4, {{S::Yukiusa, 38}, {S::Yukinko, 39}},
+         {"いっしょに あそぼう！\\nちびがみで！"},
+         "ユキト「ゆきだま まけた〜」",
+         {"いただきには まだ いけないんだ。\\nふぶきが すごくて。"}, 680},
+        // ---- ゆきみの ゆ (49)
+        {"まがつしゅうの したっぱ", 3, {{S::Koumorin, 40}, {S::Haratsuzumi, 40}, {S::Namazun, 41}},
+         {"シズリの ところへは いかせない！"},
+         "したっぱ「ゆけむりで まえが みえない…」",
+         {"…まあ いい。 ほんたいは もう\\nつくよの みずうみに いる。"}, 760},
+        // ---- ゆきの やしろ (50〜52)
+        {"ゆきあそびの コユキ", 3, {{S::Shirousagi, 41}, {S::Yukiwarashi, 42}},
+         {"シズリさまの おでし だよ！\\nつめたい わざを くらえ〜！"},
+         "コユキ「とけちゃった…」",
+         {"シズリさまは ほんとうは\\nとっても やさしいんだよ。"}, 780},
+        {"ゆきみの シラネ", 3, {{S::Kamakura, 41}, {S::Hyouka, 42}},
+         {"ゆきの ように しずかに\\nまいりましょう。"},
+         "シラネ「…おみごと」",
+         {"ひの わざを もっていると\\nらくに なりますよ。"}, 780},
+        {"ゆきおんなの シズリ", 0, {{S::Hyouka, 43}, {S::Kamakura, 43}, {S::Hakutogami, 44}, {S::Shirayuki, 45}},
+         {"…よく きましたね、ちいさな たびびと。\\nわたしは ゆきおんなの シズリ。",
+          "まがつしゅうは いただきで しらひめさまの\\nちからを うばおうと しました。",
+          "なんとか おいかえしたけれど…\\nあなたの ちからも みせて ください。"},
+         "シズリ「…あたたかい ちから ですね」",
+         {"それが『ゆきの しるし』です。",
+          "まがつしゅうは ひがしの\\nつくよの みずうみに あつまっています。",
+          "つむじの さとの ひがしの きりも\\nもう はれた はず。 きを つけて。"}, 1900,
+         "{N}は『ゆきの しるし』を\\nさずかった！"},
     };
     return defs[id];
 }
@@ -1656,6 +1890,7 @@ const std::vector<BadgeDef>& badges() {
         {kTrainerRaizou, "いかずち", Type::Thunder},
         {kTrainerKanae, "かね", Type::Metal},
         {kTrainerSoramaru, "かぜ", Type::Wind},
+        {kTrainerShizuri, "ゆき", Type::Snow},
     };
     return b;
 }
@@ -1669,7 +1904,7 @@ const MapDef& mapDef(MapId id) {
     static const MapDef maps[] = {makeTown(), makeHome(), makeNeighbor(), makeShrine(), makeRoute1(), makeForest(), makeKawase(), makeTrial(),
                                    makeInaho(),  makeHinomoto(), makeFireTrial(), makeFireMt(), makePass(),
                                    makeNarukami(), makeThunderTrial(), makeMine(), makeTatara(), makeMetalTrial(),
-                                   makeKazahaya(), makeTsumuji(), makeWindTrial()};
+                                   makeKazahaya(), makeTsumuji(), makeWindTrial(), makeShirayuki(), makeYukimi(), makeSnowTrial()};
     return maps[static_cast<int>(id)];
 }
 

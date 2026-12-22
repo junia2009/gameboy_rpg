@@ -752,6 +752,61 @@ void run(Context& ctx) {
                   {kA, 2, 30, "r9_card"}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
     }
 
+    // --- だい5しょう: しらゆき やま → ゆきみの ゆ → ゆきの しるし ---
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.own(SpeciesId::Honoko);
+        g.party = {makeChibi(SpeciesId::Ukanobi, 65), makeChibi(SpeciesId::Narukami, 65)};
+        for (int i = 0; i <= kTrainerSoramaru; ++i) g.beaten.set(static_cast<size_t>(i));
+        auto at = [&](MapId m, int x, int y, Dir d) {
+            GameState t = g;
+            t.map = m;
+            t.x = x;
+            t.y = y;
+            t.dir = d;
+            ctx.console.goTo(makeField(t, false), 1);
+            ctx.play({{0, 0, 40, nullptr}});
+        };
+        auto fight = [&](const char* name) {
+            for (int i = 0; i < 24 && !inBattle(ctx); ++i) ctx.play({{kA, 2, 50, nullptr}});
+            ctx.play({{0, 0, 120, nullptr}});
+            if (!inBattle(ctx)) {
+                ctx.fail(std::string(name) + ": battle did not start");
+                return;
+            }
+            for (int i = 0; i < 200 && inBattle(ctx); ++i) ctx.play({{static_cast<uint16_t>((i % 6 == 5) ? kB : kA), 2, 50, nullptr}});
+            if (inBattle(ctx)) ctx.fail(std::string(name) + ": battle did not end");
+            ctx.play({{0, 0, 60, nullptr}});
+        };
+        auto trial = [&](MapId m, const char* p) {
+            at(m, 4, 6, Dir::Up);
+            ctx.play({{0, 0, 10, (std::string(p) + "_trial").c_str()}, {kUp, 16, 40, nullptr}});
+            fight("trial1");
+            ctx.play(Context::spamA(3, 50, nullptr));
+            ctx.play({{kUp, 16, 10, nullptr}, {kUp, 16, 40, nullptr}});
+            fight("trial2");
+            ctx.play(Context::spamA(3, 50, nullptr));
+            ctx.play({{kUp, 2, 20, nullptr}, {kA, 2, 60, nullptr}});
+            fight("leader");
+            ctx.play({{0, 0, 60, (std::string(p) + "_leader_after").c_str()}});
+            for (int i = 0; i < 12; ++i) ctx.play({{kB, 2, 40, nullptr}});
+        };
+        (void)trial;
+        if (std::string_view(trainerDef(kTrainerShizuri).name) != "ゆきおんなの シズリ") ctx.fail("shizuri id");
+        at(MapId::Kazahaya, 16, 5, Dir::Up);
+        ctx.play({{kUp, 80, 100, "s0_shirayuki"}});
+        at(MapId::Shirayuki, 17, 18, Dir::Down);
+        ctx.play({{0, 0, 10, "s1_shirayuki_mid"}});
+        at(MapId::Shirayuki, 18, 6, Dir::Right);
+        ctx.play({{kRight, 80, 100, "s2_yukimi"}});
+        at(MapId::Yukimi, 12, 13, Dir::Down);
+        ctx.play({{0, 0, 10, "s3_yukimi_mid"}});
+        trial(MapId::SnowTrial, "s4");
+        if (!g.beat(kTrainerShizuri)) { /* g は コピーの もと。 じっさいの けっかは ゲームの なか */ }
+    }
+
     // --- ちびがみの おやしろ (3かしょ おなじ みため) ---
     {
         GameState g;

@@ -131,6 +131,10 @@ const MoveDef& moveDef(MoveId m) {
         {"かがみがえし", Type::Metal, 0, 100, E::RaiseDef},
         {"はなふぶき", Type::Grass, 80, 95, E::Damage},
         {"かぐらまい", Type::Light, 80, 95, E::Damage},
+        {"あられ", Type::Snow, 40, 100, E::Damage},
+        {"ゆきだま", Type::Snow, 55, 100, E::Damage},
+        {"つららおとし", Type::Snow, 75, 95, E::Damage},
+        {"ふぶき", Type::Snow, 95, 85, E::Damage},
     };
     static_assert(std::size(moves) == static_cast<size_t>(MoveId::Count));
     return moves[static_cast<int>(m)];
@@ -429,6 +433,49 @@ const SpeciesDef& speciesDef(SpeciesId s) {
         {"うずめ", Type::Light, 85, 85, 75, 100, 190, "おどりで みんなを わらわせ\nひかりを とりもどす めがみ。",
          {{1, M::Tackle}, {1, M::Growl}, {7, M::Hotarubi}, {14, M::Roll}, {21, M::Tokinokoe}, {32, M::Kaguramai},
           {42, M::Hatsuhi}}},
+
+        // ---- しらゆき やま
+        {"ゆきんこ", Type::Snow, 40, 45, 40, 55, 52, "ゆきの よるに\\nあそびに くる。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Arare}, {13, M::Curl}, {18, M::Yukidama}}, S::Yukiwarashi, 20},
+        {"ゆきわらし", Type::Snow, 60, 65, 55, 75, 130, "ゆきあそびの あいてを\\nさがしている。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Arare}, {13, M::Curl}, {18, M::Yukidama}, {28, M::Tsurara}},
+         S::Shirayuki, 40},
+        {"しらゆき", Type::Snow, 85, 95, 75, 100, 230, "ふれた ものを\\nまっしろに こおらせる。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Arare}, {13, M::Curl}, {18, M::Yukidama}, {28, M::Tsurara}, {42, M::Fubuki}}},
+        {"つららん", Type::Snow, 40, 60, 45, 50, 54, "のきさきで ぶらさがって\\nねる。",
+         {{1, M::Peck}, {1, M::Leer}, {7, M::Arare}, {14, M::Tsurara}}, S::Hyouka, 26},
+        {"ひょうか", Type::Snow, 65, 85, 65, 75, 150, "ふゆの あさだけ さく\\nこおりの はな。",
+         {{1, M::Peck}, {1, M::Leer}, {7, M::Arare}, {14, M::Tsurara}, {27, M::Hanafubuki}, {36, M::Fubuki}}},
+        {"ゆきだるっこ", Type::Snow, 60, 45, 60, 30, 55, "とけないように\\nひかげが すき。",
+         {{1, M::Tackle}, {1, M::Curl}, {8, M::Yukidama}, {15, M::Roll}}, S::Kamakura, 30},
+        {"かまくら", Type::Snow, 95, 70, 100, 35, 165, "なかに はいると ふしぎと\\nあたたかい。",
+         {{1, M::Tackle}, {1, M::Curl}, {8, M::Yukidama}, {15, M::Roll}, {30, M::Aun}, {36, M::Tsurara}, {44, M::Fubuki}}},
+        {"ゆきうさ", Type::Snow, 40, 40, 40, 60, 50, "おぼんの うえの\\nゆきうさぎが うごきだした。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Arare}, {12, M::Roll}}, S::Shirousagi, 18},
+        {"しろうさぎ", Type::Snow, 60, 60, 55, 85, 120, "まっしろな けで\\nゆきに かくれる。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Arare}, {12, M::Roll}, {20, M::Yukidama}, {28, M::Mochitsuki}},
+         S::Hakutogami, 36},
+        {"はくとがみ", Type::Snow, 85, 80, 80, 105, 225, "えんむすびの かみさま。\\nとても やさしい。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Arare}, {12, M::Roll}, {20, M::Yukidama}, {28, M::Mochitsuki},
+          {38, M::Fubuki}}},
+        {"しもばしら", Type::Snow, 65, 70, 85, 40, 150, "ふむと しゃくしゃく\\nおとが する。",
+         {{1, M::Tackle}, {1, M::Leer}, {9, M::Arare}, {17, M::MudSlap}, {25, M::Tsurara}, {35, M::Jinari}}},
+        {"ゆきむし", Type::Snow, 55, 60, 50, 85, 145, "ゆきの ちかい ことを\\nしらせる しろい むし。",
+         {{1, M::Peck}, {1, M::Gust}, {9, M::Arare}, {17, M::Habataki}, {26, M::Tsurara}, {36, M::Fubuki}}},
+        // ---- ゆきみの ゆ
+        {"ちびみずち", Type::Water, 45, 50, 45, 55, 55, "ぬまで うまれた\\nちいさな みずの へび。",
+         {{1, M::Tackle}, {1, M::Leer}, {6, M::WaterGun}, {13, M::WaterPulse}, {20, M::Takiotoshi}}, S::Mizuchi, 30},
+        {"みずち", Type::Water, 80, 90, 75, 80, 170, "かわの ふかい ところに すむ\\nみずの ぬし。",
+         {{1, M::Tackle}, {1, M::Leer}, {6, M::WaterGun}, {13, M::WaterPulse}, {20, M::Takiotoshi}, {32, M::Arare},
+          {40, M::Mizubashira}}},
+        {"ぽかぽ", Type::Light, 50, 40, 45, 40, 52, "ひなたで ぽかぽか\\nねている。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Hotarubi}, {12, M::Curl}}, S::Hinatan, 20},
+        {"ひなたん", Type::Light, 70, 60, 65, 60, 130, "いると まわりが\\nあたたかく なる。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Hotarubi}, {12, M::Curl}, {20, M::Ember}, {28, M::Hikarinoya}},
+         S::Ohisamaru, 40},
+        {"おひさまる", Type::Light, 95, 85, 85, 70, 230, "まるい ひかりで\\nたはたを そだてる。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Hotarubi}, {12, M::Curl}, {20, M::Ember}, {28, M::Hikarinoya},
+          {42, M::Hatsuhi}}},
     };
     static_assert(std::size(defs) == static_cast<size_t>(SpeciesId::Count));
     return defs[static_cast<int>(s)];
@@ -477,7 +524,8 @@ int zukanNo(SpeciesId s) {
                              19,  20,  21,  16,  17,  18,  54,  55,  56,  22,  116, 117, 88,  89,  90,  84,  85,  91,  92,
                              86,  87,  73,  74,  175, 176, 171, 172,
                              105, 106, 107, 108, 109, 114, 115, 118, 52,  53,  62,  63,  143, 144, 112, 113, 110, 111,
-                             173, 174, 164, 165, 70,  71,  72,  77,  78,  79,  80,  40,  41,  42,  43,  44,  125, 126};
+                             173, 174, 164, 165, 70,  71,  72,  77,  78,  79,  80,  40,  41,  42,  43,  44,  125, 126,
+                             93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 30, 31, 129, 130, 131};
     static_assert(std::size(no) == static_cast<size_t>(SpeciesId::Count));
     return no[static_cast<int>(s)];
 }
