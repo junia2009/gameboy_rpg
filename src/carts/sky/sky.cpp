@@ -52,6 +52,8 @@ class Play final:public Scene {
         if(g.destroyed || g.hit || g.blast==34)
             a.play({{0,{2,2500,88,g.hit||g.blast==34?.45f:.16f,.34f,Wave::Noise}}});
         if(g.near) a.play({{0,{1,870,1550,.08f,.19f,Wave::Pulse25}}});
+        if(g.picked) a.play({{0,{1,523,660,.08f,.26f}},{4,{1,784,988,.08f,.26f}},
+                             {4,{1,1046,1318,.16f,.24f}}});
         if(g.tick==Flight::alarm) a.play({{0,{1,230,660,.5f,.25f}},{33,{1,230,660,.5f,.25f}}});
         if(g.phase!=Flying) {
             wait=40; a.stopMusic();
@@ -66,11 +68,12 @@ class Play final:public Scene {
             mid(s,21,"- ORBITAL DEFENSE -",ice);
             mid(s,44,"SKY",white,4);
             mid(s,80,"BREAKER",gold,3);
-            fighter(s,120,145+int(4*std::sin(t*.08f)),t,4);
+            fighter(s,120,134+int(4*std::sin(t*.08f)),t,4);
             for(int d:{-1,1}) {
-                fighter(s,120+d*75,167,t,2);
-                s.vline(120+d*75,110+t%15,30,ice);
+                fighter(s,120+d*75,153,t,2);
+                s.vline(120+d*75,95+t%15,30,ice);
             }
+            mid(s,190,"P をとって パワーアップ！",gold);
             s.roundRect(13,202,214,76,ink,blue);
             mid(s,211,"A  スタート",t%64<48?gold:white,2);
             mid(s,236,"オートれんしゃ  A ながおし しゅうちゅう",white);
