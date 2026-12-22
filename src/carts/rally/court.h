@@ -74,14 +74,16 @@ inline void net(Screen& s) {
     s.fillRect(35,129,171,3,white);
     for(int x:{32,205}) { s.fillRect(x,124,4,24,ink); s.fillRect(x,124,4,3,lime); }
 }
-inline void athlete(Screen& s,Player p,bool cpu,int t,int dive,Color jersey,bool set=false) {
+inline void athlete(Screen& s,Player p,bool cpu,int t,int dive,Color jersey,bool set=false,int lift=0) {
     int x=X(p.x,p.y),y=Y(p.y),u=cpu?3:4;
     int step=std::abs(p.vx)>.3f?(t/5%3-1)*u:0;
     int lean=dive?(p.vx>0?11:-11):int(p.vx);
-    int base=y-2*u+(dive?4:0),head=base-4*u+(dive?6:0);
+    int crouch=lift*4/Match::full;
+    int base=y-2*u+(dive?4:crouch),head=base-4*u+(dive?6:0);
+    if(set && !dive) lean-=p.side*crouch;
     oval(s,x,y,3*u,3,hex(0x123363));
     for(int sign:{-1,1}) {
-        int foot=x+sign*(u+2)+step,fy=y-2-std::max(0,step*sign);
+        int foot=x+sign*(u+2+crouch)+step,fy=y-2-std::max(0,step*sign);
         line(s,x+sign*3,base,foot,fy,ink,4);
         line(s,x+sign*3,base,foot,fy,peach,2);
         s.fillRect(foot-2,fy,7,3,white);
@@ -96,6 +98,16 @@ inline void athlete(Screen& s,Player p,bool cpu,int t,int dive,Color jersey,bool
     }
     int sign=p.side;
     int rx=x+sign*(set?24:4*u),ry=base-u-(set?14:3);
+    if(lift) {
+        rx+=sign*crouch;
+        ry-=2*crouch;
+        if(lift>=Match::full) {
+            for(int i=0;i<7;++i) {
+                double angle=i*.898+t*.12;
+                s.fillRect(rx+int(11*std::cos(angle)),ry+int(12*std::sin(angle)),2,2,i%2?lime:white);
+            }
+        }
+    }
     if(dive) { rx=x+(lean>0?25:-25); ry=base; }
     if(p.swing) {
         // The racket passes through the actual ball position, then follows through.
@@ -123,6 +135,16 @@ inline void action(Screen& s,const Match& g,int t) {
     if(g.mode==Target && !g.over) {
         int a=X(g.targetX(),g.targetY()),b=Y(g.targetY());
         oval(s,a,b,14,8,pink); oval(s,a,b,10,6,white); oval(s,a,b,6,4,pink);
+    }
+    if(g.planted && !g.wait) {
+        int a=X(g.lane(g.aim,g.powered()),g.length()),b=Y(g.length());
+        Color zone=g.powered()?lime:white;
+        for(int side:{-1,1}) {
+            s.hline(a+side*8-2,b-4,5,zone);
+            s.hline(a+side*8-2,b+4,5,zone);
+            s.vline(a+side*10,b-4,9,zone);
+        }
+        s.hline(a-2,b,5,zone);
     }
     if(g.mode!=Target) athlete(s,g.bot,true,t,0,g.rival%2?peach:pink);
     if(g.serving && g.duel()) {
@@ -155,35 +177,40 @@ inline void action(Screen& s,const Match& g,int t) {
     if(g.dive) for(int i=0;i<5;++i) s.hline(x-(g.me.vx>0?36:0),y-4*i,38,mint);
     Player player=g.me;
     int eta=g.untilHit();
-    if(eta<=32) player.side=g.contact().x<g.me.x?-1:1;
-    athlete(s,player,false,t,g.dive,mint,g.buffer || g.wind || (g.toss && g.serving));
-    if(eta<=32) {
+    if(eta<=Match::prepare) player.side=g.contact().x<g.me.x?-1:1;
+    athlete(s,player,false,t,g.dive,mint,g.planted || g.wind || (g.toss && g.serving),g.charge);
+    if(eta<=Match::prepare) {
         Ball q=g.contact();
         int a=X(q.x,q.y),b=height(q);
         int radius=7+eta*2/3;
-        Color cue=!g.reachable()?pink:eta<=8?lime:mint;
+        Color cue=!g.reachable()?pink:eta<=Match::sweet?lime:mint;
         for(int i=0;i<32;++i) {
             int u=a+int(radius*std::cos(i*.19635)),v=b+int(radius*std::sin(i*.19635));
             s.fillRect(u,v,2,2,cue);
         }
         if(!g.reachable()) s.text(x-4,y-38,q.x<g.me.x?"←":"→",pink,ink);
     }
-    if(g.charge) { s.fillRect(x-18,y+5,38,5,ink); s.fillRect(x-17,y+6,g.charge,3,g.charge>=22?lime:peach); }
+    if(g.charge && !g.wait) {
+        int left=std::clamp(x-21,2,196);
+        s.roundRect(left,y+4,42,8,ink,g.powered()?lime:mint);
+        s.fillRect(left+2,y+6,38*g.charge/Match::full,4,g.powered()?lime:peach);
+        if(g.powered()) s.text(std::clamp(x-12,2,214),y-40,"MAX",lime,ink);
+    }
     Ball p=g.ball;
     int a=X(p.x,p.y),b=height(p);
     int floor=Y(p.y);
     if(g.incoming() && p.z>6)
         for(int row=b+6;row<floor;row+=4) s.hline(a,row,2,sky);
     oval(s,a,floor,p.z>22?4:6,2,ink);
-    Color c=g.just?lime:g.shot.kind==Slice?pink:g.shot.kind==Lob?white:mint;
-    if(!g.serving) for(int i=g.just?6:3;i>=0;--i) {
+    Color c=g.powerHit?peach:g.just?lime:g.shot.kind==Slice?pink:g.shot.kind==Lob?white:mint;
+    if(!g.serving) for(int i=g.just || g.powerHit?6:3;i>=0;--i) {
         auto q=g.trail[i];
         oval(s,X(q.x,q.y),height(q),i<3?3:2,i<3?3:2,mix(ink,c,15-i*2));
     }
-    if(g.just && g.freeze) s.blendRect(0,24,240,236,white,2);
+    if((g.just || g.powerHit) && g.freeze) s.blendRect(0,24,240,236,white,2);
     if(g.burst && !g.serving) for(int i=0;i<12;++i) {
         double angle=i*3.14159/6;
-        int h=6+(11-g.burst)*(g.just?3:1),ox=X(g.shot.from.x,g.shot.from.y),oy=height(g.shot.from);
+        int h=6+(11-g.burst)*(g.just || g.powerHit?3:1),ox=X(g.shot.from.x,g.shot.from.y),oy=height(g.shot.from);
         line(s,ox+int(h*std::cos(angle)),oy+int(h*std::sin(angle)),
              ox+int((h+g.burst)*std::cos(angle)),oy+int((h+g.burst)*std::sin(angle)),i%2?white:c,2);
     }

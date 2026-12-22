@@ -41,6 +41,10 @@ struct Match {
     Mode mode=Rally;
     int rival=0,score=0,against=0,streak=0,longest=0,round=0,stars=0;
     int freeze=0,wait=0,charge=0,dive=0,cool=0,buffer=0,pressedAgo=100;
+    static constexpr int prepare=32, sweet=10, full=30;
+    bool planted=false,loading=false,powerHit=false;
+    bool powered() const { return charge>=full && queued==Spin; }
+    int brace=0,releaseX=0,releaseY=0;
     int bounceAge=-1,burst=0,toss=0,aim=0,depth=0,ring=0,miss=0,wind=0;
     bool serving=true,over=false,win=false,lastWon=false,just=false;
     bool service=false;
@@ -83,6 +87,9 @@ struct Match {
         ball=cpuServe()?Ball{bot.x+serverSide()*12,bot.y,18}:Ball{me.x+14,me.y,17};
         serveX=-serverSide()*35.f; serveY=48;
         tape=gameWon=false;
+        planted=false;
+        loading=powerHit=false;
+        brace=releaseX=releaseY=0;
         bounceAge=-1;
         serving=true; charge=buffer=streak=freeze=dive=cool=burst=0;
         pressedAgo=100; shot={}; just=service=false;
@@ -131,7 +138,12 @@ struct Match {
         hitter.impact=ball;
         hitter.swing=19;
         burst=11;
-        ring=wind=buffer=charge=0;
+        ring=wind=0;
+        powerHit=!toward && kind==Drive;
+        if(!toward) {
+            planted=loading=false;
+            buffer=charge=0;
+        }
     }
     // Locate the next playable contact on the racket plane, not at the bounce.
     int untilHit() const {
@@ -144,23 +156,34 @@ struct Match {
         return 100;
     }
     Ball contact() const { return shot.sample(shot.age+std::min(untilHit(),45)); }
-    bool reachable() const { return std::abs(contact().x-me.x)<=(dive?42:28); }
+    // The cue and contact test use the same lateral reach.
+    bool reachable() const {
+        int eta=untilHit();
+        return eta<=45 && std::abs(contact().x-me.x)<=(dive?42:28);
+    }
+    float lane(int direction,bool strong) const {
+        return direction?direction*(strong?68.f:54.f):0.f;
+    }
+    float length() const { return depth>0?-45.f:depth<0?-95.f:-76.f; }
     Event hit() {
-        just=!serving && pressedAgo<=8 && std::abs(ball.y-me.y+8)<=9 &&
+        just=!serving && pressedAgo<=sweet && std::abs(ball.y-me.y+8)<=9 &&
              std::abs(ball.x-me.x)<=24 && !dive;
         if(just) ++stars;
         Stroke k=queued;
         if(!serving && ball.z>28 && k!=Lob) k=Smash;
-        else if(charge>=22 && k==Spin) k=Drive;
+        else if(powered() && !serving && !dive) k=Drive;
         bool power=k==Drive || k==Smash;
-        float x=aim*(just || power?68.f:54.f);
-        float y=depth>0?-45.f:depth<0?-95.f:-76.f;
-        int pace=k==Smash?33:k==Lob?85:k==Slice?67:k==Drive?44:60;
-        if(just) pace-=11;
+        float x=lane(aim,just || power);
+        float y=length();
+        int pace=k==Smash?33:k==Lob?85:k==Slice?67:k==Drive?37:60;
+        if(k==Spin && !serving) pace-=charge*12/full;
+        if(just) pace-=k==Drive?6:11;
         if(!serving) {
             ++streak; longest=std::max(streak,longest);
-            if(!aim) x=std::clamp(-me.x*.48f,-36.f,36.f);
-            if(std::abs(ball.y-me.y)>9 && depth<0) y=-115;
+            // Don't let an aiming direction drag the player after contact.
+            brace=7; releaseX=aim; releaseY=depth;
+            if(!dive) me.vx=me.vy=0;
+            if(std::abs(ball.y-me.y)>9 && depth<0 && !power) y=-115;
         } else if(duel()) {
             x=serveX; y=-serveY; pace=second?64:51; k=Spin;
         } else if(mode==Target) {
@@ -169,7 +192,7 @@ struct Match {
         if(!serving) bounceAge=shot.age-shot.duration;
         int frames=std::max(22,int(pace*(ball.y-y)/177.f));
         fire(x,y,frames,k,false);
-        freeze=just?5:2;
+        freeze=powerHit?4:just?3:1;
         return just?Perfect:Contact;
     }
     Event tick(const Input& in) {
@@ -189,7 +212,6 @@ struct Match {
             if(in.held(kA) && in.held(kB)) queued=Lob;
             else if(tap) queued=in.held(kB)?Slice:Spin;
         }
-        charge=in.held(kR)?std::min(36,charge+1):0;
         if(serving) {
             if(cpuServe()) {
                 if(++toss<60) {
@@ -219,34 +241,53 @@ struct Match {
         Event e=None;
         if(!cool && in.pressed(kL)) {
             dive=12; cool=58;
+            charge=0;
+            loading=planted=false;
             me.vx=4.6f*(dx?dx:(ball.x<me.x?-1:1));
             e=Leap;
         }
         int eta=untilHit();
-        if(incoming() && tap) {
-            buffer=24;
+        if(brace) {
+            --brace;
+            if(dx!=releaseX) releaseX=0;
+            if(dy!=releaseY) releaseY=0;
+            if(dx==releaseX) dx=0;
+            if(dy==releaseY) dy=0;
+        }
+        // A new press sets the feet immediately, even before the CPU strikes.
+        // Holding through our own contact never starts a second swing.
+        if(tap) {
+            buffer=prepare+2;
             aim=dx; depth=dy;
             wind=13;
+            charge=0;
+            loading=queued==Spin && !dive;
         }
-        if(buffer && !held && --buffer==0) { miss=22; me.swing=12; me.impact={me.x+me.side*17,me.y,15}; }
-        if(buffer && held) buffer=24;
-        bool plant=buffer && eta<=21 && reachable();
-        if(plant) {
+        if(loading && (!in.held(kA) || queued!=Spin || dive)) loading=false;
+        if(queued!=Spin) charge=0;
+        if(loading) charge=std::min(full,charge+1);
+        if(buffer && !held && --buffer==0) {
+            miss=22; me.swing=12; me.impact={me.x+me.side*17,me.y,15};
+            charge=0;
+        }
+        if(buffer && held) buffer=prepare+2;
+        planted=!dive && buffer && (loading || (eta<=prepare && reachable()));
+        if(planted) {
             if(dx) aim=dx;
             if(dy) depth=dy;
-            if(!dive) {
-                // One small adjustment step puts the ball beside the body.
-                float gap=contact().x-me.x;
-                float foot=gap-(gap<0?-15:15);
-                me.vx=std::clamp(foot,-1.6f,1.6f);
-                me.vy=0;
-                me.side=gap<0?-1:1;
-            }
+            me.vx=me.vy=0;
+            if(eta<=45) me.side=contact().x<me.x?-1:1;
         } else {
-            float rate=charge?1.96f:3.2f;
-            if(dx && dy) rate*=.76f;
-            if(!dive) me.vx+=(dx*rate-me.vx)*(dx?.46f:.62f);
-            me.vy+=(dy*rate-me.vy)*.46f;
+            // Releasing out of range restores footwork and drops stored power.
+            if(!loading && (dx || dy)) charge=0;
+            float rate=3.25f;
+            if(dx && dy) rate*=.74f;
+            auto move=[rate](float v,int key) {
+                if(!key) return v*.22f;
+                return v+(key*rate-v)*(v*key<0?.8f:.58f);
+            };
+            if(!dive) me.vx=move(me.vx,dx);
+            me.vy=move(me.vy,dy);
         }
         me.x=std::clamp(me.x+me.vx,-93.f,93.f);
         me.y=std::clamp(me.y+me.vy,24.f,115.f);
@@ -318,7 +359,7 @@ struct Match {
                 if(!friendly() && n%5==3) landing=54.f;
                 fire(float(side*offset),landing,pace+(k==Lob?18:0),k,true);
                 just=false;
-                freeze=2;
+                freeze=0;
                 return Contact;
             }
         }

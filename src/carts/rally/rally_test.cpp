@@ -52,6 +52,46 @@ void run(test::Context& ctx) {
         g.serving=false; g.ball={0,-96,16}; g.me.y=y;
         g.fire(0,66,72,type,true);
     };
+    // Stop a running player on the first frame of A. Change both axes while
+    // charging, without steering the feet or letting the CPU redirect the shot.
+    feed(102);
+    for(int i=0;i<44;++i) step();
+    step(kRight|kDown); step(kRight|kDown);
+    float plantX=g.me.x,plantY=g.me.y;
+    for(int i=0;i<Match::full;++i) {
+        step(kA|kRight|kDown);
+        check(g.me.x==plantX && g.me.y==plantY && !g.me.vx && !g.me.vy,"charge moved feet");
+    }
+    check(g.powered() && g.planted && g.aim==1 && g.depth==1,"hold to charge");
+    for(int i=0;i<40 && !g.streak;++i) step(kA|kUp|kLeft);
+    check(g.me.x==plantX && g.me.y==plantY && g.powerHit && g.shot.kind==Drive &&
+          g.shot.tx==-68 && g.shot.ty==-95 && !g.charge,"drive and reset");
+    for(int i=0;i<4;++i) step(kA);
+    step(kA|kRight);
+    check(!g.loading && !g.charge && g.me.x>plantX,"immediate recovery");
+    feed(102);
+    for(int i=0;i<32;++i) step(kR);
+    check(!g.charge && !g.planted,"R no longer charges");
+    for(int i=0;i<15;++i) step(kA|kLeft);
+    step(kRight);
+    check(g.me.x>0 && !g.charge && !g.planted,"release to resume running");
+    for(int offset=-28;offset<=28;offset+=2) {
+        feed(102);
+        g.me.x=float(offset);
+        while(g.incoming() && g.untilHit()>Match::prepare) step();
+        step(kA|kLeft);
+        for(int i=0;i<36 && !g.streak;++i) step();
+        check(g.streak==1 && g.me.x==offset && g.shot.tx<0 && !g.powerHit,"READY tap");
+    }
+    feed(102);
+    g.me.x=62;
+    for(int i=0;i<130 && !g.wait;++i) step(kA|kLeft);
+    check(g.me.x==62 && !g.streak && g.against==1,"holding A cannot chase a wide shot");
+    fresh(Rally);
+    step(kA);
+    for(int i=0;i<50;++i) step();
+    for(int i=0;i<150 && !g.streak;++i) step(kA);
+    check(g.streak && g.powerHit,"prepare before opponent contact");
     for(int after:{5,16,25,36}) {
         feed(110);
         for(int i=0;i<72+after;++i) step();
@@ -99,7 +139,7 @@ void run(test::Context& ctx) {
             float dx=g.incoming()?g.contact().x-g.me.x:-g.me.x;
             int k=dx>14?kRight:dx<-14?kLeft:0;
             if(g.incoming() && g.untilHit()<=7 && g.reachable()) k=kA|(g.bot.x>0?kLeft:kRight);
-            if(g.incoming() && g.shot.age>9 && g.streak%3==1) k|=kR;
+            if(g.incoming() && g.untilHit()<=35 && g.reachable() && g.streak%3==1) k=kA|(g.bot.x>0?kLeft:kRight);
             if(g.serving) k=g.cpuServe() || g.toss?0:kA;
             step(k);
         }
@@ -119,6 +159,9 @@ void run(test::Context& ctx) {
               {kLeft,1,1,nullptr},{kA,1,2,nullptr},{kA,1,158,"rising"},
               {kA,1,23,"rally"}});
     check(ctx.storage.count("rally.records"),"rally save");
+    ctx.play({{kStart,1,1,nullptr},{kB,1,1,nullptr},{kA,1,1,nullptr},
+              {kA,1,118,nullptr},{kA|kLeft,34,0,"charge"},{kA|kRight,25,0,"switch"},
+              {kA|kRight,12,0,"drive"}});
 }
 URI_CART_TEST("rally",run);
 }
