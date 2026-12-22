@@ -49,7 +49,7 @@ std::vector<MusicTrack> compileSong(const Song& song) {
         const bool drums = t == 2;
         int octave = 4, defLen = kTicksPerQuarter / 2, vol = 12, gate = 7;
         Wave wave = t == 1 ? Wave::Triangle : (t == 2 ? Wave::Noise : Wave::Pulse25);
-        const float base = t == 0 ? 0.30f : t == 1 ? 0.55f : 0.30f;
+        const float base = t == 0 ? 0.30f : t == 1 ? 0.55f : 0.30f;  // ばんそうは がくふの v で ちいさくする
         int tick = 0;
         size_t i = 0;
         auto number = [&](int fallback) {

@@ -16,6 +16,24 @@ const Song& wildBattle();   // のやまの ちびがみ との バトル
 const Song& trainerBattle();// うでくらべ
 const Song& victory();      // かった! (1かいだけ)
 
+// ボス・イベント・ちいき (music_songs.cpp)
+const Song& boss();          // やしろの ぬし との しょうぶ
+const Song& magatsu();       // まがつしゅう
+const Song& rival();         // ミナモの テーマ
+const Song& legend();        // でんせつの ちびがみ
+const Song& lastBoss();      // ヤソマガ
+const Song& ending();        // あさひの うた
+const Song& matsuri();       // おまつりの まち
+const Song& mountain();      // ほのおの やま と とうげ
+const Song& mine();          // たたらの かなづち
+const Song& wind();          // かざはやの はら
+const Song& snow();          // しらゆき
+const Song& moon();          // つきみの よる
+const Song& yomi();          // よみの さか
+const Song& dawn();          // あさひの みや
+const Song& heaven();        // たかまがはら
+const Song& tower();         // ためしの とう
+
 // マップごとの きょく
 const Song& forMap(MapId id);
 

@@ -14,7 +14,13 @@ namespace uri::rpg {
 // バトルのあと フィールドで おこること
 enum class FieldEvent : int { None = 0, RivalWon, RivalLost, Blackout };
 
+// しょうぶの しゅるい: きょくと はじまりの えんしゅつが かわる
+enum class BattleKind : int { Wild = 0, Trainer, Rival, Magatsu, Boss, Legend, Last };
+
 struct BattleSetup {
+    BattleKind kind = BattleKind::Wild;
+    MapId map = MapId::Route1;        // たたかう ばしょ (はいけい)
+    Color color = hex(0x5A8CD8);      // カットインの いろ
     bool trainer = false;
     std::string trainerName;          // "ミナモ"
     Look trainerLook = Look::Girl;
@@ -29,6 +35,12 @@ struct BattleSetup {
 };
 
 std::unique_ptr<Scene> makeBattle(const GameState& g, BattleSetup setup);
+
+const Song& battleSong(BattleKind k);
+// カットイン (「やしろの ぬし」 などが せまってくる) の ある しょうぶ
+inline bool hasCutIn(BattleKind k) { return k >= BattleKind::Rival && k != BattleKind::Magatsu; }
+void drawBattleBg(Screen& s, MapId map, uint32_t t);  // battle_bg.cpp
+bool battleActive();  // バトルの がめんが ある (テスト用)
 
 // ちびがみの なきごえ (しゅぞくごとに すこし ちがう)
 Sfx cry(SpeciesId s);

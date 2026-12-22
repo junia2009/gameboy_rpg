@@ -62,7 +62,7 @@ cd dist && python3 -m http.server 8000   # http://localhost:8000
 # ネイティブの動作テスト (画面を PPM で保存。shots/core/ と shots/<カセットid>/ に できる)
 cmake -S . -B build/native && cmake --build build/native
 ./build/native/uriboy_headless shots/          # ぜんぶ
-./build/native/uriboy_headless shots/ rpg      # やおよろず だけ
+./build/native/uriboy_headless shots/ rpg rpg2 rpg3 rpg4   # やおよろず だけ (4つに わけて いっしょに はしらせても よい)
 
 # こうりゃくぼんを つくりなおす (ゲームの データ・マップ・ドット絵を エンジンから かきだして ページに する)
 python3 tools/guide/build_guide.py

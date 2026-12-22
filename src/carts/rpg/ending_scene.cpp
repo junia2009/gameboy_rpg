@@ -70,7 +70,7 @@ public:
     explicit EndingScene(const GameState& g) : g_(g) {}
 
     void enter(Console& c) override {
-        c.audio().playMusic(&music::title());
+        c.audio().playMusic(&music::ending());
         box_.open({"あまてるの ひかりが\nくにじゅうに ひろがって いく…",
                    "ヤソマガは あさひを みつめて\nしずかに なみだを ながした。",
                    "ヤソマガ「…ひかりが あれば かげも ある。\nそれで いいの だな」",

@@ -159,30 +159,30 @@ const Song& forMap(MapId id) {
         case MapId::Forest: return forest();
         case MapId::Kawase: return village();
         case MapId::Trial: return shrine();
-        case MapId::Inaho: return route();
-        case MapId::Hinomoto: return village();
+        case MapId::Inaho: return matsuri();
+        case MapId::Hinomoto: return matsuri();
         case MapId::FireTrial: return shrine();
-        case MapId::FireMt: return forest();
-        case MapId::Pass: return route();
+        case MapId::FireMt: return mountain();
+        case MapId::Pass: return mountain();
         case MapId::Narukami: return village();
         case MapId::ThunderTrial: return shrine();
-        case MapId::Mine: return forest();
-        case MapId::Tatara: return village();
+        case MapId::Mine: return mine();
+        case MapId::Tatara: return mine();
         case MapId::MetalTrial: return shrine();
-        case MapId::Kazahaya: return route();
-        case MapId::Tsumuji: return village();
+        case MapId::Kazahaya: return wind();
+        case MapId::Tsumuji: return wind();
         case MapId::WindTrial: return shrine();
-        case MapId::Kakehashi: return route();
-        case MapId::Iwayado: return forest();
-        case MapId::Takama: return village();
-        case MapId::Asahi: return village();
+        case MapId::Kakehashi: return heaven();
+        case MapId::Iwayado: return yomi();
+        case MapId::Takama: return heaven();
+        case MapId::Asahi: return dawn();
         case MapId::LightTrial: return shrine();
-        case MapId::Tsukimi: return village();
-        case MapId::Lake: return route();
-        case MapId::Yomi: return forest();
+        case MapId::Tsukimi: return moon();
+        case MapId::Lake: return moon();
+        case MapId::Yomi: return yomi();
         case MapId::NightTrial: return shrine();
-        case MapId::Shirayuki: return forest();
-        case MapId::Yukimi: return village();
+        case MapId::Shirayuki: return snow();
+        case MapId::Yukimi: return snow();
         case MapId::SnowTrial: return shrine();
         case MapId::Count: break;
     }
@@ -190,7 +190,8 @@ const Song& forMap(MapId id) {
 }
 
 std::vector<const Song*> all() {
-    return {&title(), &village(), &home(), &shrine(), &route(), &forest(), &wildBattle(), &trainerBattle(), &victory()};
+    return {&title(), &village(), &home(), &shrine(), &route(), &forest(), &wildBattle(), &trainerBattle(), &victory(),
+            &boss(), &magatsu(), &rival(), &legend(), &lastBoss(), &ending(), &matsuri(), &mountain(), &mine(), &wind(), &snow(), &moon(), &yomi(), &dawn(), &heaven(), &tower()};
 }
 
 }  // namespace uri::rpg::music

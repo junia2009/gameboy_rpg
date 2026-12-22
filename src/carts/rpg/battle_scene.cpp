@@ -120,7 +120,7 @@ public:
     BattleScene(const GameState& g, BattleSetup s) : g_(g), setup_(std::move(s)) {}
 
     void enter(Console& c) override {
-        c.audio().playMusic(setup_.trainer ? &music::trainerBattle() : &music::wildBattle());
+        c.audio().playMusic(&battleSong(setup_.kind));
         rng_ ^= g_.playFrames * 2654435761u + 1;
         foes_ = setup_.enemies;
         me_ = firstAlive();
@@ -1059,27 +1059,7 @@ private:
     }
 
     // ------------------------------------------------------------ 描画
-    void drawField(Screen& s) const {
-        s.gradientV(0, 0, kScreenW, 70, hex(0x90C8F8), hex(0xD8F0FF));
-        // とおくの もり
-        for (int x = 0; x < kScreenW; ++x) {
-            const int h = 70 - static_cast<int>(8 + 5 * std::sin(x * 0.11) + 3 * std::sin(x * 0.31));
-            s.vline(x, h, 74 - h, hex(0x5A9A68));
-        }
-        s.gradientV(0, 74, kScreenW, 124, hex(0xA8D880), hex(0x88C060));
-        for (int y = 80; y < 196; y += 9)
-            for (int x = ((y / 9) % 2) * 9; x < kScreenW; x += 18) s.hline(x, y, 4, hex(0x78B050));
-        ellipse(s, 176, 104, 56, 12, hex(0x78B058), hex(0x5A9440));
-        ellipse(s, 66, 186, 66, 14, hex(0x78B058), hex(0x5A9440));
-    }
-
-    static void ellipse(Screen& s, int cx, int cy, int rx, int ry, Color fill, Color edge) {
-        for (int y = -ry; y <= ry; ++y) {
-            const float f = 1.f - static_cast<float>(y * y) / static_cast<float>(ry * ry);
-            const int w = static_cast<int>(rx * std::sqrt(std::max(0.f, f)));
-            s.hline(cx - w, cy + y, w * 2 + 1, y < ry - 2 ? fill : edge);
-        }
-    }
+    void drawField(Screen& s) const { drawBattleBg(s, setup_.map, static_cast<uint32_t>(t_)); }
 
     void drawMons(Screen& s) const {
         const int slide = phase_ == Phase::Intro ? std::max(0, 40 - introT_) * 5 : 0;
@@ -1695,7 +1675,9 @@ public:
 
 class BattleSceneWrapper final : public Scene {
 public:
-    BattleSceneWrapper(const GameState& g, BattleSetup s) : inner_(g, std::move(s)) {}
+    static inline int alive = 0;
+    BattleSceneWrapper(const GameState& g, BattleSetup s) : inner_(g, std::move(s)) { ++alive; }
+    ~BattleSceneWrapper() override { --alive; }
     void enter(Console& c) override { inner_.enter(c); }
     void update(Console& c) override {
         inner_.update(c);
@@ -1708,6 +1690,20 @@ private:
 };
 
 }  // namespace
+
+bool battleActive() { return BattleSceneWrapper::alive > 0; }
+
+const Song& battleSong(BattleKind k) {
+    switch (k) {
+        case BattleKind::Trainer: return music::trainerBattle();
+        case BattleKind::Rival: return music::rival();
+        case BattleKind::Magatsu: return music::magatsu();
+        case BattleKind::Boss: return music::boss();
+        case BattleKind::Legend: return music::legend();
+        case BattleKind::Last: return music::lastBoss();
+        default: return music::wildBattle();
+    }
+}
 
 std::unique_ptr<Scene> makeBattle(const GameState& g, BattleSetup setup) {
     return std::make_unique<BattleSceneWrapper>(g, std::move(setup));

@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
         ok = ok && !ctx.failed();
     };
 
-    if (only.empty()) runOne("core", runCoreTest);
+    if (only.empty() || std::find(only.begin(), only.end(), "core") != only.end()) runOne("core", runCoreTest);
     for (const auto& t : uri::test::registry()) {
         if (!only.empty() && std::find(only.begin(), only.end(), t.id) == only.end()) continue;
         runOne(t.id, t.fn);

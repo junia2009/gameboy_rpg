@@ -125,7 +125,7 @@ public:
             case Mode::Choose: updateChoose(c); break;
             case Mode::Sleep: updateSleep(c); break;
             case Mode::Encounter:
-                if (++encT_ >= 40) {
+                if (++encT_ >= (hasCutIn(pendingBattle_.kind) ? 96 : 40)) {
                     mode_ = Mode::Walk;
                     c.goTo(makeBattle(g_, pendingBattle_), 1);
                 }
@@ -240,7 +240,9 @@ public:
         if (mode_ == Mode::Box) drawBox(s);
         if (mode_ == Mode::Shop) drawShop(s);
         if (mode_ == Mode::Choose || (mode_ == Mode::Talk && after_ == After::ConfirmStarter)) drawChoose(s);
-        if (mode_ == Mode::Encounter) {
+        if (mode_ == Mode::Encounter && encT_ >= 16 && hasCutIn(pendingBattle_.kind)) {
+            drawCutIn(s);
+        } else if (mode_ == Mode::Encounter) {
             // くさむらから とびだしてくる: しろく ちかちか → くろい しま
             if (encT_ < 24) {
                 if ((encT_ / 4) % 2 == 0) s.blendRect(0, 0, kScreenW, kScreenH, kWhite, 12);
@@ -545,8 +547,19 @@ private:
     }
 
     void startBattle(Console& c, const BattleSetup& b) {
-        c.audio().playMusic(b.trainer ? &music::trainerBattle() : &music::wildBattle());
         pendingBattle_ = b;
+        BattleSetup& p = pendingBattle_;
+        p.map = g_.map;
+        const bool magatsu = p.trainerName.rfind("まがつしゅう", 0) == 0;
+        if (!p.trainer) p.kind = p.legendBit >= 0 ? BattleKind::Legend : BattleKind::Wild;
+        else if (p.trainerId == kTrainerYasomaga) p.kind = BattleKind::Last;
+        else if (magatsu) p.kind = p.boss ? BattleKind::Boss : BattleKind::Magatsu;
+        else if (p.trainerName == "ミナモ") p.kind = BattleKind::Rival;
+        else p.kind = p.boss ? BattleKind::Boss : BattleKind::Trainer;
+        if (!p.enemies.empty()) p.color = typeColor(p.enemies.back().def().type);
+        if (magatsu || p.kind == BattleKind::Last) p.color = hex(0x603080);
+        if (p.kind == BattleKind::Rival) p.color = hex(0x3890D8);
+        c.audio().playMusic(&battleSong(p.kind));
         encT_ = 0;
         mode_ = Mode::Encounter;
         chain_ = false;
@@ -1550,6 +1563,49 @@ private:
         const int y = a.py() - camY;
         if (a.jumping) s.blendRect(x + 3, y + 13, 10, 2, 0, 6);
         drawPerson(s, a.look, a.dir, a.step(), x, y - a.lift());
+    }
+
+    // つよい あいて: ななめの おびが はしって、かおが せまってくる
+    void drawCutIn(Screen& s) const {
+        const BattleSetup& b = pendingBattle_;
+        const int t = encT_ - 16;
+        const bool legend = b.kind == BattleKind::Legend;
+        const int close = std::min(kScreenH / 2, t * 12);
+        const Color dark = mix(b.color, 0, 11), mid = mix(b.color, 0, 4);
+        const int mid0 = kScreenH / 2 - 62, mid1 = kScreenH / 2 + 62;
+        s.fillRect(0, 0, kScreenW, std::min(close, mid0), hex(0x08080C));
+        s.fillRect(0, kScreenH - std::min(close, kScreenH - mid1), kScreenW, kScreenH, hex(0x08080C));
+        if (close < mid0) return;
+        for (int y = mid0; y < mid1; ++y)
+            for (int x = 0; x < kScreenW; ++x) {
+                const int k = (x + y / 2 + t * 6) % 48;
+                s.pset(x, y, k < 24 ? mid : k < 28 ? b.color : dark);
+            }
+        s.fillRect(0, mid0, kScreenW, 3, kWhite);
+        s.fillRect(0, mid1 - 3, kScreenW, 3, kWhite);
+        const int in = std::max(0, 30 - t) * 8;  // すべりこむ
+        if (legend) {
+            const SpeciesId sp = b.enemies[0].species;
+            const bool shine = t > 30 && t < 40;
+            drawChibi(s, sp, 56 + in, mid0 - 4, 4, false, t < 40 ? (shine ? kWhite : hex(0x101018)) : kClear);
+        } else {
+            drawPersonBig(s, b.trainerLook, 138 + in, mid0 + 18, 5, false);
+            drawPersonBig(s, Look::Hero, 18 - in, mid0 + 18, 5, true);
+            if (t > 32) s.bigText(kScreenW / 2 - Screen::textWidth("VS") * 3 / 2, kScreenH / 2 - 14, "VS", kWhite, hex(0x101018), 3);
+        }
+        if (t > 32) {
+            // 「かんぬしの ミズキ」→ かたがき (ちいさく) と なまえ (おおきく)
+            std::string n = legend ? std::string(b.enemies[0].name()) : b.trainerName;
+            std::string head = legend ? "でんせつの ちびがみ" : "";
+            if (const size_t sp = n.rfind(' '); sp != std::string::npos) {
+                head = n.substr(0, sp);
+                n = n.substr(sp + 1);
+            }
+            const Color shade = mix(b.color, 0, 6);
+            s.text((kScreenW - Screen::textWidth(head)) / 2, mid1 + 12, head, hex(0xFFE8B0), shade);
+            s.bigText((kScreenW - Screen::textWidth(n) * 3) / 2, mid1 + 28, n, kWhite, shade, 3);
+        }
+        if (t < 4 || t > 74) s.blendRect(0, 0, kScreenW, kScreenH, kWhite, t < 4 ? 10 : std::min(16, (t - 74) * 4));
     }
 
     void drawBanner(Screen& s) const {

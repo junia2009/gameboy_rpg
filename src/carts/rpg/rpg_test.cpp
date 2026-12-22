@@ -15,10 +15,7 @@ using test::Context;
 using test::Step;
 
 // バトル画面 (上が空色) か 画素で しらべる
-bool inBattle(const Context& ctx) {
-    const uint8_t* px = ctx.console.rgba();
-    return px[2] > 200 && px[1] > 180 && px[0] < 200;
-}
+bool inBattle(const Context&) { return battleActive(); }
 
 // BGM: メロディ・ベース・ドラムの ながさが そろっているか
 // A を おしつづける テスト用: いちばん つよい わざを さいしょに おく
@@ -154,6 +151,83 @@ void moveFx(Context& ctx) {
 }
 
 // じょうたいへんか・どうぐ
+// ばしょごとの バトルの はいけいと、カットイン
+void stages(Context& ctx) {
+    const MapId maps[] = {MapId::Route1, MapId::Kawase, MapId::Forest, MapId::FireMt, MapId::Pass, MapId::Mine,
+                          MapId::Kazahaya, MapId::Shirayuki, MapId::Lake, MapId::Yomi, MapId::Asahi, MapId::Takama,
+                          MapId::Iwayado, MapId::Trial, MapId::FireTrial, MapId::NightTrial};
+    int k = 0;
+    for (MapId m : maps) {
+        GameState g;
+        g.name = "ウリ";
+        g.party = {makeChibi(SpeciesId::Honoko, 30)};
+        BattleSetup b;
+        b.map = m;
+        b.enemies = {makeChibi(SpeciesId::Kagamimochi, 30)};
+        ctx.console.goTo(makeBattle(g, b), 1);
+        const std::string p = "y" + std::to_string(k / 10) + std::to_string(k % 10);
+        ++k;
+        ctx.play({{0, 0, 150, p.c_str()}});
+    }
+    // でんせつに はなしかける → カットイン → バトル
+    GameState g;
+    g.name = "ウリ";
+    g.party = {lead(SpeciesId::Mizuhame, 70)};
+    for (int i = 0; i < 79; ++i) g.beaten.set(static_cast<size_t>(i));
+    g.beaten.set(kClearBit);
+    for (int mi = 0; mi < static_cast<int>(MapId::Count); ++mi) {
+        const auto& L = mapDef(static_cast<MapId>(mi)).legends;
+        if (L.empty() || (L[0].show && !L[0].show(g))) continue;
+        g.map = static_cast<MapId>(mi);
+        g.x = L[0].x;
+        g.y = L[0].y + 1;
+        g.dir = Dir::Up;
+        break;
+    }
+    ctx.console.goTo(makeField(g, false), 1);
+    ctx.play({{0, 0, 40, nullptr}});
+    bool song = false;
+    for (int i = 0; i < 40 && !song; ++i) {
+        ctx.play(Context::spamA(1, 10));
+        song = ctx.console.audio().music() == &music::legend();
+    }
+    if (!song) ctx.fail("no legend song");
+    ctx.play({{0, 0, 24, "z1_cutin"}, {0, 0, 22, "z2_cutin"}, {0, 0, 90, "z3_legend"}});
+    if (!inBattle(ctx)) ctx.fail("no legend battle after cut-in");
+    // いろいろな あいて: きょくと カットイン
+    const struct { MapId m; int trainer; const Song* song; const char* name; } foes[] = {
+        {MapId::Trial, kTrainerMizuki, &music::boss(), "z4"},
+        {MapId::Pass, kTrainerMinamo2, &music::rival(), "z5"},
+        {MapId::Mine, kTrainerMukuro, &music::boss(), "z6"},
+        {MapId::Takama, kTrainerYasomaga, &music::lastBoss(), "z7"},
+        {MapId::Mine, 28, &music::magatsu(), "z8"}};
+    for (const auto& f : foes) {
+        GameState t;
+        t.name = "ウリ";
+        t.own(SpeciesId::Honoko);
+        t.party = {lead(SpeciesId::Mizuhame, 70)};
+        for (int i = 0; i < f.trainer; ++i) t.beaten.set(static_cast<size_t>(i));
+        for (int mi = 0; mi < static_cast<int>(MapId::Count); ++mi)
+            for (const auto& n : mapDef(static_cast<MapId>(mi)).npcs)
+                if (n.trainer == f.trainer) {
+                    t.map = static_cast<MapId>(mi);
+                    t.x = n.x + (n.dir == Dir::Right) - (n.dir == Dir::Left);
+                    t.y = n.y + (n.dir == Dir::Down) - (n.dir == Dir::Up);
+                    t.dir = n.dir == Dir::Down ? Dir::Up : n.dir == Dir::Up ? Dir::Down : n.dir == Dir::Left ? Dir::Right : Dir::Left;
+                }
+        ctx.console.goTo(makeField(t, false), 1);
+        ctx.play({{0, 0, 40, nullptr}});
+        bool on = false;
+        for (int i = 0; i < 60 && !on; ++i) {
+            ctx.play(Context::spamA(1, 10));
+            on = ctx.console.audio().music() == f.song;
+        }
+        if (!on) ctx.fail(std::string("song: ") + f.name);
+        ctx.play({{0, 0, 45, (std::string(f.name) + "_cutin").c_str()}, {0, 0, 90, (std::string(f.name) + "_battle").c_str()}});
+        if (!inBattle(ctx)) ctx.fail(std::string("cut-in battle: ") + f.name);
+    }
+}
+
 void tactics(Context& ctx) {
     // セーブ: じょうたいが のこる / ふるい セーブ (8こ・どうぐ 2つ) も よめる
     {
@@ -426,6 +500,7 @@ void run(Context& ctx) {
 
     // --- しんか -------------------------------------------------------------------
     evolveBattle(ctx, false, "a0_evolve");
+    stages(ctx);
     tactics(ctx);
     evolveBattle(ctx, true, "a1_evolve_stop");
     evolveBattle(ctx, false, "a2_evolve_bench", true);
@@ -470,6 +545,12 @@ void run(Context& ctx) {
             ctx.play({{0, 0, 120, nullptr}, {A, 2, 80, nullptr}, {A, 2, 30, names[k]}});
         }
     }
+
+}
+
+void runForest(Context& ctx) {
+    if (!ctx.bootCart("やおよろず")) return;
+    [[maybe_unused]] const uint16_t A = kA, U = kUp, D = kDown, L = kLeft, R = kRight, S = kStart;
 
     // --- がけくずれ → ちびがみの もり -------------------------------------------------
     {
@@ -739,6 +820,12 @@ void run(Context& ctx) {
                   {kA, 2, 30, "o3_card"}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
     }
 
+}
+
+void runMid(Context& ctx) {
+    if (!ctx.bootCart("やおよろず")) return;
+    [[maybe_unused]] const uint16_t A = kA, U = kUp, D = kDown, L = kLeft, R = kRight, S = kStart;
+
     // --- だい3しょう: くろがね こうざん → たたらの まち → かねの しるし ---
     {
         if (std::string_view(trainerDef(kTrainerMukuro).name) != "まがつしゅう かんぶの ムクロ") ctx.fail("mukuro id");
@@ -853,6 +940,12 @@ void run(Context& ctx) {
         ctx.play({{kStart, 2, 20, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, nullptr},
                   {kA, 2, 30, "r9_card"}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
     }
+
+}
+
+void runLate(Context& ctx) {
+    if (!ctx.bootCart("やおよろず")) return;
+    [[maybe_unused]] const uint16_t A = kA, U = kUp, D = kDown, L = kLeft, R = kRight, S = kStart;
 
     // --- だい5しょう: しらゆき やま → ゆきみの ゆ → ゆきの しるし ---
     {
@@ -1224,6 +1317,10 @@ void run(Context& ctx) {
 
 }  // namespace
 
+// ながいので 4つに わけて、べつべつに (いっしょに) はしらせられるように している
 URI_CART_TEST("rpg", run);
+URI_CART_TEST("rpg2", runForest);
+URI_CART_TEST("rpg3", runMid);
+URI_CART_TEST("rpg4", runLate);
 
 }  // namespace uri::rpg
