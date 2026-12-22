@@ -5,65 +5,100 @@ namespace uri::abyss {
 namespace {
 void run(test::Context& ctx) {
     Dive d;
-    d.depth=234;
-    d.x=65;
-    if (d.scan(1)) ctx.fail("dark observation with lamp on");
+    d.depth=234; d.x=136;
+    for (int j=0;j<40;++j) d.observe(true);
+    if (d.scans) ctx.fail("dark subject seen under lamp");
     d.light=false;
-    if (!d.scan(1) || d.scan(1)) ctx.fail("scan or duplicate");
+    for (int j=0;j<29;++j) d.observe(true);
+    if (d.scans || d.observe(true)!=1) ctx.fail("focus duration");
     d.oxygen=1;
     if (!d.tick(0,0,600)) ctx.fail("oxygen rescue");
-    d={};
-    d.battery=1;
+    d={}; d.battery=1;
     d.tick(0,1,600);
     if (d.light || d.battery) ctx.fail("battery cutoff");
-    Log invalid;
-    invalid.read("5000 123");
-    if (invalid.found) ctx.fail("bad save accepted");
+    d={};
+    for(int j=0;j<100;++j) d.tick(0,1,600);
+    if (!d.blocked || d.depth!=136) ctx.fail("reef collision");
+    for(bool hide:{false,true}) {
+        d={}; d.depth=314; d.x=d.shark(314);
+        for (int j=0;j<40;++j) {
+            if (j==10 && hide) d.light=false;
+            d.tick(0,0,600);
+        }
+        if (bool(d.hurt)==hide) ctx.fail("shark evasion");
+    }
+    Log log;
+    log.read("7 480");
+    if (log.limit()!=1220 || log.gear) ctx.fail("legacy log");
+    log.pearls=7;
+    if (!log.buy(0) || log.buy(0) || !log.buy(1) || !log.buy(2) || log.cash()) ctx.fail("equipment");
+    d.launch(log);
+    if (d.oxygen!=6600 || d.battery!=4200) ctx.fail("upgrade");
+    d.depth=1830; d.x=266; d.light=false;
+    d.sonar();
+    if (d.ready(11)) ctx.fail("missing song");
+    d.known=relics; d.ping=0; d.sonar();
+    if (!d.ready(11)) ctx.fail("whale call");
+
     if (!ctx.bootCart("ABYSS")) return;
-    ctx.shot("01_title");
-    auto press=[&](uint16_t key,int frames=1,int wait=1,const char* shot=nullptr){
-        ctx.play({{key,frames,wait,shot}});
+    auto press=[&](uint16_t button,int frames=1,int wait=1,const char* shot=nullptr){
+        ctx.play({{button,frames,wait,shot}});
     };
+    ctx.shot("01_title");
     for (int trip=0;trip<3;++trip) {
         press(kA);
-        int x=120,y=0;
+        int x=300,y=0;
+        auto across=[&](int dest) {
+            if(dest!=x) press(x<dest?kRight:kLeft,std::abs(dest-x)/2);
+            x=dest;
+        };
+        auto down=[&](int dest) {
+            if(dest!=y) press(kDown,(dest-y)/2);
+            y=dest;
+        };
         bool light=true;
         int end=trip==0?3:trip==1?7:count;
-        for (int i=trip==0?0:trip==1?3:7;i<end;++i) {
-            auto& point=sites[i];
-            press(kDown,(point.depth-y)/2);
-            y=point.depth;
-            int target=point.x<120?point.x+36:point.x-36;
-            int steps=(target-x)/2;
-            if (steps) press(steps>0?kRight:kLeft,std::abs(steps));
-            x+=steps*2;
-            if (light==point.dark) { press(kB); light=!light; }
-            if (i==1) ctx.shot("02_jelly");
-            if (i==2) ctx.shot("03_wreck");
-            if (i==11) ctx.shot("04_whale");
-            press(kA);
+        for (int i=0;i<end;++i) {
+            if(i) {
+                if (light) { press(kB); light=false; }
+                auto rock=reefs[i-1];
+                if(i==1 && trip==0) {
+                    across(338); down(118);
+                    press(kL,1,6,"02_pearl");
+                }
+                across((rock.x<300?rock.x+rock.w+25:rock.x-rock.w-25)/2*2);
+                // Keep the travel grid even.
+                down(rock.y+35+(rock.y%2==0));
+            }
+            down(sites[i].depth);
+            across(sites[i].x-30);
+            if (i<(trip==0?0:trip==1?3:7)) continue;
+            if (light==sites[i].dark) { press(kB); light=!light; }
+            if (i==11) press(kL,1,94);
+            press(kA,38,1,i==1?"03_jelly":i==11?"04_whale":nullptr);
         }
         if (!trip) {
-            press(kStart,1,45);
+            press(kStart,1,30,"05_map");
             press(kStart);
-            press(kDown,130);
             if (ctx.storage.count(key)) ctx.fail("saved before returning");
         }
-        press(kR,1,400);
-        Log log;
-        log.read(ctx.storage[key]);
-        if (log.found!=(1<<end)-1 || log.deepest!=(trip?y:600)) ctx.fail("dive "+std::to_string(trip+1));
-        if (!trip) ctx.shot("05_upgrade");
+        press(kR,1,380);
+        Log saved;
+        saved.read(ctx.storage[key]);
+        if (saved.found!=(1<<end)-1 || saved.deepest!=y)
+            ctx.fail("dive "+std::to_string(trip+1)+" "+saved.encode());
+        if (!trip) {
+            press(kL,1,1,"06_dock"); press(kA); press(kB);
+            saved.read(ctx.storage[key]);
+            if (!(saved.gear&1)) ctx.fail("dock purchase");
+        }
     }
-    ctx.shot("06_complete");
-    press(kSelect,1,5,"07_album");
-    press(kB);
-    press(kA);
-    press(kDown,45);
-    press(kA,1,3600);
-    Log saved;
-    saved.read(ctx.storage[key]);
-    if (saved.found!=all || saved.deepest!=1830) ctx.fail("rescue lost prior log");
+    ctx.shot("07_complete");
+    ctx.storage[key]="7 380";
+    ctx.console.setPower(false);
+    if (!ctx.bootCart("ABYSS")) return;
+    press(kA); press(kDown,45); press(kA,1,4200);
+    if(ctx.storage[key]!="7 380") ctx.fail("rescue lost prior log");
 }
 URI_CART_TEST("abyss",run);
 }

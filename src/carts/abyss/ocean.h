@@ -20,11 +20,11 @@ inline void glow(Screen& s,int x,int y,int radius,Color c) {
         if (f>0) s.blendRect(x+i,y+j,2,2,c,1+6*f/(radius*radius));
     }
 }
-inline void sea(Screen& s,int depth,int t) {
+inline void sea(Screen& s,int depth,int t,int cam=0) {
     int k=std::min(16,depth/90);
     s.gradientV(0,0,240,288,mix(hex(0x167bad),hex(0x16173f),k),mix(hex(0x062650),hex(0x020416),k));
     for (int i=0;i<7;++i) {
-        int x=-30+i*47+int(7*std::sin(i+t*.012));
+        int x=-30-cam/7+i*47+int(7*std::sin(i+t*.012));
         for (int y=0;y<246;y+=3)
             s.blendRect(x-y/3,y,8+(i*7)%25+y/15,3,aqua,(16-k)*(246-y)/1150);
     }
@@ -37,7 +37,7 @@ inline void sea(Screen& s,int depth,int t) {
         for(int i=0;i<26;++i)
             s.hline((i*39+t/4)%240,y+i%14,4+i%16,ice);
     }
-    for (int side:{0,1}) for(int y=std::max(0,140-depth);y<288;++y) {
+    for (int side:{0,1}) if (side?cam==width-240:cam==0) for(int y=std::max(0,140-depth);y<288;++y) {
         int z=y+depth+side*231;
         int w=13+int(9*std::sin(z*.044)+4*std::sin(z*.13));
         s.hline(side?240-w-6:0,y,w+6,hex(0x12365b));
@@ -45,7 +45,7 @@ inline void sea(Screen& s,int depth,int t) {
         if (z%31==0) s.hline(side?236-w:w-3,y,6,aqua);
     }
     for(int i=0;i<118;++i) {
-        int x=(i*73+t/(9+i%5))%240;
+        int x=(960-cam/2+i*73+t/(9+i%5))%240;
         int y=(99999+i*i*41-depth/(i%3+1)-t/(3+i%7))%300;
         if (y>126-depth) s.pset(x,y,i%5?blue:ice);
     }
