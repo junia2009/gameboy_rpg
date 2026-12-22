@@ -34,7 +34,7 @@ struct Settings {
 
 class Console {
 public:
-    static constexpr double kFps = 59.7275;  // GBA 実機と同じフレームレート
+    static constexpr double kFps = 59.7275;  // フレームレート
 
     explicit Console(Platform platform = {});
     ~Console();

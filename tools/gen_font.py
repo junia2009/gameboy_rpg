@@ -8,7 +8,7 @@
 出力: src/core/font_data.inc
   - 1文字 = 8バイト (1バイト = 1行, MSB が左端)
   - コードポイント昇順に並ぶので二分探索で引ける
-  - ASCII は全角字形にマッピングして 8x8 で描く (ゲームボーイ風の等幅表示)
+  - ASCII は全角字形にマッピングして 8x8 で描く (等幅表示)
 """
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FONT = ROOT / "assets/fonts/misaki_gothic.ttf"
 OUT = ROOT / "src/core/font_data.inc"
 
-# 収録する文字 (ゲームボーイの RPG は基本かな表記なので漢字は最小限)
+# 収録する文字 (基本かな表記なので漢字は最小限)
 chars = set()
 chars.update(chr(c) for c in range(0x3041, 0x3097))  # ひらがな
 chars.update(chr(c) for c in range(0x30A1, 0x30FB))  # カタカナ

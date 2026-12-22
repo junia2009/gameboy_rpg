@@ -116,7 +116,7 @@
       g.gain.setValueAtTime(vol * 0.65, t + dur * 0.9);
       g.gain.linearRampToValueAtTime(0, t + dur);
     } else {
-      // ゲームボーイの音量エンベロープのように減衰させる
+      // 音をなめらかに減衰させる
       g.gain.setValueAtTime(vol, t);
       g.gain.setTargetAtTime(0, t + dur * 0.25, dur / 3);
     }

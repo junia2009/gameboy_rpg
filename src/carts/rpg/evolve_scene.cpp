@@ -1,4 +1,4 @@
-// しんか: 「おや？ ○○の ようすが…」→ シルエットが いったり きたり → ○○は △△に なった！
+// しんか: からだに ひかりが あつまる→ シルエットが いったり きたり → ○○は △△に なった！
 //   アニメの あいだ B を おしていると しんかを とめられる (つぎに レベルが あがったとき また きく)
 #include <algorithm>
 #include <cmath>
@@ -110,7 +110,7 @@ private:
         showNew_ = false;
         target_ = cur().def().evolvesTo;
         c.audio().play(cry(cur().species));
-        box_.open({"おや？ " + std::string(cur().name()) + "の\nようすが…！"}, g_.name);
+        box_.open({std::string(cur().name()) + "の からだに\nひかりが あつまってくる…！"}, g_.name);
     }
 
     void updateAnim(Console& c) {
@@ -119,7 +119,7 @@ private:
             // とめた
             showNew_ = false;
             phase_ = Phase::Result;
-            box_.open({"あれ…？ " + std::string(cur().name()) + "の\nへんかが とまった！"}, g_.name);
+            box_.open({std::string(cur().name()) + "の ひかりは\nすうっと しずまった。"}, g_.name);
             return;
         }
         // いれかわる はやさが だんだん あがる

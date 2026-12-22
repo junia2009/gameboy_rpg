@@ -1,4 +1,4 @@
-// フィールド: 町や家の中を歩く・はなす・メニュー・レポート
+// フィールド: 町や家の中を歩く・はなす・メニュー・たびにっき
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -69,7 +69,7 @@ enum class After {
     StartLegend, StartRematch
 };
 
-const char* const kMenuItems[] = {"なかま", "バッグ", "ずかん", "{N}", "ひとっとび", "レポート", "せってい", "おわる", "とじる"};
+const char* const kMenuItems[] = {"なかま", "バッグ", "ずかん", "{N}", "ひとっとび", "たびにっき", "せってい", "おわる", "とじる"};
 constexpr int kMenuCount = 9;
 constexpr int kZukanRows = 10;
 constexpr int kBoxRows = 10;     // おやしろの リストに みえる ぎょう  // ずかんの リストに みえる ぎょう
@@ -467,7 +467,7 @@ private:
             turnT_ = 0;
             return;
         }
-        // ちょんと押すと その場で向きをかえる (エメラルドと おなじ)
+        // ちょんと押すと その場で向きをかえる
         if (want != p.dir && !chain_) {
             p.dir = want;
             turnT_ = 6;
@@ -857,7 +857,7 @@ private:
                 if (msg_.answerYes()) {
                     saveGame(c, g_);
                     c.audio().play(sfx::save());
-                    openTalk({"{N}は レポートに\nしっかり かきのこした！"});
+                    openTalk({"{N}は きょうの できごとを\nたびにっきに つけた！"});
                 } else {
                     mode_ = Mode::Menu;
                 }
@@ -1108,12 +1108,12 @@ private:
                 break;
             case 6: mode_ = Mode::Option; optSel_ = 0; break;
             case 5:
-                openTalk({"いままでの ぼうけんを\nレポートに かきますか？"}, true);
+                openTalk({"きょうの できごとを\nたびにっきに つけますか？"}, true);
                 after_ = After::AskReport;
                 break;
             case 7:
                 openTalk({"ゲームを おわって\nうりぼーいの メニューに もどる？",
-                          "レポートに かいていない ぶんは\nきえてしまうよ。 いい？"},
+                          "たびにっきに つけていない ぶんは\nきえてしまうよ。 いい？"},
                          true);
                 after_ = After::AskQuit;
                 break;
@@ -2154,8 +2154,8 @@ private:
         }
     }
 
-    // ------------------------------------------------------------ オートレポート
-    // ばしょが かわる たびに、じぶんの レポートとは べつの ところに かく
+    // ------------------------------------------------------------ オートにっき
+    // ばしょが かわる たびに、じぶんの たびにっきとは べつの ところに つける
     void autoSave(Console& c) {
         if (!g_.opt.autosave || !g_.has(kFlagGotStarter) || g_.map == MapId::Tower) return;
         g_.x = player_.x;
@@ -2388,11 +2388,11 @@ private:
     void drawOption(Screen& s) const {
         s.gradientV(0, 0, kScreenW, kScreenH, hex(0xD8E8D0), hex(0xA8C8A8));
         s.text(12, 8, "せってい", hex(0x386048), hex(0xF0F8E8));
-        static const char* const label[kOptCount] = {"もじの はやさ", "バトルの はやさ", "いつも はしる", "つれあるき", "オートレポート", "おんがく", "こうかおん"};
+        static const char* const label[kOptCount] = {"もじの はやさ", "バトルの はやさ", "いつも はしる", "つれあるき", "オートにっき", "おんがく", "こうかおん"};
         static const char* const val[5][3] = {{"ゆっくり", "ふつう", "いっき"}, {"ふつう", "はやい", ""}, {"しない", "する", ""}, {"しない", "する", ""}, {"しない", "する", ""}};
         static const char* const help[kOptCount] = {
             "はなしの もじが でる はやさ。", "たたかいの うごきを\nはやく する。", "ボタンを おさなくても はしる。\n(Bを おすと あるく)",
-            "ちびがみが うしろを\nついてくる。", "ばしょが かわる たびに じどうで\nかく。レポートは そのまま のこる。", "きょくの おおきさ。", "ボタンや わざの おとの\nおおきさ。"};
+            "ちびがみが うしろを\nついてくる。", "ばしょが かわる たびに じどうで\nつける。じぶんの にっきは のこる。", "きょくの おおきさ。", "ボタンや わざの おとの\nおおきさ。"};
         const int vals[kOptCount] = {g_.opt.text, g_.opt.battle, g_.opt.run, g_.opt.mate, g_.opt.autosave, g_.opt.bgm, g_.opt.se};
         ui::window(s, 4, 22, kScreenW - 8, kOptCount * 24 + 18);
         for (int i = 0; i < kOptCount; ++i) {

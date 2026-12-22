@@ -444,7 +444,7 @@ void raising(Context& ctx) {
     }
 }
 
-// あそびやすさ: せってい・ひとっとび・オートレポート・ずかんの すみか
+// あそびやすさ: せってい・ひとっとび・オートにっき・ずかんの すみか
 void comfort(Context& ctx) {
     GameState g;
     g.name = "ウリ";
@@ -814,7 +814,7 @@ void run(Context& ctx) {
     ctx.shot("13_cart_title");
 
     const uint16_t A = kA, U = kUp, D = kDown, L = kLeft, R = kRight, S = kStart;
-    // --- はじめから: なまえ → いえ → むら → きたの もん → メニュー → レポート ---------
+    // --- はじめから: なまえ → いえ → むら → きたの もん → メニュー → たびにっき ---------
     std::vector<Step> script = {
         {S, 2, 30, "20_title_menu"},
         {A, 2, 80, "21_intro"},

@@ -25,7 +25,7 @@ inline constexpr std::array<Theme, 6> kThemes = {{
 }};
 
 inline constexpr Color kInk = hex(0x303040);        // 文字
-inline constexpr Color kInkShadow = hex(0xC8C8D0);  // 文字の影 (エメラルド風)
+inline constexpr Color kInkShadow = hex(0xC8C8D0);  // 文字の影
 inline constexpr Color kWhite = hex(0xFFFFFF);
 
 }  // namespace uri

@@ -1,4 +1,4 @@
-// ボタン入力 (GBA と同じ 10 ボタン)
+// ボタン入力 (10 ボタン)
 #pragma once
 
 #include <cstdint>

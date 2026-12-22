@@ -26,7 +26,7 @@ public:
         GameState g;
         canContinue_ = loadGame(c, g);
         if (canContinue_) applyOptions(c, g.opt);
-        // オートレポートの ほうが さきに すすんでいたら えらべる
+        // オートにっきの ほうが さきに すすんでいたら えらべる
         GameState a;
         canAuto_ = loadGame(c, a, kAutoKey) && (!canContinue_ || a.playFrames > g.playFrames);
         if (canAuto_) applyOptions(c, a.opt);

@@ -12,7 +12,7 @@ const Sprite& book();              // こうりゃくぼん アイコン
 const Sprite& sparkle(int frame);  // キラッ (frame 0..2)
 const Sprite& puff(int frame);     // 足元の土けむり (frame 0..1)
 
-// ゲームカセット (GBA 風の横長)
+// ゲームカセット (横長)
 constexpr int kCartW = 34;
 constexpr int kCartH = 28;
 void drawCartridge(Screen& scr, int x, int y, const Sprite* label);  // ラベル絵は 26x14 程度

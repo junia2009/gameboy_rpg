@@ -134,11 +134,11 @@ void Console::present() {
     const bool light = settings_.light;
     for (int i = 0; i < kScreenW * kScreenH; ++i) {
         Color c = src[i];
-        // フェード: 白に寄せる (GBA の輝度変更 BLDY と同じ発想)
+        // フェード: 白に寄せる
         if (fadeLevel_ > 0) c = mix(c, kWhite, fadeLevel_);
         int r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
         if (!light) {
-            // ライト OFF: 初代 GBA のように暗く、少しくすんだ液晶
+            // ライト OFF: 暗く、少しくすんだ液晶
             const int gray = (r + g + b) / 3;
             r = (r * 5 + gray * 3) * 9 / 128;
             g = (g * 5 + gray * 3) * 9 / 128;

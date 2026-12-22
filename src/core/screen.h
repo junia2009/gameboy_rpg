@@ -12,7 +12,7 @@ namespace uri {
 constexpr int kScreenW = 240;
 constexpr int kScreenH = 288;  // 縦長 (16ドットのマスで 15x18)
 
-// 15bit カラー (GBA と同じ RGB555: 0bbbbbgggggrrrrr)。最上位ビットは「透明」の印に使う。
+// 15bit カラー (RGB555: 0bbbbbgggggrrrrr)。最上位ビットは「透明」の印に使う。
 using Color = uint16_t;
 constexpr Color kClear = 0x8000;
 
@@ -20,7 +20,7 @@ constexpr Color rgb(int r, int g, int b) {
     return static_cast<Color>(((b >> 3) << 10) | ((g >> 3) << 5) | (r >> 3));
 }
 constexpr Color hex(uint32_t c) { return rgb((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF); }
-// 2色を t/16 の割合で混ぜる (GBA のアルファブレンドと同じ 16 段階)
+// 2色を t/16 の割合で混ぜる (16 段階)
 Color mix(Color a, Color b, int t16);
 
 // 16色パレット ('0'..'9','a'..'f' で引く)
@@ -62,7 +62,7 @@ public:
 
     void blit(const Sprite& sp, int x, int y, const BlitOpts& o = {});
 
-    // UTF-8 文字列を 8x8 フォントで描く。'\n' で改行。shadow を指定すると右下に影 (エメラルド風)。
+    // UTF-8 文字列を 8x8 フォントで描く。'\n' で改行。shadow を指定すると右下に影。
     int text(int x, int y, std::string_view utf8, Color fg, Color shadow = kClear, int lineHeight = 12);
     // 拡大文字 (時計など)。scale 倍のドットで描く。
     int bigText(int x, int y, std::string_view utf8, Color fg, Color shadow, int scale);

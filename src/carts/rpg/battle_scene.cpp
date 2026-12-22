@@ -1,4 +1,4 @@
-// バトル画面: エメラルド風の ターンせい バトル
+// バトル画面: ターンせい バトル
 #include <algorithm>
 #include <cmath>
 #include <deque>

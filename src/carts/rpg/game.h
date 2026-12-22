@@ -62,7 +62,7 @@ struct Options {
     int battle = 0;    // バトルの えんしゅつ 0 ふつう / 1 はやい
     int run = 0;       // 1 = いつも はしる (B で あるく)
     int mate = 1;      // つれあるき
-    int autosave = 1;  // オートレポート
+    int autosave = 1;  // オートにっき
     int bgm = 3, se = 3;  // おとの おおきさ 0〜3
 };
 
@@ -140,7 +140,7 @@ struct GameState {
 };
 
 constexpr const char* kSaveKey = "yaoyorozu.save";
-constexpr const char* kAutoKey = "yaoyorozu.auto";  // オートレポート (じぶんで かいた レポートは うわがき しない)
+constexpr const char* kAutoKey = "yaoyorozu.auto";  // オートにっき (じぶんで つけた たびにっきは うわがき しない)
 
 bool hasSave(Console& c);
 bool loadGame(Console& c, GameState& out, const char* key = kSaveKey);
