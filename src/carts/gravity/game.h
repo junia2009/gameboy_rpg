@@ -15,6 +15,7 @@ struct Pair { int a=0,b=0; };
 enum class Phase { Falling, Settling, Flash, Over };
 
 struct Game {
+    static constexpr int kFlashFrames=16;
     std::array<int,100> board{};
     std::array<bool,100> marked{};
     Point pivot{}, arm{};

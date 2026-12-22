@@ -1,5 +1,5 @@
 #include "../../platform/native/cart_test.h"
-#include "game.h"
+#include "visuals.h"
 
 namespace uri::gravity {
 namespace {
@@ -44,14 +44,25 @@ void run(test::Context& ctx) {
     cascade.energy=0;
     for (int i:{90,91,92,82}) cascade.board[i]=1;
     for (int i:{80,81,72,93}) cascade.board[i]=2;
-    for (int i=0;i<60;++i) cascade.tick();
+    artwork::Effects fx;
+    for (int i=0;i<60;++i) {
+        fx.advance();
+        if (cascade.phase==Phase::Flash && cascade.clock==Game::kFlashFrames-1) {
+            fx.capture(cascade);
+            check(std::count(fx.debris.begin(),fx.debris.end(),cascade.chain)==4,"particle colors");
+        }
+        cascade.tick();
+    }
+    check(fx.burst>0,"missing chain burst");
+    for (int i=0;i<24;++i) fx.advance();
+    check(fx.burst==0,"particle lifetime");
     check(cascade.score==200 && cascade.chain==2 && cascade.energy==10,"two chains");
     for (int cell:cascade.board) check(!cell,"all clear");
 
     if (!ctx.bootCart("GRAVITY SHIFT")) return;
     ctx.shot("01_title");
     ctx.play({{kA,2,8,nullptr},{kSelect,2,5,nullptr},{kRight,2,4,nullptr},
-              {kA,2,3,nullptr},{kDown,10,2,"02_play"},{kR,2,36,"03_left"},
+              {kA,2,3,nullptr},{kDown,10,2,"02_play"},{kR,2,10,"03_sweep"},{0,0,26,"03_left"},
               {kStart,2,30,"04_pause"},{kStart,2,3,nullptr},{kL,2,40,"05_down"}});
 }
 URI_CART_TEST("gravity",run);

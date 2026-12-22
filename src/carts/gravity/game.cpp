@@ -130,7 +130,7 @@ void Game::tick(bool fast) {
             held=false;
             spawn(std::exchange(next,generate()));
         }
-    } else if (phase==Phase::Flash && clock>=16) {
+    } else if (phase==Phase::Flash && clock>=kFlashFrames) {
         for (int i=0;i<100;++i) if (marked[i]) board[i]=0;
         clock=0;
         phase=Phase::Settling;
