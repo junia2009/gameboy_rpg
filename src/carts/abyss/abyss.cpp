@@ -2,7 +2,7 @@
 #include "../../core/console.h"
 #include "waters.h"
 #include "tides.h"
-#include "forest.h"
+#include "canopy.h"
 #include <cstdio>
 
 namespace uri::abyss {
@@ -64,7 +64,10 @@ const Song abyssal{76,true,{
 const Song echo{93,true,{
     "@1 v6 q6 o5 l8 a r e a b4 r4 | g r e g a4 e4 | d f a >c <b4 g4 | a4 e d c2",
     "@5 v9 o2 l2 a e g d f c e a"}};
-enum class Page { Title, Dive, Album, Pause, Dock, Report, Notes };
+const Song homeward{82,true,{
+    "@1 v6 q7 o5 l8 c e g >c <b4 g4 | a g e d c2 | f a >c e d4 c4 | <g e d e c2",
+    "@5 v8 o2 l2 c g a e f c g c"}};
+enum class Page { Dawn, Title, Dive, Album, Pause, Dock, Report, Notes };
 class Voyage final : public Scene {
     Page page=Page::Title, back=Page::Title;
     Log log;
@@ -72,6 +75,25 @@ class Voyage final : public Scene {
     Survey survey;
     Laboratory lab;
     Forest forest;
+    Canopy canopy;
+    int ending=0;
+    void launch(bool direct) {
+        d.launch(log);
+        lab=Laboratory{log.lab};
+        forest=Forest{log.forest};
+        canopy=Canopy{log.roots};
+        survey=Survey{direct?3:log.phase};
+        toast=0;
+        page=Page::Dive;
+        if(direct) {
+            d.x=100;
+            d.depth=d.deepest=540;
+            lab.room=2; lab.x=190;
+            forest.x=698;
+            forest.y=180;
+            canopy.enter();
+        }
+    }
     bool dockable() const {
         return survey.phase==3 && survey.close(d) && !d.returning && (survey.done || (log.tides&8));
     }
@@ -80,6 +102,7 @@ class Voyage final : public Scene {
     void finish(Console& c) {
         previousLimit=log.limit();
         rescued=d.oxygen==0;
+        bool finale=!rescued && canopy.roots==3 && canopy.visited;
         fresh=rescued?0:d.scans&~log.found;
         if (!rescued) {
             fresh|=(d.rare&~log.rare)<<count;
@@ -88,6 +111,7 @@ class Voyage final : public Scene {
             log.phase=before!=log.forecasts()?3:(survey.phase+1)%log.forecasts();
             log.lab=lab.stage;
             log.forest=forest.found;
+            log.roots=canopy.roots;
             if(log.lab && log.forest<3 && survey.phase==3) log.phase=3;
             log.notes=d.notes;
             log.rare|=d.rare;
@@ -96,8 +120,9 @@ class Voyage final : public Scene {
             log.deepest=std::max(log.deepest,d.deepest);
             c.saveData(key,log.encode());
         }
-        page=Page::Report;
-        c.audio().playMusic(&tide);
+        ending=0;
+        page=finale?Page::Dawn:Page::Report;
+        c.audio().playMusic(finale?&homeward:&tide);
         c.audio().play(rescued?sfx::buzz():sfx::loadDone());
     }
 public:
@@ -108,6 +133,14 @@ public:
     void update(Console& c) override {
         auto& in=c.input();
         if (page!=Page::Pause && page!=Page::Album) t=(t+1)%100000;
+        if(page==Page::Dawn) {
+            ending=(ending<12000?ending+1:340);
+            if(in.pressed(kA|kStart|kB)) {
+                if(ending<340) ending=340;
+                else { page=Page::Report; c.audio().playMusic(&tide); }
+            }
+            return;
+        }
         if (page==Page::Notes) {
             if (in.pressed(kB|kR)) { page=back; return; }
             if (in.repeat(kRight|kDown)) entry=(entry+1)%behaviorCount;
@@ -137,10 +170,41 @@ public:
             if (in.repeat(kLeft|kUp)) index=(index+count+mysteryCount-1)%(count+mysteryCount);
             return;
         }
+        if(page==Page::Dive && canopy.inside) {
+            if(canopy.book) {
+                if(in.pressed(kB|kSelect)) canopy.book=false;
+                else if(in.pressed(kLeft|kRight)) canopy.entry=(canopy.entry+(in.pressed(kLeft)?2:1))%3;
+                return;
+            }
+            if(in.pressed(kSelect)) {
+                canopy.book=true;
+                canopy.entry=std::max(0,canopy.roots-1);
+                return;
+            }
+            if(in.pressed(kStart|kR)) {
+                canopy.inside=false;
+                d.returning=in.pressed(kR);
+                forest.inside=!d.returning;
+                c.audio().playMusic(d.returning?&tide:&abyssal);
+                return;
+            }
+            if(in.pressed(kB) && d.battery>0) d.light=!d.light;
+            if(d.light && --d.battery<=0) d.light=false;
+            if(--d.oxygen<=0) { canopy.inside=false; finish(c); return; }
+            int result=canopy.step(in,d.light);
+            if(result) c.audio().play(result==1?sfx::confirm():sfx::loadDone());
+            return;
+        }
         if(page==Page::Dive && forest.inside) {
             if(forest.book) {
                 if(in.pressed(kSelect|kB)) forest.book=false;
                 else if(in.pressed(kLeft|kRight)) forest.entry=(forest.entry+(in.pressed(kLeft)?2:1))%3;
+                return;
+            }
+            if(forest.found==3 && forest.near(2) && in.pressed(kL)) {
+                forest.inside=false;
+                canopy.enter();
+                c.audio().playMusic(&echo);
                 return;
             }
             if(in.pressed(kSelect)) {
@@ -192,6 +256,11 @@ public:
         }
         if (in.pressed(kSelect)) { back=page; page=Page::Album; return; }
         if (page==Page::Title || page==Page::Report) {
+            if(log.forest==3 && in.pressed(kUp)) {
+                launch(true);
+                c.audio().playMusic(&echo);
+                return;
+            }
             if(in.pressed(kLeft|kRight)) {
                 log.phase=(log.phase+log.forecasts()+(in.pressed(kRight)?1:-1))%log.forecasts();
                 c.audio().play(sfx::confirm());
@@ -202,7 +271,7 @@ public:
                 if (page==Page::Title) c.goToMenu();
                 else page=Page::Title;
             } else if (in.pressed(kA|kStart)) {
-                d.launch(log); lab=Laboratory{log.lab}; forest=Forest{log.forest}; survey=Survey{log.phase}; toast=0; page=Page::Dive;
+                launch(false);
                 c.audio().play(sfx::confirm());
             }
             return;
@@ -294,6 +363,7 @@ public:
             return;
         }
         if (page==Page::Dock) { sea(s,390,t); equipment(s,log,slot); return; }
+        if(page==Page::Dawn) { Canopy::dawn(s,ending); return; }
         if (page==Page::Title) {
             sea(s,250,t,0,log.phase);
             auto& f=tides[log.phase];
@@ -308,6 +378,7 @@ public:
             } else center(s,86,saved?f.record:f.hint,ice);
             Survey{log.phase}.paint(s,120,148,t,true,saved?240:0);
             std::snprintf(b,sizeof b,"%s TIDES %d/4    %s",saved?"★":"?",std::popcount(unsigned(log.tides)),track<0?"SELECT ずかん":"ついせきちゅう");
+            if(log.forest==3) std::snprintf(b,sizeof b,"↑ しまがめの もり  %d/3 %s",log.roots,log.roots==3?"★":"");
             center(s,201,b,f.color);
             s.roundRect(16,219,208,55,navy,blue);
             std::snprintf(b,sizeof b,"LOG %02d/24    MAX %04dm",log.total(),log.deepest);
@@ -346,7 +417,10 @@ public:
             sea(s,0,t,0,log.phase);
             center(s,35,rescued?"RESCUED":log.complete()?"COMPLETE":"SURFACED",ice,2);
             auto& f=tides[log.phase];
-            if(!rescued && lab.stage==3 && survey.phase==3) {
+            if(!rescued && log.forest==3) {
+                std::snprintf(b,sizeof b,"↑ しまがめの もり %d/3 %s",log.roots,log.roots==3?"★":"");
+                center(s,68,b,ice);
+            } else if(!rescued && lab.stage==3 && survey.phase==3) {
                 std::snprintf(b,sizeof b,"さかさのもり %d/3   %s",log.forest,log.forest?"ほぞんしたよ":"ラボの おくへ");
                 center(s,68,b,ice);
             } else if(!rescued && lab.stage && survey.phase==3) {
@@ -377,6 +451,7 @@ public:
             center(s,245,b,gold);
             return;
         }
+        if(canopy.inside) { canopy.draw(s,d); return; }
         if(forest.inside) { forest.draw(s,d); return; }
         if(lab.inside) { lab.draw(s,d,t); return; }
         if (d.cave.id>=0) { cavernView(s,d); return; }

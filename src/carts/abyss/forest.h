@@ -56,11 +56,14 @@ struct Forest {
     }
     const char* hint(bool light) const {
         if(flash) return notes[found-1];
-        if(found==3) return "もりの ひみつを きろく！ R きかん";
+        if(found==3 && near(2)) return "L しまがめの せなかへ";
+        if(found==3 && x>=750) return "← しまがめの もとへ";
+        if(found==3 && x>646) return y<180?"↓ しまがめの もとへ":"↑ しまがめの もとへ";
         for(int i=0;i<found;++i) if(x<walls[i]+24 && x>walls[i]-108) {
             if(std::abs(y-gap[i])>19) return y>gap[i]?"↑ ねの すきまへ":"↓ ねの すきまへ";
             return "→ ねの あいだを ぬけよう";
         }
+        if(found==3) return "→ しまがめの もとへ";
         if(!near(found)) {
             if(std::abs(x-tx[found])>=52) return x<tx[found]?"→ ひかりを おって":"← ひかりの もとへ";
             return y<ty[found]?"↓ ちかづこう":"↑ ちかづこう";
