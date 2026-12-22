@@ -78,16 +78,21 @@ public:
             if(in.pressed(kB)) { paused=false; title=true; c.audio().playMusic(&theme); }
             return;
         }
+        bool maxBefore=g.powered();
         Event event=g.tick(in);
         auto& sound=c.audio();
+        if(!maxBefore && g.powered())
+            sound.play({{0,{1,530,830,.085f,.13f,Wave::Pulse12}}});
         if(event==Perfect || event==Contact) {
             bool clean=event==Perfect;
-            float freq=clean?890.f:g.shot.kind==Slice?340.f:g.shot.incoming?440.f:620.f;
+            float freq=g.powerHit?430.f:clean?890.f:g.shot.kind==Slice?340.f:g.shot.incoming?440.f:620.f;
             sound.play({{0,{0,freq,110,.085f,.37f,Wave::Pulse25}},
                         {0,{2,1800,180,.06f,.15f,Wave::Noise}}});
-            if(clean) sound.play({{2,{1,1070,1770,.13f,.22f,Wave::Pulse12}}});
+            if(g.powerHit) sound.play({{0,{1,240,52,.18f,.49f,Wave::Triangle}},
+                                       {3,{2,2100,230,.12f,.21f,Wave::Noise}}});
             if(g.friendly()) records.save(c,mode,g.longest);
-            if(clean) sound.play({{0,{1,196,55,.19f,.46f,Wave::Triangle}}});
+            if(clean) sound.play({{0,{1,196,55,.09f,.46f,Wave::Triangle}},
+                                  {4,{1,1070,1570,.09f,.15f,Wave::Pulse12}}});
         } else if(event==Fault || event==Let) sound.play(event==Fault?sfx::buzz():sfx::cursor());
         else if(event==Bounce) sound.play({{0,{1,270,110,.065f,.23f,Wave::Triangle}}});
         else if(event==Leap) sound.play({{0,{2,1000,150,.16f,.1f,Wave::Noise}}});
@@ -146,9 +151,11 @@ public:
             } else if(!g.shot.incoming && g.shot.age<21) msg=g.just?"JUST!":g.service?"SERVE":shots[g.shot.kind];
             else if(g.incoming()) {
                 int eta=g.untilHit();
-                if(eta<=32 && !g.reachable()) msg=g.contact().x<g.me.x?"← MOVE":"MOVE →";
-                else if(eta<=8) msg=g.contact().z>28?"SMASH!":"HIT!";
-                else if(eta<=32) msg=g.buffer?"SET":"READY";
+                if(g.loading && eta<=Match::prepare && !g.reachable()) msg="MOVE!";
+                else if(eta<=Match::prepare && !g.reachable()) msg=g.contact().x<g.me.x?"← MOVE":"MOVE →";
+                else if(g.powered()) msg="POWER";
+                else if(eta<=Match::sweet) msg=g.contact().z>28?"SMASH!":"HIT!";
+                else if(eta<=Match::prepare) msg=g.buffer?"SET":"READY";
                 else if(g.miss) msg="EARLY";
             }
             if(*msg) {
@@ -164,9 +171,10 @@ public:
             else if(g.serving && g.duel()) guide=g.cpuServe()?"ワンバウンドで かえそう":"ひかる わくを ねらって A";
             else if(g.serving) guide="A で はじめる";
             else if(g.incoming() && g.service && g.shot.age<=g.shot.duration) guide="ワンバウンドで かえそう";
-            else if(g.charge>=22) guide="POWER READY";
+            else if(g.loading && g.untilHit()<=Match::prepare && !g.reachable()) guide="A を はなして いどう";
+            else if(g.planted) guide="← → コース  ↑ ふかく  ↓ みじかく";
             else if(g.buffer) guide="← → ねらう  ↑ ふかく  ↓ みじかく";
-            else if(g.incoming()) guide="わ が ちいさく なったら A";
+            else if(g.incoming()) guide="A ながおしで ためうち";
             center(s,264,guide,mint);
             center(s,277,"START ポーズ   SELECT ヘルプ",sky);
             if(paused || (g.over && !g.wait)) {
@@ -183,7 +191,7 @@ public:
             s.roundRect(6,22,228,245,ink,lime);
             center(s,36,rules?"← RULES →":"← HOW TO →",lime,2);
             const char* scoring[]={"シングルス 1セットマッチ","サーブは ななめの わくへ","ラインに ふれたら イン","フォルト 2かいで しってん","レシーブは ワンバウンド","そのあとは ボレー OK","2バウンドで しってん","0  15  30  40  ゲーム","40-40 は 2てんさで かち","6-6 は 7てん タイブレーク"};
-            const char* labels[]={"サーブは ひかる わくに A","A スピン    B スライス","A + B   ロブ","R ためて A で きょうだ","L  ダイビング","↓ みじかく   ↑ ふかく","＋ は ちゃくち  わ は だてん","HIT! で おすと ジャスト","たかい たまは スマッシュ","1きゅうごとに A か B を おす"};
+            const char* labels[]={"サーブは ひかる わくに A","A スピン    B スライス","A + B   ロブ","A ながおしで とまって ためる","L  ダイビング","↓ みじかく   ↑ ふかく","＋ は ちゃくち  わ は だてん","HIT! で おすと ジャスト","たかい たまは スマッシュ","1きゅうごとに A か B を おす"};
             for(int j=0;j<10;++j) center(s,68+j*16,rules?scoring[j]:labels[j],j%2?mint:white);
             center(s,241,"← → ページ    B もどる",lime);
         }
