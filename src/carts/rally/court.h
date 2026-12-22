@@ -25,10 +25,10 @@ inline int height(Ball p) { return Y(p.y)-int(p.z*(.86f+.0018f*p.y)); }
 inline void stripe(Screen& s,int y,int half,Color c) {
     s.hline(X(-half,y),Y(y),X(half,y)-X(-half,y)+1,c);
 }
-inline void court(Screen& s,int t,int style) {
-    s.gradientV(0,0,240,84,violet,hex(0xff8b69));
-    oval(s,175,48,24,24,hex(0xffcd77));
-    for(int i=0;i<6;++i) s.hline(149,49+i*4,54,hex(0xfa8974));
+inline void court(Screen& s,int t,int style,bool final=false,bool cheering=false) {
+    s.gradientV(0,0,240,84,final?ink:violet,final?violet:hex(0xff8b69));
+    oval(s,175,48,final?12:24,final?12:24,final?white:hex(0xffcd77));
+    if(!final) for(int i=0;i<6;++i) s.hline(149,49+i*4,54,hex(0xfa8974));
     for(int i=0;i<34;++i) {
         int x=i*8,h=5+i*71%29;
         s.fillRect(x,69-h,8,h,hex(0x49397a));
@@ -45,16 +45,21 @@ inline void court(Screen& s,int t,int style) {
     for(int j=0;j<3;++j) for(int i=0;i<48;++i) {
         int v=(i*13+j*31)%17;
         Color fans[]={peach,mint,violet,pink,sky};
-        s.fillRect(i*5+j%2,65+j*5-((t/9+v)%23==0),3,3,fans[v%5]);
+        s.fillRect(i*5+j%2,65+j*5-(cheering?(t/3+v)%5:((t/9+v)%23==0)),3,3,fans[v%5]);
     }
     s.fillRect(0,78,240,10,hex(0x18224b));
-    for(int i:{0,3}) s.text(i*60+13,79,"RUSH",i%2?lime:mint);
+    for(int i:{0,3}) s.text(i*60+8,79,final?"FINAL":"RUSH",final?peach:i%2?lime:mint);
     s.gradientV(0,88,240,200,hex(0x185480),hex(0x092457));
     Color surface[]={hex(0x146dc6),hex(0x118c86),hex(0xc06047)};
     for(int y=-110;y<=110;++y) {
         Color col=mix(surface[style%3],ink,(y+110)/45);
+        if(style==Grass && (y+110)/18%2) col=mix(col,white,1);
         int w=X(88,y)-120;
         s.fillRect(120-w,Y(y),2*w+1,Y(y+1)-Y(y)+1,col);
+    }
+    if(style==Clay) for(int i=0;i<150;++i) {
+        int v=i*53%210-105;
+        s.pset(X(i*37%165-82,v),Y(v),hex(0xd67c56));
     }
     for(int y=-110;y<110;++y) for(int x:{-88,-76,76,88})
         line(s,X(x,y),Y(y),X(x,y+1),Y(y+1),white,y>30?2:1);
@@ -130,7 +135,7 @@ inline void athlete(Screen& s,Player p,bool cpu,int t,int dive,Color jersey,bool
     s.fillRect(x-2*u-1,head+1,4*u+2,2,white);
 }
 inline void action(Screen& s,const Match& g,int t) {
-    court(s,t,g.rival);
+    court(s,t,g.surface,g.finalCourt,g.wait && (g.gameWon || g.lastWon));
     int x=X(g.me.x,g.me.y),y=Y(g.me.y);
     if(g.mode==Target && !g.over) {
         int a=X(g.targetX(),g.targetY()),b=Y(g.targetY());
@@ -202,7 +207,7 @@ inline void action(Screen& s,const Match& g,int t) {
     if(g.incoming() && p.z>6)
         for(int row=b+6;row<floor;row+=4) s.hline(a,row,2,sky);
     oval(s,a,floor,p.z>22?4:6,2,ink);
-    Color c=g.powerHit?peach:g.just?lime:g.shot.kind==Slice?pink:g.shot.kind==Lob?white:mint;
+    Color c=g.shot.kind==Drop?hex(0xf0abff):g.powerHit?peach:g.just?lime:g.shot.kind==Slice?pink:g.shot.kind==Lob?white:mint;
     if(!g.serving) for(int i=g.just || g.powerHit?6:3;i>=0;--i) {
         auto q=g.trail[i];
         oval(s,X(q.x,q.y),height(q),i<3?3:2,i<3?3:2,mix(ink,c,15-i*2));
