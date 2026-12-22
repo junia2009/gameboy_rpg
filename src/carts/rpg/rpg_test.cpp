@@ -577,7 +577,7 @@ void run(Context& ctx) {
             {kTrainerMizuki, "かんぬしの ミズキ"}, {kTrainerHomura, "かじやの ホムラ"}, {kTrainerHidane, "まがつしゅうの したっぱ"},
             {kTrainerMinamo2, "ミナモ"}, {kTrainerMinamo2 + 2, "ミナモ"}, {kTrainerRaizou, "たいこうちの ライゾウ"}};
         for (const auto& t : ids)
-            if (trainerDef(t.id).name != t.name) ctx.fail("trainer id mismatch: " + std::to_string(t.id));
+            if (std::string_view(trainerDef(t.id).name) != t.name) ctx.fail("trainer id mismatch: " + std::to_string(t.id));
         GameState g;
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
@@ -635,6 +635,63 @@ void run(Context& ctx) {
         for (int i = 0; i < 8; ++i) ctx.play({{kB, 2, 40, nullptr}});
         ctx.play({{kStart, 2, 20, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, nullptr},
                   {kA, 2, 30, "o3_card"}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
+    }
+
+    // --- だい3しょう: くろがね こうざん → たたらの まち → かねの しるし ---
+    {
+        if (std::string_view(trainerDef(kTrainerMukuro).name) != "まがつしゅう かんぶの ムクロ") ctx.fail("mukuro id");
+        if (std::string_view(trainerDef(kTrainerKanae).name) != "たたらしの カナエ") ctx.fail("kanae id");
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.own(SpeciesId::Honoko);
+        g.party = {makeChibi(SpeciesId::Ukanobi, 50), makeChibi(SpeciesId::Haniyasu, 50)};
+        for (int i = 0; i <= kTrainerRaizou; ++i) g.beaten.set(static_cast<size_t>(i));
+        auto at = [&](MapId m, int x, int y, Dir d) {
+            GameState t = g;
+            t.map = m;
+            t.x = x;
+            t.y = y;
+            t.dir = d;
+            ctx.console.goTo(makeField(t, false), 1);
+            ctx.play({{0, 0, 40, nullptr}});
+        };
+        auto fight = [&](const char* name) {
+            for (int i = 0; i < 24 && !inBattle(ctx); ++i) ctx.play({{kA, 2, 50, nullptr}});
+            ctx.play({{0, 0, 120, nullptr}});
+            if (!inBattle(ctx)) {
+                ctx.fail(std::string(name) + ": battle did not start");
+                return;
+            }
+            for (int i = 0; i < 150 && inBattle(ctx); ++i) ctx.play({{static_cast<uint16_t>((i % 6 == 5) ? kB : kA), 2, 50, nullptr}});
+            if (inBattle(ctx)) ctx.fail(std::string(name) + ": battle did not end");
+            ctx.play({{0, 0, 60, nullptr}});
+        };
+        at(MapId::Narukami, 20, 10, Dir::Right);
+        ctx.play({{kRight, 70, 100, "q0_mine_entry"}});
+        at(MapId::Mine, 8, 10, Dir::Right);
+        ctx.play({{0, 0, 10, "q1_mine_west"}});
+        at(MapId::Mine, 18, 13, Dir::Right);
+        ctx.play({{0, 0, 10, "q2_mine_east"}});
+        for (int i = 27; i <= 30; ++i) g.beaten.set(static_cast<size_t>(i));
+        at(MapId::Mine, 14, 5, Dir::Up);
+        ctx.play({{0, 0, 10, "q3_mukuro"}, {kUp, 16, 40, nullptr}});
+        fight("mukuro");
+        ctx.play({{0, 0, 30, "q4_after_mukuro"}});
+        ctx.play(Context::spamA(4, 50, nullptr));
+        ctx.play({{kUp, 70, 120, "q5_tatara"}});
+        at(MapId::Tatara, 12, 12, Dir::Down);
+        ctx.play({{0, 0, 10, "q6_tatara_mid"}});
+        at(MapId::MetalTrial, 4, 6, Dir::Up);
+        ctx.play({{0, 0, 10, "q7_metal_trial"}, {kUp, 16, 40, nullptr}});
+        fight("tonten");
+        ctx.play(Context::spamA(3, 50, nullptr));
+        ctx.play({{kUp, 16, 10, nullptr}, {kUp, 16, 40, nullptr}});
+        fight("akane");
+        ctx.play(Context::spamA(3, 50, nullptr));
+        ctx.play({{kUp, 2, 20, "q8_kanae"}, {kA, 2, 60, nullptr}});
+        fight("kanae");
+        ctx.play({{0, 0, 60, "q9_kanae_after"}});
     }
 
     // --- ちびがみの おやしろ (3かしょ おなじ みため) ---

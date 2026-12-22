@@ -511,7 +511,7 @@ private:
 
     void checkEncounter(Console& c) {
         const char here = tile(player_.x, player_.y);
-        if (map_->encounters.empty() || (here != '"' && here != 'Q') || !g_.partyAlive()) return;
+        if (map_->encounters.empty() || (here != '"' && here != 'Q' && here != 'g') || !g_.partyAlive()) return;
         if (rand() % 100 >= 12) return;
         int total = 0;
         for (const auto& e : map_->encounters) total += e.weight;

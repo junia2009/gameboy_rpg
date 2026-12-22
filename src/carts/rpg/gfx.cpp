@@ -299,6 +299,16 @@ Pal personPal(Look look) {
             hair = hex(0x282020); shirt = hex(0xE07038); shirtS = hex(0xB85020); pants = hex(0x5A4030);
             pantsS = hex(0x403020); shoes = hex(0x302018);
             break;
+        case Look::Miner:
+            skin = hex(0xE0A878); skinS = hex(0xB88050); hat = hex(0xF8C830); band = hex(0xB08818);
+            hair = hex(0x302820); shirt = hex(0x6878A0); shirtS = hex(0x505C80); pants = hex(0x584838);
+            pantsS = hex(0x403428); shoes = hex(0x302018);
+            break;
+        case Look::Kanbu:
+            skin = hex(0xE8C0A0); skinS = hex(0xC09878); hat = hex(0x201828); band = hex(0xE0B030);
+            hair = hex(0xD8D8E0); shirt = hex(0x683878); shirtS = hex(0x482858); pants = hex(0x281828);
+            pantsS = hex(0x181018); shoes = hex(0x101010);
+            break;
         case Look::Count: break;
     }
     return {kClear, out, skin, skinS, hair, hat, band, shirt, shirtS, pants, pantsS, kClear, shoes, kClear, kClear, kClear};
@@ -315,7 +325,7 @@ const std::array<std::array<Sprite, 6>, static_cast<size_t>(Look::Count)>& perso
             const Rows* up = &kHairUp;
             const Rows* side = &kHairSide;
             if (look == Look::Hero || look == Look::Merchant || look == Look::Hiker || look == Look::Magatsu ||
-                look == Look::Smith) {
+                look == Look::Smith || look == Look::Miner || look == Look::Kanbu) {
                 down = &kHatDown; up = &kHatUp; side = &kHatSide;
             }
             if (look == Look::Obaba) { down = &kBunDown; up = &kBunUp; side = &kBunSide; }
@@ -626,6 +636,94 @@ Sprite tileLava(int f) {
     return c.sp;
 }
 
+// --- こうざん
+Sprite tileMineFloor() {
+    Canvas c(hex(0x4A4048));
+    for (int y = 0; y < 16; ++y)
+        for (int x = 0; x < 16; ++x) {
+            const uint32_t h = tileHash(x, y, 3) % 21;
+            if (h == 0) c.p(x, y, hex(0x342C34));
+            else if (h == 1) c.p(x, y, hex(0x5E545C));
+        }
+    return c.sp;
+}
+Sprite tileOreGravel() {
+    Sprite s = tileMineFloor();
+    Canvas c(kClear);
+    c.sp = s;
+    const Pal pal = {kClear, hex(0x241C24), hex(0x6A6068), hex(0x8A8088), hex(0xD0A040), hex(0xF8E070)};
+    c.art(0, 0, {
+        "................",
+        ".12......12.....",
+        "1342....1332....",
+        ".11......11.....",
+        ".....12.....12..",
+        "....1532...1342.",
+        ".....11.....11..",
+        ".12.............",
+        "1332.....12.....",
+        ".11.....1342..12",
+        "........ .11.1332",
+        "...12.........11.",
+        "..1342...12......",
+        "...11...1532.....",
+        ".........11......",
+        "................",
+    }, pal);
+    return c.sp;
+}
+Sprite tileRail(bool vertical) {
+    Sprite s = tileMineFloor();
+    Canvas c(kClear);
+    c.sp = s;
+    if (vertical) {
+        for (int y = 0; y < 16; ++y)
+            if (y % 4 == 1) c.rect(2, y, 12, 2, hex(0x6A4830));
+        for (int y = 0; y < 16; ++y) {
+            c.p(4, y, hex(0xA8A8B8));
+            c.p(5, y, hex(0x686878));
+            c.p(10, y, hex(0xA8A8B8));
+            c.p(11, y, hex(0x686878));
+        }
+        return c.sp;
+    }
+    for (int x = 0; x < 16; ++x) {
+        if (x % 4 == 1) c.rect(x, 2, 2, 12, hex(0x6A4830));
+    }
+    for (int x = 0; x < 16; ++x) {
+        c.p(x, 4, hex(0xA8A8B8));
+        c.p(x, 5, hex(0x686878));
+        c.p(x, 10, hex(0xA8A8B8));
+        c.p(x, 11, hex(0x686878));
+    }
+    return c.sp;
+}
+Sprite tileCrystal() {
+    Sprite s = tileMineFloor();
+    Canvas c(kClear);
+    c.sp = s;
+    const Pal pal = {kClear, hex(0x182030), hex(0x4878C8), hex(0x78B0F0), hex(0xD0F0FF), hex(0x302830)};
+    c.art(0, 0, {
+        "................",
+        "......1.........",
+        ".....141........",
+        ".....1431...1...",
+        "..1..1431..141..",
+        ".141.14321.1431.",
+        ".1431143211.4321",
+        ".14321432113321.",
+        ".1432143211321..",
+        "..132143211321..",
+        "..13214321.321..",
+        "..1321332113321.",
+        ".55132132113215.",
+        "5555511111111555",
+        ".55555555555555.",
+        "................",
+    }, pal);
+    return c.sp;
+}
+
 // --- 室内
 Sprite tileWall(bool window) {
     Canvas c(hex(0xF0E2C0));
@@ -811,7 +909,7 @@ Sprite tileHearth() {
 struct TileSet {
     Sprite grass[2], tallGrass, path, flowers[2], tree, water[4], paddy[2], fence, ledge, rock, bridge;
     Sprite wall, wallWindow, floor, tatami, mat, table, chest, plant, futon, hearth;
-    Sprite ash, cinder, cliff, lava[4];
+    Sprite ash, cinder, cliff, lava[4], mine, ore, rail, railV, crystal;
 };
 
 const TileSet& tiles() {
@@ -835,6 +933,11 @@ const TileSet& tiles() {
         s.cinder = tileCinder();
         s.cliff = tileCliff();
         for (int i = 0; i < 4; ++i) s.lava[i] = tileLava(i);
+        s.mine = tileMineFloor();
+        s.ore = tileOreGravel();
+        s.rail = tileRail(false);
+        s.railV = tileRail(true);
+        s.crystal = tileCrystal();
         s.wall = tileWall(false);
         s.wallWindow = tileWall(true);
         s.floor = tileFloor();
@@ -894,7 +997,7 @@ bool tileSolid(char t) {
     switch (t) {
         case 'T': case '~': case '=': case '#': case 'o': case 'O': case '_':
         case 'w': case 'W': case 'k': case 'b': case 'p': case 'h': case 'u': case 'x': case ' ':
-        case 'R': case 'L':
+        case 'R': case 'L': case 'U':
             return true;
         default:
             return false;
@@ -923,6 +1026,11 @@ void drawTile(Screen& s, char t, int x, int y, uint32_t frame) {
         case 'Q': sp = &ts.cinder; break;
         case 'R': sp = &ts.cliff; break;
         case 'L': sp = &ts.lava[(frame / 20) & 3]; break;
+        case 'n': sp = &ts.mine; break;
+        case 'g': sp = &ts.ore; break;
+        case 'Y': sp = &ts.rail; break;
+        case 'V': sp = &ts.railV; break;
+        case 'U': sp = &ts.crystal; break;
         case 'w': sp = &ts.wall; break;
         case 'W': sp = &ts.wallWindow; break;
         case 'f': sp = &ts.floor; break;

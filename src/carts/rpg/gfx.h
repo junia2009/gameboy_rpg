@@ -23,6 +23,8 @@ enum class Look : int {
     Hiker,      // やまがえりの おじさん (かさ)
     Magatsu,    // まがつしゅう (くろい はおりと かさ)
     Smith,      // かじや (はちまき)
+    Miner,      // こうざんの ひと (きいろい かぶと)
+    Kanbu,      // まがつしゅうの かんぶ (むらさきの はおり)
     Count,
 };
 
@@ -43,6 +45,7 @@ void drawPortrait(Screen& s, Look look, int x, int y, int scale);
 //   '=' たんぼ  '#' さく  '_' だんさ(下にだけ飛び降りられる)  'o' いし  'O' がけくずれの いわ (fieldTile で きえる)  'H' はし
 //   'w' かべ  'W' まど付きのかべ  'f' ゆか  't' たたみ  'm' でぐちマット
 //   'k' ちゃぶだい  'b' たんす  'p' はちうえ  'u' ふとん  'h' いろり  'x' やみ
+//   'n' こうざんの ゆか  'g' こうせきの じゃり (やせいが でる)  'Y' レール (よこ)  'V' レール (たて)  'U' すいしょう
 //   'r' はいの じめん  'Q' くすぶる はいち (やせいが でる)  'R' いわかべ  'L' ようがん
 //   ' ' (マップ外)
 void drawTile(Screen& s, char tile, int x, int y, uint32_t frame);

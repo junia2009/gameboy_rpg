@@ -617,7 +617,11 @@ Talk talkNarukamiElder(GameState& g) {
 Talk talkDrumKid(GameState&) {
     return {"ライゾウさんの いかずちは\nみずと かぜに よく きくよ！", "つちの ちびがみなら\nへっちゃら かもね。"};
 }
-Talk readEastRoad(GameState&) { return {"→ ひがし くろがね こうざん", "…いまは まだ みちが ふさがっている。"}; }
+Talk readEastRoad(GameState&) { return {"→ ひがし くろがね こうざん", "その さき たたらの まち"}; }
+Talk talkMineGuard(GameState&) {
+    return {"この さきは くろがね こうざん。\nあぶないから とおせないよ。", "ライゾウさんに みとめられた\nつよい ひと なら べつ だけど…"};
+}
+bool showMineGuard(const GameState& g) { return !g.beat(kTrainerRaizou); }
 
 MapDef makeNarukami() {
     MapDef m;
@@ -635,8 +639,8 @@ MapDef makeNarukami() {
         "TT.....:....::....:.....TT",
         "TT.....:....::....:.....TT",
         "TT.....:....::....:.....TT",
-        "TT::::::::::::::::::::::TT",
-        "TT::::::::::::::::::::::TT",
+        "TT::::::::::::::::::::::::",
+        "TT::::::::::::::::::::::::",
         "TT..........::..........TT",
         "TT........*.::..........TT",
         "TT.\"\"\"\"\"\"\"..::..........TT",
@@ -657,6 +661,8 @@ MapDef makeNarukami() {
         {16, 13, Dir::Down, Look::Merchant, false, talkMerchant},
         {20, 12, Dir::Left, Look::Farmer, false, talkNarukamiElder},
         {6, 19, Dir::Down, Look::Kid, true, talkDrumKid},
+        {23, 10, Dir::Left, Look::Miner, false, talkMineGuard, showMineGuard},
+        {23, 11, Dir::Left, Look::Miner, false, talkMineGuard, showMineGuard},
     };
     m.props = {
         {11, 2, PropKind::Sign, readNarukamiSign},
@@ -664,17 +670,193 @@ MapDef makeNarukami() {
         {11, 12, PropKind::Hokora, readBoxShrine},
         {15, 12, PropKind::Stall, readStall},
         {16, 12, PropKind::Hidden, readStall},
-        {22, 10, PropKind::Sign, readEastRoad},
+        {22, 9, PropKind::Sign, readEastRoad},
         {3, 7, PropKind::Hidden, readDrum},
     };
     m.warps = {
         {12, 0, MapId::Pass, 10, 32, Dir::Up},
         {13, 0, MapId::Pass, 11, 32, Dir::Up},
+        {25, 10, MapId::Mine, 1, 10, Dir::Right},
+        {25, 11, MapId::Mine, 1, 11, Dir::Right},
     };
     m.encounters = {
         {SpeciesId::Bekokko, 25, 27, 30}, {SpeciesId::Korodaruma, 25, 27, 30}, {SpeciesId::Gorosuke, 25, 27, 20},
         {SpeciesId::Biriko, 25, 27, 20},
     };
+    return m;
+}
+
+// ---------------------------------------------------------------- だい3しょう: くろがね こうざん・たたらの まち
+Talk readMineSign(GameState&) { return {"くろがね こうざん", "らくばんに ちゅうい！"}; }
+Talk readMineDeep(GameState&) {
+    return {"レールが くらやみの おくへ\nつづいている…", "おくから ふしぎな ちからを かんじる。\nいまは まだ いけそうに ない。"};
+}
+Talk talkTiredMiner(GameState& g) {
+    if (g.beat(kTrainerMukuro)) return {"まがつしゅうが いなくなって\nやっと しごとに もどれるよ。", "ありがとうな！"};
+    return {"まがつしゅうの れんちゅうが\nこうざんを のっとっちまった。", "おくの かんぶが『やたの かがみ』を\nもちだそうと してるんだ！"};
+}
+bool showMukuro(const GameState& g) { return !g.beat(kTrainerMukuro); }
+
+MapDef makeMine() {
+    MapDef m;
+    m.name = "くろがね こうざん";
+    m.indoor = false;
+    m.border = 'R';
+    m.rows = {
+        "RRRRRRRRRRRRRRnRRRRRRRRRRRRRRR",
+        "RRRRRRRRRRRRRRnRRRRRRRRRRRRRRR",
+        "RRRRRRRRRRRRRRnRRRRRRRRRRRRRRR",
+        "RRRRRRRRRRRRRRnRRRRRRVRRRRRRRR",
+        "RRRRRRRRRRRRRRnRRRnnnVnnnnnnRR",
+        "RRnnnnnnnRRRRRnRRRnnnVnnUnnnRR",
+        "RRngggggnRnnnnnnnnnngVgggggnRR",
+        "RRngggggnRnnUnnnnnnngVgggggnRR",
+        "RRngggggnRnnnnnnnnnngVgggggnRR",
+        "RRngggggnRRRRRRRRRnngVgggggnRR",
+        "nnnnnnnnnRRRRRRRRRnngYgggggnRR",
+        "nnnnnnnnnRRRRRRRRRnnnYnnnnnnRR",
+        "RRnnnUnnnRRRRRRRRRnnnVnnnnnnRR",
+        "RRnUnnnnnnnnnnnnnnnnnVnnnnUnRR",
+        "RRngggggnnUnnnnnnnnnnVnnnnnnRR",
+        "RRngggggYYYYYYYYYYYYYnnnnnnnRR",
+        "RRngggggYYYYYYYYYYYYYnnnnnnnRR",
+        "RRngggggnnnnnnnnnnnnnngggggnRR",
+        "RRnnnnnnnnnggggggggnnngggggnRR",
+        "RRRRRRRRRnnggggggggUnngggggnRR",
+        "RRRRRRRRRnnggggggggnnngggggnRR",
+        "RRRRRRRRRRRRRRRRRRRRRnnnnUnnRR",
+        "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+        "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRR",
+    };
+    m.npcs = {
+        {8, 6, Dir::Down, Look::Miner, false, talkTiredMiner},
+        {6, 13, Dir::Right, Look::Miner, false, talkTrainer, nullptr, 27},
+        {12, 17, Dir::Up, Look::Magatsu, false, talkTrainer, nullptr, 28},
+        {20, 12, Dir::Left, Look::Magatsu, false, talkTrainer, nullptr, 29},
+        {16, 7, Dir::Left, Look::Magatsu, false, talkTrainer, nullptr, 30},
+        {14, 3, Dir::Down, Look::Kanbu, false, talkTrainer, showMukuro, kTrainerMukuro},
+    };
+    m.props = {
+        {3, 12, PropKind::Sign, readMineSign},
+        {21, 3, PropKind::Hidden, readMineDeep},
+        {25, 21, PropKind::Hidden, readMineDeep},
+    };
+    m.warps = {
+        {0, 10, MapId::Narukami, 24, 10, Dir::Left},
+        {0, 11, MapId::Narukami, 24, 11, Dir::Left},
+        {14, 0, MapId::Tatara, 12, 20, Dir::Up},
+    };
+    m.encounters = {
+        {SpeciesId::Kogatana, 27, 30, 18}, {SpeciesId::Kagamikko, 27, 30, 15}, {SpeciesId::Kobankko, 27, 29, 10},
+        {SpeciesId::Kabutokko, 28, 30, 10}, {SpeciesId::Haniwakko, 27, 30, 17}, {SpeciesId::Namazun, 27, 30, 15},
+        {SpeciesId::Koumorin, 27, 30, 15},
+    };
+    return m;
+}
+
+Talk readTataraSign(GameState&) { return {"たたらの まち", "ー てつと ほのおの まち ー"}; }
+Talk readMetalShrineSign(GameState&) {
+    return {"かねの やしろ", "たたらしの カナエが\nかねの しれんを うけつけます。"};
+}
+Talk readNorthWind(GameState&) {
+    return {"↑ きた かざはやの はら", "…かぜが つよすぎて\nいまは とても すすめない。"};
+}
+Talk talkMirrorPriest(GameState& g) {
+    if (g.beat(kTrainerMukuro))
+        return {"『やたの かがみ』を とりもどして\nくれたのかい！", "まがつしゅうは かがみで\nひかりを とじこめる つもり だったらしい…",
+                "かがみは やしろに おさめておくよ。\nほんとうに ありがとう！"};
+    return {"こうざんの やしろから\nかがみが ぬすまれて しまった…"};
+}
+Talk talkTataraKid(GameState&) {
+    return {"カナエさんの かねの ちびがみは\nとっても かたいんだ。", "ひの わざなら よく とおるよ！"};
+}
+Talk talkTataraSmith(GameState&) {
+    return {"たたらは ふいごで かぜを おくって\nてつを とかす やりかた なんだ。", "ひと と かぜ と ほのおの\nちからを あわせるんだよ。"};
+}
+Talk readAnvil(GameState&) { return {"おおきな かなとこ。", "かーん！ …いい おとが する。"}; }
+
+MapDef makeTatara() {
+    MapDef m;
+    m.name = "たたらの まち";
+    m.indoor = false;
+    m.border = 'T';
+    m.rows = {
+        "TTTTTTTTTTTTTTTTTTTTTTTTTT",
+        "TT..........::..........TT",
+        "TT.*........::..........TT",
+        "TT..........::........*.TT",
+        "TT..........::..........TT",
+        "TT..........::..........TT",
+        "TT..........::..........TT",
+        "TT.....:....::....:.....TT",
+        "TT.....:....::....:.....TT",
+        "TT.....:....::....:.....TT",
+        "TT.....:....::....:.....TT",
+        "TT::::::::::::::::::::::TT",
+        "TT::::::::::::::::::::::TT",
+        "TT..........::..........TT",
+        "TT........*.::..........TT",
+        "TT.\"\"\"\"\"\"\"..::..\"\"\"\"\"\"\".TT",
+        "TT.\"\"\"\"\"\"\"..::..\"\"\"\"\"\"\".TT",
+        "TT.\"\"\"\"\"\"\"..::..\"\"\"\"\"\"\".TT",
+        "TT.\"\"\"\"\"\"\"..::..\"\"\"\"\"\"\".TT",
+        "TT..........::..........TT",
+        "TT..*.......::.......*..TT",
+        "TTTTTTTTTTTT::TTTTTTTTTTTT",
+    };
+    m.buildings = {
+        {4, 3, 7, 4, BuildingStyle::Shrine, 3, MapId::MetalTrial, 4, 6},
+        {15, 3, 6, 4, BuildingStyle::House, 3, MapId::Count, 0, 0},
+    };
+    m.npcs = {
+        {10, 13, Dir::Down, Look::Obaba, false, talkHealer},
+        {16, 13, Dir::Down, Look::Merchant, false, talkMerchant},
+        {20, 13, Dir::Left, Look::Guard, false, talkMirrorPriest},
+        {6, 20, Dir::Down, Look::Kid, true, talkTataraKid},
+        {19, 19, Dir::Left, Look::Smith, false, talkTataraSmith},
+    };
+    m.props = {
+        {11, 20, PropKind::Sign, readTataraSign},
+        {9, 7, PropKind::Sign, readMetalShrineSign},
+        {11, 2, PropKind::Sign, readNorthWind},
+        {11, 13, PropKind::Hokora, readBoxShrine},
+        {15, 13, PropKind::Stall, readStall},
+        {16, 12, PropKind::Hidden, readStall},
+        {17, 19, PropKind::Hidden, readAnvil},
+    };
+    m.warps = {
+        {12, 21, MapId::Mine, 14, 1, Dir::Down},
+        {13, 21, MapId::Mine, 14, 1, Dir::Down},
+    };
+    m.encounters = {
+        {SpeciesId::Chagamaru, 31, 33, 25}, {SpeciesId::Suzurin, 31, 33, 25}, {SpeciesId::Houkikko, 31, 33, 25},
+        {SpeciesId::Warashikko, 31, 33, 15}, {SpeciesId::Kobankko, 31, 33, 10},
+    };
+    return m;
+}
+
+MapDef makeMetalTrial() {
+    MapDef m;
+    m.name = "かねの やしろ";
+    m.indoor = true;
+    m.border = 'x';
+    m.rows = {
+        "wwwWwWwww",
+        "pffhhhffp",
+        "fffffffff",
+        "ftttttttf",
+        "ftttttttf",
+        "ftttttttf",
+        "fffffffff",
+        "ffffmffff",
+    };
+    m.npcs = {
+        {4, 2, Dir::Down, Look::Smith, false, talkTrainer, nullptr, kTrainerKanae},
+        {2, 3, Dir::Right, Look::Miner, false, talkTrainer, nullptr, 33},
+        {6, 5, Dir::Left, Look::Smith, false, talkTrainer, nullptr, 32},
+    };
+    m.props = {{3, 1, PropKind::Hidden, readAnvil}, {4, 1, PropKind::Hidden, readAnvil}, {5, 1, PropKind::Hidden, readAnvil}};
+    m.exits = {{4, 7, MapId::Tatara, 7, 7}};
     return m;
 }
 
@@ -1124,6 +1306,46 @@ const TrainerDef& trainerDef(int id) {
           "ひがしの くろがね こうざんに\nまがつしゅうが あつまっている らしい。",
           "こうざんの おくには『やたの かがみ』と いう\nかみさまの たからが ある。 たのんだぞ！"}, 1200,
          "{N}は『いかずちの しるし』を\nさずかった！"},
+        // ---- くろがね こうざん (27〜31)
+        {"こうふの テツジ", 3, {{S::Haniwakko, 28}, {S::Kogatana, 28}},
+         {"まがつしゅうに こうざんを\nとられて むしゃくしゃ してるんだ！", "ちょっと あいて してくれ！"},
+         "テツジ「すっきり したぜ」",
+         {"おくに すすむなら\nきを つけろよ。"}, 520},
+        {"まがつしゅうの したっぱ", 3, {{S::Koumorin, 28}, {S::Omenko, 28}, {S::Doronko, 29}},
+         {"ここから さきは\nまがつしゅうの なわばりだ！"},
+         "したっぱ「くらがりで まけるとは…」",
+         {"かんぶの ムクロさまは\nもっと つよいぞ！"}, 500},
+        {"まがつしゅうの したっぱ", 3, {{S::Hiuchikko, 29}, {S::Namazun, 29}},
+         {"かがみは もう ムクロさまの もの！\nかえして ほしけりゃ かってみろ！"},
+         "したっぱ「ひぇ〜っ！」",
+         {"ヤソマガさまは かがみで\nなにかを とじこめる おつもり らしい…"}, 520},
+        {"まがつしゅうの したっぱ", 3, {{S::Kagamikko, 29}, {S::Koumorin, 29}, {S::Hitodama, 30}},
+         {"ちびがみの ひかりなんて\nいらないんだよ！"},
+         "したっぱ「…まぶしい」",
+         {"…そらが くらいのは\nおれたちの しわざ さ。"}, 540},
+        {"まがつしゅう かんぶの ムクロ", 1, {{S::Yorunotobari, 30}, {S::Haniwahei, 31}, {S::Oonamazu, 32}},
+         {"…ここまで きたか、ちいさな たびびと。", "わたしは まがつしゅうの かんぶ ムクロ。\nこの かがみは ヤソマガさまに ささげる。",
+          "ひかりが あるから かげが できる。\nその ことわりを おしえて やろう。"},
+         "ムクロ「…ひかりが、まぶしい」",
+         {"かがみは かえそう。\nだが、ヤソマガさまは とまらない。", "いずれ そらの ひかりは\nすべて いわやどに とじられる…"}, 1100,
+         "{N}は『やたの かがみ』を\nとりもどした！"},
+        // ---- かねの やしろ (32〜34)
+        {"かじの でし トンテン", 3, {{S::Fuigon, 31}, {S::Chagamaru, 32}},
+         {"とんてん かん！\nきたえた うでを みせてやる！"},
+         "トンテン「まだまだ しゅぎょう だ…」",
+         {"カナエさんは この まちで\nいちばんの たたらし なんだ。"}, 560},
+        {"こうふの アカネ", 3, {{S::Kobankko, 31}, {S::Kabutokko, 32}},
+         {"かねの ちびがみは かたいよ！\nひの わざ もってる？"},
+         "アカネ「かたさで まけた〜」",
+         {"かがみを とりもどして くれて\nありがとうね。"}, 560},
+        {"たたらしの カナエ", 0, {{S::Tachimaru, 33}, {S::Masokagami, 34}, {S::Mahitotsu, 36}},
+         {"よく きたね。 あたしは たたらしの カナエ。", "かがみを とりもどして くれた こと\nきいて いるよ。 ありがとう。",
+          "でも しれんは しれん！\nかねは きたえるほど つよく なる。 いくよ！"},
+         "カナエ「…いい てごたえ だった！」",
+         {"それが『かねの しるし』さ。",
+          "きたの かざはやの はらは\nいま かぜが あれくるっている。",
+          "まがつしゅうが かぜの かみさまに\nなにか したのかも しれないね。"}, 1400,
+         "{N}は『かねの しるし』を\nさずかった！"},
     };
     return defs[id];
 }
@@ -1185,6 +1407,7 @@ const std::vector<BadgeDef>& badges() {
         {kTrainerMizuki, "みず", Type::Water},
         {kTrainerHomura, "ひ", Type::Fire},
         {kTrainerRaizou, "いかずち", Type::Thunder},
+        {kTrainerKanae, "かね", Type::Metal},
     };
     return b;
 }
@@ -1197,7 +1420,7 @@ int badgeCount(const GameState& g) {
 const MapDef& mapDef(MapId id) {
     static const MapDef maps[] = {makeTown(), makeHome(), makeNeighbor(), makeShrine(), makeRoute1(), makeForest(), makeKawase(), makeTrial(),
                                    makeInaho(),  makeHinomoto(), makeFireTrial(), makeFireMt(), makePass(),
-                                   makeNarukami(), makeThunderTrial()};
+                                   makeNarukami(), makeThunderTrial(), makeMine(), makeTatara(), makeMetalTrial()};
     return maps[static_cast<int>(id)];
 }
 

@@ -127,6 +127,8 @@ const MoveDef& moveDef(MoveId m) {
         {"おいでおいで", Type::Normal, 0, 100, E::LowerAtk},
         {"かなづち", Type::Metal, 50, 100, E::Damage},
         {"たまはがね", Type::Metal, 85, 90, E::Damage},
+        {"たちかぜ", Type::Metal, 70, 95, E::Damage},
+        {"かがみがえし", Type::Metal, 0, 100, E::RaiseDef},
     };
     static_assert(std::size(moves) == static_cast<size_t>(MoveId::Count));
     return moves[static_cast<int>(m)];
@@ -338,6 +340,58 @@ const SpeciesDef& speciesDef(SpeciesId s) {
          {{1, M::Tackle}, {1, M::Curl}, {8, M::Roll}, {15, M::Aun}, {20, M::Mochitsuki}}, S::Oodaruma, 30},
         {"おおだるま", Type::Normal, 95, 80, 90, 35, 160, "ねがいが かなうと\nもう かたほうの めが はいる。",
          {{1, M::Tackle}, {1, M::Curl}, {8, M::Roll}, {15, M::Aun}, {20, M::Mochitsuki}, {32, M::Shishimai}}},
+
+        // ---- くろがね こうざん
+        {"こがたな", Type::Metal, 40, 60, 45, 55, 52, "とがった ものを みると\nきりたくなる。",
+         {{1, M::Scratch}, {1, M::Leer}, {6, M::Kanazuchi}, {13, M::Peck}, {19, M::Tachikaze}}, S::Tachimaru, 22},
+        {"たちまる", Type::Metal, 60, 85, 65, 70, 135, "まっすぐな こころの\nちいさな さむらい。",
+         {{1, M::Scratch}, {1, M::Leer}, {6, M::Kanazuchi}, {13, M::Peck}, {19, M::Tachikaze}, {30, M::Kazakiri}},
+         S::Futsunomitama, 42},
+        {"ふつのみたま", Type::Metal, 80, 115, 85, 95, 235, "ひと ふりで\nわざわいを たちきる かみの つるぎ。",
+         {{1, M::Scratch}, {1, M::Leer}, {6, M::Kanazuchi}, {13, M::Peck}, {19, M::Tachikaze}, {30, M::Kazakiri},
+          {44, M::Tamahagane}}},
+        {"かがみっこ", Type::Metal, 50, 40, 60, 45, 55, "ぴかぴかに みがくと\nよろこぶ。",
+         {{1, M::Tackle}, {1, M::Growl}, {7, M::Hotarubi}, {14, M::Kagamigaeshi}, {20, M::Kanazuchi}}, S::Masokagami, 32},
+        {"まそかがみ", Type::Metal, 80, 70, 95, 70, 160, "こころの なかまで\nうつしだす。",
+         {{1, M::Tackle}, {1, M::Growl}, {7, M::Hotarubi}, {14, M::Kagamigaeshi}, {20, M::Kanazuchi}, {33, M::Hikarinoya},
+          {40, M::Tamahagane}}},
+        {"こばんっこ", Type::Metal, 45, 45, 55, 65, 60, "ちゃりんと ころがる。\nみつけると いい ことが ある。",
+         {{1, M::Tackle}, {1, M::Curl}, {8, M::Roll}, {15, M::Kanazuchi}}, S::Senryou, 30},
+        {"せんりょう", Type::Metal, 85, 70, 100, 50, 165, "あけると しあわせに\nなれる という。",
+         {{1, M::Tackle}, {1, M::Curl}, {8, M::Roll}, {15, M::Kanazuchi}, {30, M::Kagamigaeshi}, {38, M::Tamahagane}}},
+        {"かぶとっこ", Type::Metal, 65, 75, 90, 45, 150, "こどもの ひに かざられて\nみんなを まもる。",
+         {{1, M::Tackle}, {1, M::Leer}, {9, M::Kanazuchi}, {16, M::Kagamigaeshi}, {24, M::Tachikaze}, {34, M::Tamahagane}}},
+        {"はにわっこ", Type::Earth, 50, 45, 60, 35, 54, "ぽっかり あいた くちで\nうたう。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::MudSlap}, {13, M::Curl}, {19, M::Tsubute}}, S::Haniwahei, 30},
+        {"はにわへい", Type::Earth, 80, 85, 95, 45, 160, "むかしの おうさまを\nいまも まもっている。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::MudSlap}, {13, M::Curl}, {19, M::Tsubute}, {30, M::Kanazuchi}, {38, M::Moushin}}},
+        {"なまずん", Type::Earth, 60, 50, 50, 40, 56, "ひげで じめんの ゆれを\nかんじとる。",
+         {{1, M::Tackle}, {1, M::WaterGun}, {7, M::MudSlap}, {14, M::WaterPulse}, {21, M::Tsubute}}, S::Oonamazu, 30},
+        {"おおなまず", Type::Earth, 100, 85, 75, 45, 165, "かなめいしで おさえられている\nあばれもの。",
+         {{1, M::Tackle}, {1, M::WaterGun}, {7, M::MudSlap}, {14, M::WaterPulse}, {21, M::Tsubute}, {32, M::Jinari}}},
+        {"こうもりん", Type::Night, 40, 45, 35, 65, 50, "さかさまで ねる。\nくらい ところが すき。",
+         {{1, M::Peck}, {1, M::Leer}, {6, M::Tsukikage}, {13, M::Gust}, {20, M::Bakebake}}, S::Yorunotobari, 26},
+        {"よるのとばり", Type::Night, 70, 75, 60, 95, 150, "つばさを ひろげると\nよるに なる。",
+         {{1, M::Peck}, {1, M::Leer}, {6, M::Tsukikage}, {13, M::Gust}, {20, M::Bakebake}, {27, M::Yamiuchi}, {36, M::Habataki}}},
+
+        // ---- たたらの まち
+        {"ちゃがまる", Type::Metal, 55, 45, 60, 35, 55, "ゆが わくと\nしっぽが でる。",
+         {{1, M::Tackle}, {1, M::Growl}, {7, M::Ember}, {14, M::Kanazuchi}, {20, M::Bakebake}}, S::Bunbuku, 28},
+        {"ぶんぶく", Type::Metal, 85, 70, 85, 60, 160, "つなわたりが とくい。\nふくを わけて くれる。",
+         {{1, M::Tackle}, {1, M::Growl}, {7, M::Ember}, {14, M::Kanazuchi}, {20, M::Bakebake}, {29, M::Shishimai},
+          {36, M::Tamahagane}}},
+        {"すずりん", Type::Metal, 45, 40, 50, 60, 52, "ちりんと なって\nかみさまを よぶ。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Hotarubi}, {13, M::Kanazuchi}}, S::Kagurasuzu, 24},
+        {"かぐらすず", Type::Metal, 70, 70, 70, 85, 145, "おどると しゃらしゃら\nおとが ふりそそぐ。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Hotarubi}, {13, M::Kanazuchi}, {25, M::Tokinokoe}, {33, M::Hikarinoya}}},
+        {"ほうきっこ", Type::Normal, 45, 45, 45, 55, 50, "おそうじ だいすき。\nほこりを みると はしゃぐ。",
+         {{1, M::Tackle}, {1, M::Gust}, {7, M::Scratch}, {14, M::Habataki}}, S::Hahakigami, 24},
+        {"ははきがみ", Type::Normal, 75, 70, 70, 80, 145, "わるい ものを はきだし\nあかちゃんを まもる。",
+         {{1, M::Tackle}, {1, M::Gust}, {7, M::Scratch}, {14, M::Habataki}, {25, M::Mochitsuki}, {34, M::Kazakiri}}},
+        {"わらしっこ", Type::Normal, 45, 45, 40, 60, 52, "いつのまにか あそびの わに\nまざっている。",
+         {{1, M::Tackle}, {1, M::Leer}, {7, M::Curl}, {14, M::Hyudoro}}, S::Zashikiwarashi, 28},
+        {"ざしきわらし", Type::Normal, 75, 70, 65, 90, 160, "すみついた いえは\nさかえる という。",
+         {{1, M::Tackle}, {1, M::Leer}, {7, M::Curl}, {14, M::Hyudoro}, {28, M::Mochitsuki}, {36, M::Tatari}}},
     };
     static_assert(std::size(defs) == static_cast<size_t>(SpeciesId::Count));
     return defs[static_cast<int>(s)];
@@ -384,7 +438,9 @@ int zukanNo(SpeciesId s) {
                              38,  39,  57,  58,  45,  46,  75,  76,  121, 122, 127, 128, 10,  11,  12,  13,  156, 157, 158,
                              162, 163, 168, 169, 170,
                              19,  20,  21,  16,  17,  18,  54,  55,  56,  22,  116, 117, 88,  89,  90,  84,  85,  91,  92,
-                             86,  87,  73,  74,  175, 176, 171, 172};
+                             86,  87,  73,  74,  175, 176, 171, 172,
+                             105, 106, 107, 108, 109, 114, 115, 118, 52,  53,  62,  63,  143, 144, 112, 113, 110, 111,
+                             173, 174, 164, 165};
     static_assert(std::size(no) == static_cast<size_t>(SpeciesId::Count));
     return no[static_cast<int>(s)];
 }
