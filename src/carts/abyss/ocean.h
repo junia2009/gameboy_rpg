@@ -20,7 +20,7 @@ inline void glow(Screen& s,int x,int y,int radius,Color c) {
         if (f>0) s.blendRect(x+i,y+j,2,2,c,1+6*f/(radius*radius));
     }
 }
-inline void sea(Screen& s,int depth,int t,int cam=0) {
+inline void sea(Screen& s,int depth,int t,int cam=0,int phase=1) {
     int k=std::min(16,depth/90);
     s.gradientV(0,0,240,288,mix(hex(0x167bad),hex(0x16173f),k),mix(hex(0x062650),hex(0x020416),k));
     for (int i=0;i<7;++i) {
@@ -28,10 +28,17 @@ inline void sea(Screen& s,int depth,int t,int cam=0) {
         for (int y=0;y<246;y+=3)
             s.blendRect(x-y/3,y,8+(i*7)%25+y/15,3,aqua,(16-k)*(246-y)/1150);
     }
+    constexpr Color sky[]={hex(0x267faf),hex(0x553473),hex(0x080c38),hex(0x361453)};
+    constexpr Color horizon[]={hex(0xffefbf),hex(0xff935b),hex(0x445bab),hex(0xb75192)};
+    if(depth<690) s.blendRect(0,0,240,288,sky[phase],(690-depth)/(phase>=2?60:150));
     if (depth<130) {
         int y=125-depth;
-        s.gradientV(0,0,240,y,hex(0x153974),hex(0xffc48d));
-        oval(s,163,y-21,16,16,hex(0xffefa5));
+        s.gradientV(0,0,240,y,sky[phase],horizon[phase]);
+        if(phase>=2) for(int i=1;i<45;++i)
+            s.pset((i*97)%240,y-10-i*i%119,(t/18+i)%4?ice:lilac);
+        glow(s,163,y-26,26,horizon[phase]);
+        oval(s,163,y-26,16,16,phase>=2?ice:hex(0xffefa5));
+        if(phase>=2) oval(s,phase==2?170:163,y-29,15,15,sky[phase]);
         for(int i=0;i<60;++i)
             s.hline((i*71+t/6)%240,y-1-i%9,12+i%23,mix(blue,navy,i%11));
         for(int i=0;i<26;++i)

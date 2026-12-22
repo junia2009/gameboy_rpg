@@ -1,5 +1,5 @@
 #include "../../platform/native/cart_test.h"
-#include "dive.h"
+#include "tides.h"
 
 namespace uri::abyss {
 namespace {
@@ -208,6 +208,49 @@ void run(test::Context& ctx) {
     Log old;
     old.read("4095 1830 7 3");
     if(old.rare || old.limit()!=1860 || old.cash()!=1) ctx.fail("old gear save");
+    ctx.console.setPower(false);
+    Log legacy;
+    legacy.read("7 380 1 1 1 1");
+    if(legacy.notes!=1 || legacy.rare!=1 || legacy.gear!=1 || legacy.tides || legacy.phase)
+        ctx.fail("pre-tides save");
+    for(int phase=1;phase<4;++phase) {
+        Survey locked{phase};
+        Dive probe;
+        probe.x=locked.event().x;
+        probe.depth=locked.event().y;
+        for(int j=0;j<40;++j) locked.step(probe,true,false);
+        if(locked.done || locked.progress) ctx.fail("inactive tide recorded");
+    }
+    ctx.storage.clear();
+    if(!ctx.bootCart("ABYSS")) return;
+    press(kLeft,1,2,"night_title");
+    press(kRight);
+    for(int phase=0;phase<4;++phase) {
+        press(kA);
+        press(kLeft,50);
+        press(kDown,phase==0?40:phase==1?202:phase==2?112:270);
+        if(phase==1) press(kRight,50);
+        if(phase==2) {
+            press(kA,40);
+            press(kB);
+        }
+        if(phase==3) {
+            press(kLeft,50);
+            press(kL,1,125,"signal");
+        }
+        ctx.shot(("tide_"+std::to_string(phase)).c_str());
+        press(kA,phase==1?180:36);
+        ctx.shot(("record_"+std::to_string(phase)).c_str());
+        press(kR,1,130);
+        Log report;
+        report.read(ctx.storage[key]);
+        if(report.tides!=(2<<phase)-1 || report.phase!=(phase+1)%4 ||
+           report.limit()!=600)
+            ctx.fail("tide "+std::to_string(phase)+" "+report.encode());
+    }
+    ctx.console.setPower(false);
+    if(!ctx.bootCart("ABYSS")) return;
+    press(kLeft,1,4,"eclipse");
     ctx.storage[key]="7 380";
     ctx.console.setPower(false);
     if (!ctx.bootCart("ABYSS")) return;
