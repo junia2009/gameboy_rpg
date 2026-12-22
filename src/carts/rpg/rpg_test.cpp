@@ -1005,6 +1005,86 @@ void run(Context& ctx) {
         ctx.play({{kA, 400, 10, "va_credits"}, {kA, 400, 10, nullptr}, {0, 0, 200, "vb_owari"}, {kA, 2, 200, "vc_home"}});
     }
 
+    // --- だい9しょう: クリアの あとの でんせつ 11たい ---
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.own(SpeciesId::Honoko);
+        g.party = {makeChibi(SpeciesId::Mikaboshi, 80), makeChibi(SpeciesId::Ukanobi, 80), makeChibi(SpeciesId::Narukami, 80),
+                   makeChibi(SpeciesId::Mizuhame, 80), makeChibi(SpeciesId::Ootengu, 80), makeChibi(SpeciesId::Iwanagame, 80)};
+        for (int i = 0; i <= kTrainerMinamo5 + 2; ++i) g.beaten.set(static_cast<size_t>(i));
+        auto at = [&](MapId m, int x, int y, Dir d) {
+            GameState t = g;
+            t.map = m;
+            t.x = x;
+            t.y = y;
+            t.dir = d;
+            ctx.console.goTo(makeField(t, false), 1);
+            ctx.play({{0, 0, 40, nullptr}});
+        };
+        auto fight = [&](const char* name) {
+            for (int i = 0; i < 24 && !inBattle(ctx); ++i) ctx.play({{kA, 2, 50, nullptr}});
+            ctx.play({{0, 0, 120, nullptr}});
+            if (!inBattle(ctx)) {
+                ctx.fail(std::string(name) + ": battle did not start");
+                return;
+            }
+            for (int i = 0; i < 200 && inBattle(ctx); ++i) ctx.play({{static_cast<uint16_t>((i % 6 == 5) ? kB : kA), 2, 50, nullptr}});
+            if (inBattle(ctx)) ctx.fail(std::string(name) + ": battle did not end");
+            ctx.play({{0, 0, 60, nullptr}});
+        };
+        auto trial = [&](MapId m, const char* p) {
+            at(m, 4, 6, Dir::Up);
+            ctx.play({{0, 0, 10, (std::string(p) + "_trial").c_str()}, {kUp, 16, 40, nullptr}});
+            fight("trial1");
+            ctx.play(Context::spamA(3, 50, nullptr));
+            ctx.play({{kUp, 16, 10, nullptr}, {kUp, 16, 40, nullptr}});
+            fight("trial2");
+            ctx.play(Context::spamA(3, 50, nullptr));
+            ctx.play({{kUp, 2, 20, nullptr}, {kA, 2, 60, nullptr}});
+            fight("leader");
+            ctx.play({{0, 0, 60, (std::string(p) + "_leader_after").c_str()}});
+            for (int i = 0; i < 12; ++i) ctx.play({{kB, 2, 40, nullptr}});
+        };
+        (void)trial;
+        at(MapId::FireMt, 3, 22, Dir::Up);
+        ctx.play({{0, 0, 10, "w0_before_clear"}});
+        g.beaten.set(kClearBit);
+        struct Spot { MapId m; int x, y; const char* shot; };
+        const Spot spots[] = {
+            {MapId::FireMt, 3, 22, "w1_kagutsuchi"}, {MapId::Kawase, 5, 13, "w2_watatsumi"},
+            {MapId::Forest, 11, 3, "w3_kukunochi"}, {MapId::Takama, 20, 4, "w4_ooyamatsu"},
+            {MapId::Kazahaya, 25, 4, "w5_fuuji"}, {MapId::Pass, 5, 2, "w6_raiji"},
+            {MapId::Shirayuki, 5, 2, "w7_shirahime"}, {MapId::Mine, 22, 5, "w8_kanayama"},
+            {MapId::Lake, 15, 11, "w9_tsukuyo"}, {MapId::Yomi, 10, 28, "wz_yomotsu"},
+        };
+        for (const auto& sp : spots) {
+            at(sp.m, sp.x, sp.y, Dir::Up);
+            ctx.play({{0, 0, 10, sp.shot}});
+            if (sp.m == MapId::Takama) {
+                // くもの うみが ひだりうえに うつるので inBattle() が つかえない: きまった かずだけ すすめる
+                for (int i = 0; i < 160; ++i) ctx.play({{static_cast<uint16_t>((i % 6 == 5) ? kB : kA), 2, 50, nullptr}});
+            } else {
+                fight(sp.shot);
+            }
+            ctx.play({{0, 0, 1, (std::string(sp.shot) + "_after").c_str()}});
+        }
+        int legends = 0;
+        for (int i = 0; i < 12; ++i) legends += g.beat(kLegendBit + i) ? 1 : 0;
+        (void)legends;
+        at(MapId::Yomi, 10, 26, Dir::Down);
+        ctx.play({{0, 0, 10, "wa_yomi_after"}});
+        at(MapId::Town, 21, 14, Dir::Up);
+        ctx.play({{0, 0, 10, "wb_town_no_ookuni"}});
+        for (int i = 0; i < 160; ++i) g.caught.set(static_cast<size_t>(i));
+        at(MapId::Town, 21, 14, Dir::Up);
+        ctx.play({{0, 0, 10, "wc_ookuni"}});
+        fight("ookuni");
+        at(MapId::Town, 5, 14, Dir::Up);
+        ctx.play({{kA, 2, 30, "wd_sage"}});
+    }
+
     // --- ちびがみの おやしろ (3かしょ おなじ みため) ---
     {
         GameState g;

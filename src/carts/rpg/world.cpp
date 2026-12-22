@@ -160,6 +160,30 @@ Talk talkFisher(GameState& g) {
 }
 Talk readTrialAltar(GameState&) { return {"しずかに みずが ながれる\nちいさな いけが ある。"}; }
 
+// ---------------------------------------------------------------- だい9しょう: クリアの あとの でんせつ
+bool showPostGame(const GameState& g) { return g.beat(kClearBit); }
+bool showOokuni(const GameState& g) { return g.beat(kClearBit) && g.caught.count() >= 150; }
+Talk talkLegendKagutsuchi(GameState&) { return {"ちの そこから ごうごうと\nほのおが ふきあがる…", "かぐつち「…わが ほのおに\nたえられるか？」"}; }
+Talk talkLegendWatatsumi(GameState&) { return {"かわの みずが うずを まいて\nもりあがった！", "わたつみ「…うみから かわを\nさかのぼって きた。 ためさせて もらおう」"}; }
+Talk talkLegendKukunochi(GameState&) { return {"もりの きぎが いっせいに\nざわめいた…", "くくのち「…よく きたね。\nもりの こどもたちが せわに なった」"}; }
+Talk talkLegendOoyamatsu(GameState&) { return {"じめんが ゆっくりと\nもちあがった…！", "おおやまつ「…ふわぁ。 よく ねた。\nさて、ひとつ あそぼうか」"}; }
+Talk talkLegendFuuji(GameState&) { return {"はらっぱに おおかぜが\nふきあれる！", "ふうじ「かぜの ふくろが\nうずうず しとる！ いくぞ！」"}; }
+Talk talkLegendRaiji(GameState&) { return {"そらで たいこが\nどんどこ なりひびく！", "らいじ「どんどこ どーん！\nかみなりさまの おでましだ！」"}; }
+Talk talkLegendShirahime(GameState&) { return {"ふぶきの なかに しろい\nひめが たって いる…", "しらひめ「…さむかった でしょう。\nでも てかげんは しませんよ」"}; }
+Talk talkLegendKanayama(GameState&) { return {"こうざんの おくで\nなにかが きらりと ひかった…", "かなやま「…てつの こえが きこえる。\nそなたの こころは かたいか？」"}; }
+Talk talkLegendTsukuyo(GameState&) { return {"みずうみに まんげつが\nうつって いる…", "つくよ「…あねうえを たすけて\nくれたのですね。 おれいに しょうぶを」"}; }
+Talk talkLegendYomotsu(GameState&) { return {"さかの そこから\nつめたい かぜが…", "よもつ「…いきた ものが ここまで\nくるとは。 ちからを みせよ」"}; }
+Talk talkLegendOokuni(GameState&) { return {"しろい うさぎを つれた\nおおきな かみさまが いる…", "おおくに「ちびがみたちと\nたくさん えんを むすんだね。 さあ、さいごの えんを！」"}; }
+Talk talkLegendSage(GameState& g) {
+    int seen = 0;
+    for (int i = 0; i < 12; ++i) seen += g.beat(kLegendBit + i) ? 1 : 0;
+    return {"ものしり「たびを おえた おまえに\nでんせつの うわさを おしえよう」",
+            "「ほのおの やま、かわせ、もりの おく、\nかざはや、かみなり とうげ…」",
+            "「しらゆきの いただき、こうざんの おく、\nつくよの みずうみ、よみの そこ」",
+            "「たかまがはらにも ねむる かみが いる。\nそして ちびがみを 150 なかまに すると…」",
+            "「いままでに あった でんせつは\n" + std::to_string(seen) + "/12 じゃ。」"};
+}
+
 MapDef makeKawase() {
     MapDef m;
     m.name = "かわせの さと";
@@ -219,6 +243,7 @@ MapDef makeKawase() {
         {SpeciesId::Houhou, 11, 13, 15},
         {SpeciesId::Shitoshito, 11, 14, 12}, {SpeciesId::Kamekko, 12, 14, 8}, {SpeciesId::Tsurubekko, 11, 14, 10},
     };
+    m.legends = {{5, 12, SpeciesId::Watatsumi, 70, kLegendBit + 1, talkLegendWatatsumi, showPostGame}};
     return m;
 }
 
@@ -533,6 +558,7 @@ MapDef makeFireMt() {
         {SpeciesId::Chibimagu, 20, 23, 25}, {SpeciesId::Hiuchikko, 20, 23, 25}, {SpeciesId::Koroishi, 20, 23, 20},
         {SpeciesId::Fuigon, 21, 23, 15},    {SpeciesId::Kamadon, 21, 23, 10},   {SpeciesId::Dondobi, 22, 24, 5},
     };
+    m.legends = {{3, 21, SpeciesId::Kagutsuchi, 70, kLegendBit + 0, talkLegendKagutsuchi, showPostGame}};
     return m;
 }
 
@@ -601,6 +627,7 @@ MapDef makePass() {
         {SpeciesId::Shideppi, 22, 25, 15}, {SpeciesId::Kuruppo, 22, 24, 15}, {SpeciesId::Kumobiri, 24, 26, 8},
         {SpeciesId::Hesotori, 24, 26, 7},
     };
+    m.legends = {{5, 1, SpeciesId::Raiji, 70, kLegendBit + 5, talkLegendRaiji, showPostGame}};
     return m;
 }
 
@@ -752,6 +779,7 @@ MapDef makeMine() {
         {SpeciesId::Kabutokko, 28, 30, 10}, {SpeciesId::Haniwakko, 27, 30, 17}, {SpeciesId::Namazun, 27, 30, 15},
         {SpeciesId::Koumorin, 27, 30, 15},
     };
+    m.legends = {{22, 4, SpeciesId::Kanayama, 70, kLegendBit + 7, talkLegendKanayama, showPostGame}};
     return m;
 }
 
@@ -920,6 +948,7 @@ MapDef makeKazahaya() {
         {SpeciesId::Takenokko, 32, 35, 15}, {SpeciesId::Tsubomin, 32, 34, 15}, {SpeciesId::Odorikko, 34, 36, 10},
         {SpeciesId::Kuruppo, 32, 34, 5},
     };
+    m.legends = {{25, 3, SpeciesId::Fuuji, 70, kLegendBit + 4, talkLegendFuuji, showPostGame}};
     return m;
 }
 
@@ -1120,6 +1149,7 @@ MapDef makeShirayuki() {
         {SpeciesId::Yukiusa, 37, 39, 17}, {SpeciesId::Shimobashira, 38, 41, 10}, {SpeciesId::Yukimushi, 38, 41, 10},
         {SpeciesId::Shirousagi, 40, 42, 5}, {SpeciesId::Yukiwarashi, 40, 42, 5},
     };
+    m.legends = {{5, 1, SpeciesId::Shirahime, 70, kLegendBit + 6, talkLegendShirahime, showPostGame}};
     return m;
 }
 
@@ -1379,6 +1409,7 @@ MapDef makeLake() {
         {SpeciesId::Hoshikuzu, 45, 48, 20}, {SpeciesId::Chibimizuchi, 45, 48, 20}, {SpeciesId::Karakasakko, 45, 48, 20},
         {SpeciesId::Hirahira, 45, 48, 20}, {SpeciesId::Kiraboshi, 47, 50, 10}, {SpeciesId::Kawappa, 45, 47, 10},
     };
+    m.legends = {{15, 10, SpeciesId::Tsukuyo, 70, kLegendBit + 9, talkLegendTsukuyo, showPostGame}};
     return m;
 }
 
@@ -1442,6 +1473,7 @@ MapDef makeYomi() {
         {SpeciesId::Onibi, 47, 51, 15}, {SpeciesId::Mukaebi, 46, 49, 15}, {SpeciesId::Karakasamaru, 48, 52, 10},
         {SpeciesId::Mitama, 50, 52, 5},
     };
+    m.legends = {{10, 27, SpeciesId::Yomotsu, 70, kLegendBit + 10, talkLegendYomotsu, showPostGame}};
     return m;
 }
 
@@ -1785,6 +1817,7 @@ MapDef makeTakama() {
         {12, 23, MapId::Iwayado, 10, 1, Dir::Down},
         {13, 23, MapId::Iwayado, 10, 1, Dir::Down},
     };
+    m.legends = {{20, 3, SpeciesId::Ooyamatsu, 70, kLegendBit + 3, talkLegendOoyamatsu, showPostGame}};
     return m;
 }
 
@@ -1916,6 +1949,7 @@ MapDef makeForest() {
         {SpeciesId::Fukurasuzu, 12, 14, 4},
         {SpeciesId::Kashiwamori, 12, 14, 4},
     };
+    m.legends = {{11, 2, SpeciesId::Kukunochi, 70, kLegendBit + 2, talkLegendKukunochi, showPostGame}};
     return m;
 }
 
@@ -1964,6 +1998,7 @@ MapDef makeTown() {
         {10, 4, Dir::Down, Look::Merchant, false, talkMerchant},
         {8, 13, Dir::Down, Look::Kid, true, talkKid},
         {8, 19, Dir::Down, Look::Farmer, false, talkFarmer},
+        {5, 13, Dir::Right, Look::Hiker, false, talkLegendSage, showPostGame},
     };
     m.props = {
         {11, 5, PropKind::Sign, readTownSign},
@@ -1979,6 +2014,7 @@ MapDef makeTown() {
         {13, 0, MapId::Route1, 10, 32, Dir::Up},
     };
     m.triggers = {{12, 2, 2, 1, kTriggerNorthGate}};
+    m.legends = {{21, 13, SpeciesId::Ookuni, 70, kLegendBit + 11, talkLegendOokuni, showOokuni}};
     return m;
 }
 
