@@ -119,8 +119,18 @@ inline void render(Screen& s,const Flight& g,int t) {
         float r=(35-g.blast)*9;
         s.fillRect(g.x+std::cos(i*.031416f)*r,g.y+std::sin(i*.031416f)*r,5,5,ice);
     }
+    for(auto& item:g.items) {
+        int a=item.x,b=item.y;
+        s.roundRect(a-9,b-9,19,19,ink,t%24<12?white:ice);
+        s.rect(a-7,b-7,15,15,ice);
+        s.text(a-3,b-4,"P",gold);
+    }
     int x=g.x,y=g.y;
     if(!g.inv || t%6<4) fighter(s,x,y,t);
+    if(g.notice) {
+        const char* label=g.power==2?"TWIN":g.power==3?"3 WAY":"MAX";
+        s.text(std::clamp(x-16,3,196),y-26,label,gold,ink);
+    }
     s.fillRect(x-2,y-2,5,5,ink);
     s.fillRect(x-1,y-1,3,3,g.focus?gold:ice);
     for(auto& p:g.bullets) {
@@ -131,7 +141,7 @@ inline void render(Screen& s,const Flight& g,int t) {
     }
     char str[80];
     s.fillRect(0,0,240,16,ink);
-    std::snprintf(str,sizeof str,"%07d  x%02d   ST-%d",g.score,g.combo,g.stage+1);
+    std::snprintf(str,sizeof str,"%07d  x%02d ST%d LV%d",g.score,g.combo,g.stage+1,g.power);
     s.text(5,4,str,white);
     for(int j=0;j<5;j++) s.fillRect(177+j*12,4,10,8,g.hp>j?pink:purple);
     s.fillRect(0,273,240,15,ink);
