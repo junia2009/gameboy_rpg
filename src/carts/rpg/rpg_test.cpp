@@ -65,13 +65,14 @@ void checkSpecies(Context& ctx) {
         ctx.fail("type chart");
 }
 
-// レベル 15 の ほのこが かって レベル 16 → しんか。stop = B で とめる
-void evolveBattle(Context& ctx, bool stop, const char* prefix) {
+// レベル 15 の ほのこが かって レベル 16 → しんか。stop = B で とめる。bench = ほのこは ひかえ (けいけんちを わけて もらう)
+void evolveBattle(Context& ctx, bool stop, const char* prefix, bool bench = false) {
     GameState g;
     g.name = "ウリ";
     g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
     g.party = {makeChibi(SpeciesId::Honoko, 15)};
     g.party[0].exp = expForLevel(16) - 1;
+    if (bench) g.party.insert(g.party.begin(), makeChibi(SpeciesId::Mebuki, 12));
     g.map = MapId::Route1;
     g.x = 4;
     g.y = 16;
@@ -83,7 +84,8 @@ void evolveBattle(Context& ctx, bool stop, const char* prefix) {
     // バトルが おわって しんかの がめんに なるまで A
     bool evo = false;
     for (int i = 0; i < 40 && !evo; ++i) {
-        ctx.play({{kA, 2, 40, nullptr}});
+        const std::string film = p + "_m" + std::to_string(100 + i);
+        ctx.play({{kA, 2, 40, bench ? film.c_str() : nullptr}});
         const uint8_t* px = ctx.console.rgba();
         evo = px[0] < 80 && px[1] < 80 && px[2] > 70 && px[2] < 120;  // こい あおむらさきの そら
     }
@@ -286,6 +288,7 @@ void run(Context& ctx) {
     // --- しんか -------------------------------------------------------------------
     evolveBattle(ctx, false, "a0_evolve");
     evolveBattle(ctx, true, "a1_evolve_stop");
+    evolveBattle(ctx, false, "a2_evolve_bench", true);
 
     // --- わざが いっぱいの ときに あたらしい わざ → わすれる わざを えらぶ ---------------------
     {

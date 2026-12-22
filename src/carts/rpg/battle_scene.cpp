@@ -706,39 +706,23 @@ private:
     }
 
     void onFoeFainted() {
-        // けいけんち
-        Chibi& m = me();
+        // けいけんち: たたかった こは ぜんぶ、ほかの げんきな なかまは はんぶん
         int gain = foe().def().baseExp * foe().level / 5;
         if (setup_.trainer) gain = gain * 3 / 2;
         gain = std::max(1, gain);
-        msg(std::string(m.name()) + "は " + std::to_string(gain) + " けいけんちを\nもらった！");
-        int exp = m.exp + gain;
-        while (m.level < kMaxLevel && exp >= expForLevel(m.level + 1)) {
-            push(Ev::Exp, kMe, expForLevel(m.level + 1));
-            const int oldMax = m.maxHp();
-            ++m.level;
-            m.hp += m.maxHp() - oldMax;
-            const int lv = m.level;
-            const int hp = m.hp;
-            call([this, lv, hp] {
-                Disp& d = disp_[kMe];
-                d.level = lv;
-                d.maxHp = me().maxHp();
-                d.hp = hp;
-                d.expMin = expForLevel(lv);
-                d.expMax = expForLevel(lv + 1);
-                d.exp = d.expMin;
-                sfxQueue_ = &bsfx::levelUp();
-            });
-            msg(std::string(m.name()) + "は\nレベル " + std::to_string(lv) + "に あがった！");
-            for (const auto& l : m.def().learn) {
-                if (l.level != lv) continue;
-                push(Ev::Learn, me_, static_cast<int>(l.move));  // おぼえるか どうかは その ときに きく
+        msg(std::string(me().name()) + "は " + std::to_string(gain) + " けいけんちを\nもらった！");
+        giveExp(me_, gain, true);
+        const int share = std::max(1, gain / 2);
+        bool told = false;
+        for (int i = 0; i < static_cast<int>(g_.party.size()); ++i) {
+            const Chibi& o = g_.party[static_cast<size_t>(i)];
+            if (i == me_ || o.fainted() || o.level >= kMaxLevel) continue;
+            if (!told) {
+                msg("なかまの ちびがみも\n" + std::to_string(share) + " けいけんちを もらった！");
+                told = true;
             }
-            if (std::find(leveled_.begin(), leveled_.end(), me_) == leveled_.end()) leveled_.push_back(me_);
+            giveExp(i, share, false);
         }
-        m.exp = exp;
-        push(Ev::Exp, kMe, exp);
 
         // つぎの あいて
         for (size_t i = static_cast<size_t>(foe_) + 1; i < foes_.size(); ++i) {
@@ -774,6 +758,42 @@ private:
             if (setup_.trainerId >= 0) g_.beaten |= 1u << setup_.trainerId;
         }
         push(Ev::End, 0);
+    }
+
+    // idx の なかまに けいけんち。active = いま たたかっている こ (ゲージを うごかす)
+    void giveExp(int idx, int gain, bool active) {
+        Chibi& m = g_.party[static_cast<size_t>(idx)];
+        int exp = m.exp + gain;
+        while (m.level < kMaxLevel && exp >= expForLevel(m.level + 1)) {
+            if (active) push(Ev::Exp, kMe, expForLevel(m.level + 1));
+            const int oldMax = m.maxHp();
+            ++m.level;
+            m.hp += m.maxHp() - oldMax;
+            const int lv = m.level;
+            const int hp = m.hp;
+            if (active) {
+                call([this, lv, hp] {
+                    Disp& d = disp_[kMe];
+                    d.level = lv;
+                    d.maxHp = me().maxHp();
+                    d.hp = hp;
+                    d.expMin = expForLevel(lv);
+                    d.expMax = expForLevel(lv + 1);
+                    d.exp = d.expMin;
+                    sfxQueue_ = &bsfx::levelUp();
+                });
+            } else {
+                call([this] { sfxQueue_ = &bsfx::levelUp(); });
+            }
+            msg(std::string(m.name()) + "は\nレベル " + std::to_string(lv) + "に あがった！");
+            for (const auto& l : m.def().learn) {
+                if (l.level != lv) continue;
+                push(Ev::Learn, idx, static_cast<int>(l.move));  // おぼえるか どうかは その ときに きく
+            }
+            if (std::find(leveled_.begin(), leveled_.end(), idx) == leveled_.end()) leveled_.push_back(idx);
+        }
+        m.exp = exp;
+        if (active) push(Ev::Exp, kMe, exp);
     }
 
     void onMeFainted() {
