@@ -468,7 +468,8 @@ void run(Context& ctx) {
                   {0, 0, 100, "g8_box_after"}, {kB, 2, 30, nullptr}});
         // なかま がめんの ポップアップ
         ctx.play({{kStart, 2, 20, nullptr}, {kA, 2, 30, nullptr}, {kDown, 2, 10, nullptr}, {kA, 2, 20, "g9_party_pop"},
-                  {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
+                  {kDown, 2, 10, nullptr}, {kA, 2, 20, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, "h0_swap_pick"},
+                  {kA, 2, 30, "h1_swapped"}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
     }
 
     if (!ctx.storage.count(kSaveKey)) ctx.fail("no save written");

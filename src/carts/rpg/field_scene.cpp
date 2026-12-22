@@ -789,7 +789,7 @@ private:
         switch (menuSel_) {
             case 0:
                 if (g_.party.empty()) openTalk({"まだ なかまの ちびがみが いない。"});
-                else { mode_ = Mode::Party; partySel_ = 0; partyForItem_ = false; partyNoteT_ = 0; pop_.close(); }
+                else { mode_ = Mode::Party; partySel_ = 0; partyForItem_ = false; partyNoteT_ = 0; pop_.close(); swapFrom_ = -1; }
                 break;
             case 1: mode_ = Mode::Bag; break;
             case 2: mode_ = Mode::Zukan; break;
@@ -931,6 +931,22 @@ private:
         if (in.repeat(kUp)) { partySel_ = (partySel_ + n - 1) % n; c.audio().play(uri::sfx::cursor()); }
         if (in.repeat(kDown)) { partySel_ = (partySel_ + 1) % n; c.audio().play(uri::sfx::cursor()); }
         if (partyNoteT_ > 0) --partyNoteT_;
+        if (swapFrom_ >= 0) {  // いれかえる あいてを えらぶ
+            if (in.pressed(kB)) {
+                c.audio().play(uri::sfx::cancel());
+                partySel_ = swapFrom_;
+                swapFrom_ = -1;
+            } else if (in.pressed(kA)) {
+                if (partySel_ != swapFrom_) {
+                    std::swap(g_.party[static_cast<size_t>(swapFrom_)], g_.party[static_cast<size_t>(partySel_)]);
+                    partyNote(c, "じゅんばんを いれかえた！", true);
+                } else {
+                    c.audio().play(uri::sfx::cancel());
+                }
+                swapFrom_ = -1;
+            }
+            return;
+        }
         if (in.pressed(kB)) {
             c.audio().play(uri::sfx::cancel());
             mode_ = partyForItem_ ? Mode::Bag : Mode::Menu;
@@ -950,7 +966,7 @@ private:
             }
             return;
         }
-        pop_.show({"せんとうに", "にがす", "やめる"});
+        pop_.show({"せんとうに", "いれかえ", "にがす", "やめる"});
     }
 
     // なかま がめんの ポップアップで えらんだ あと
@@ -965,6 +981,12 @@ private:
             partySel_ = 0;
             partyNote(c, std::string(g_.party[0].name()) + "を せんとうに した！", true);
         } else if (item == 1) {
+            if (g_.party.size() < 2) {
+                partyNote(c, "いれかえる なかまが いない", false);
+                return;
+            }
+            swapFrom_ = partySel_;
+        } else if (item == 2) {
             askRelease(c, true, partySel_);
         }
     }
@@ -1338,14 +1360,17 @@ private:
     void drawParty(Screen& s) const {
         s.gradientV(0, 0, kScreenW, kScreenH, hex(0xF0E4C8), hex(0xD8C49C));
         s.text(12, 8, partyForItem_ ? "だれに やくそうを つかう？" : "なかまの ちびがみ", hex(0x6A4428), hex(0xF8ECD8));
-        const std::string hint = partyForItem_ ? "A:つかう B:もどる" : "A:せんとうに";
+        const std::string hint = partyForItem_ ? "A:つかう B:もどる" : swapFrom_ >= 0 ? "どこと いれかえる？" : "A:えらぶ";
         s.text(kScreenW - 10 - Screen::textWidth(hint), 8, hint, hex(0x8A6A48), kClear);
         const int n = static_cast<int>(g_.party.size());
         for (int i = 0; i < n; ++i) {
             const Chibi& m = g_.party[static_cast<size_t>(i)];
             const int y = 24 + i * 30;
             const bool sel = i == partySel_;
-            s.roundRect(6, y, kScreenW - 12, 28, sel ? hex(0xFFF4D8) : hex(0xF4ECDC), sel ? ui::kAccent : hex(0xB8A888));
+            const bool from = i == swapFrom_;
+            s.roundRect(6, y, kScreenW - 12, 28, from ? hex(0xD8ECFF) : sel ? hex(0xFFF4D8) : hex(0xF4ECDC),
+                        sel ? ui::kAccent : from ? hex(0x5888C8) : hex(0xB8A888));
+            if (sel && swapFrom_ >= 0) ui::cursor(s, 1, y + 10, frame_);
             drawChibi(s, m.species, 8, y - 3, 1);
             s.text(44, y + 4, m.name(), ui::kText, ui::kTextShadow);
             s.text(124, y + 4, "Lv" + std::to_string(m.level), ui::kText, ui::kTextShadow);
@@ -1483,6 +1508,7 @@ private:
     int bumpT_ = 0;
     int menuSel_ = 0;
     Pop pop_;
+    int swapFrom_ = -1;  // なかま がめんで いれかえる もとの こ (-1 = いれかえ ちゅう でない)
     int boxCol_ = 0, boxSel_[2] = {0, 0}, boxTop_ = 0;
     bool releaseFromParty_ = true;
     int releaseIdx_ = 0;
