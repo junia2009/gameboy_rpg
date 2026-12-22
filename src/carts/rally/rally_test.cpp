@@ -1,4 +1,4 @@
-#include "match.h"
+#include "tour.h"
 #include "../../platform/native/cart_test.h"
 namespace uri::rally {
 namespace {
@@ -133,18 +133,60 @@ void run(test::Context& ctx) {
     g.result(true); check(!g.cpuServe(),"tiebreak three");
     g.points=g.cpuPoints=6; g.result(false); check(!g.over,"tiebreak margin");
     g.result(false); check(g.over && !g.win && g.theirs==7,"tiebreak end");
-    for(int i=0;i<6;++i) {
-        fresh(Arcade); g.rival=i;
+    feed(102);
+    while(g.incoming() && g.untilHit()>18) step();
+    for(int i=0;i<22 && g.incoming();++i) step(kDown|kB);
+    check(g.shot.kind==Drop && g.shot.ty==-24 && g.shot.air==26,"drop shot");
+    feed(42);
+    for(int i=0;i<72 && g.incoming();++i) step(i>=48?kA:0);
+    check(g.shot.kind==Volley && g.bounceAge<0,"punch volley");
+    Ball samples[3];
+    for(int i=0;i<3;++i) {
+        fresh(Rally); g.surface=Surface(i); g.fire(0,-74,60,Spin,false);
+        samples[i]=g.shot.sample(75);
+        check(g.shot.sample(60).y==-74 && g.shot.sample(60).z==0,"unchanged first bounce");
+    }
+    check(samples[Grass].y<samples[Hard].y && samples[Hard].y<samples[Clay].y &&
+          samples[Grass].z<samples[Hard].z && samples[Hard].z<samples[Clay].z,"surface speed and height");
+    fresh(Quick); g.games=5; g.theirs=4; g.points=3; g.cpuPoints=2;
+    check(g.matchPoint(true) && !g.matchPoint(false),"match point");
+    g.cpuPoints=3; check(!g.matchPoint(true),"deuce not match point");
+    for(int i=0;i<6;++i) for(int terrain=0;terrain<3;++terrain) {
+        fresh(Arcade); g.rival=i; g.surface=Surface(terrain);
         for(int t=0;t<60000 && !g.over;++t) {
-            float dx=g.incoming()?g.contact().x-g.me.x:-g.me.x;
-            int k=dx>14?kRight:dx<-14?kLeft:0;
-            if(g.incoming() && g.untilHit()<=7 && g.reachable()) k=kA|(g.bot.x>0?kLeft:kRight);
-            if(g.incoming() && g.untilHit()<=35 && g.reachable() && g.streak%3==1) k=kA|(g.bot.x>0?kLeft:kRight);
+            float dx=g.incoming()?(g.untilHit()>45?g.shot.tx:g.contact().x)-g.me.x:-g.me.x;
+            int k=dx>10?kRight:dx<-10?kLeft:0;
+            float dy=(g.incoming() && g.shot.kind==Drop?40.f:99.f)-g.me.y;
+            if(std::abs(dy)>3) k|=dy>0?kDown:kUp;
+            if(g.incoming() && g.untilHit()<=(g.streak%3==0?7:36) && g.reachable()) {
+                k=kA|(g.bot.x>0?kLeft:kRight);
+                if(i==3 && g.bot.y>-60) k|=kB;
+            }
             if(g.serving) k=g.cpuServe() || g.toss?0:kA;
             step(k);
         }
-        check(g.win && g.stars,"complete arcade set");
+        check(g.win && g.stars,"complete set on each surface");
     }
+    Tour tour;
+    tour.city=4;
+    check(tour.locked() && tour.rank()==100,"tour start");
+    for(int i=0;i<5;++i) {
+        tour.city=i;
+        check(!tour.locked(),"tour unlock");
+        tour.stage=1;
+        for(int stage=1;stage<=2;++stage) {
+            g={}; tour.resume(g);
+            check(g.mode==Career && g.finalCourt==(stage==2) && g.surface==stops[i].surface,"draw");
+            for(int pt=0;pt<24;++pt) {
+                g.result(true); tour.record(g);
+                Tour copy; copy.load(tour.encode());
+                check(copy.encode()==tour.encode(),"tour round trip");
+            }
+        }
+        check(tour.stage==0 && tour.best[i]==2,"cup retained");
+    }
+    check(tour.rank()==1 && tour.total()==1500,"number one");
+    Tour bad; bad.load("2 2 2 2 2 9 1 0 0 0 0 0"); check(bad.rank()==100,"invalid tour");
     fresh(Target);
     for(int t=0;t<2400 && !g.over;++t) {
         int direction=g.targetX()<0?kLeft:g.targetX()>0?kRight:0;
@@ -162,6 +204,32 @@ void run(test::Context& ctx) {
     ctx.play({{kStart,1,1,nullptr},{kB,1,1,nullptr},{kA,1,1,nullptr},
               {kA,1,118,nullptr},{kA|kLeft,34,0,"charge"},{kA|kRight,25,0,"switch"},
               {kA|kRight,12,0,"drive"}});
+    ctx.console.setPower(false);
+    ctx.storage.erase(tourKey);
+    if(!ctx.bootCart("RALLY RUSH")) return;
+    auto lobby=[&](){
+        ctx.play({{kLeft,1,1,nullptr},{kLeft,1,1,"career"},{kA,1,1,"tour"}});
+    };
+    lobby();
+    ctx.play({{kLeft,1,1,"locked"},{kA,1,2,nullptr}});
+    check(!ctx.storage.count(tourKey),"locked entry");
+    ctx.play({{kRight,1,2,nullptr},{kRight,1,2,"paris"},{kA,1,2,"clay"},
+              {kRight,26,1,nullptr},{kA,1,87,"career_fault"}});
+    Tour resume;
+    resume.load(ctx.storage[tourKey]);
+    check(resume.city==1 && resume.stage==1 && resume.second,"first fault checkpoint");
+    ctx.console.setPower(false);
+    if(!ctx.bootCart("RALLY RUSH")) return;
+    lobby();
+    ctx.play({{kA,1,1,"saved_second"},{kRight,26,1,nullptr},{kA,1,88,nullptr}});
+    resume.load(ctx.storage[tourKey]);
+    check(resume.cpu==1 && !resume.second,"resumed double fault");
+    ctx.console.setPower(false);
+    ctx.storage[tourKey]="2 2 2 2 1 4 2 5 1 3 0 0";
+    if(!ctx.bootCart("RALLY RUSH")) return;
+    lobby();
+    ctx.play({{kA,1,5,"night_final"},{0,110,1,"match_point"}});
+
 }
 URI_CART_TEST("rally",run);
 }

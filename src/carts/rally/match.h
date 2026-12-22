@@ -4,8 +4,11 @@
 #include <cmath>
 
 namespace uri::rally {
-enum Mode { Rally, Quick, Arcade, Target, Training, Modes };
-enum Stroke { Spin, Slice, Lob, Drive, Smash };
+enum Mode { Rally, Quick, Arcade, Target, Training, Career, Modes };
+enum Stroke { Spin, Slice, Lob, Drive, Smash, Drop, Volley };
+enum Surface { Hard, Grass, Clay };
+constexpr const char* courts[]={"HARD","GRASS","CLAY"};
+constexpr const char* tactics[]={"バランス","パワー","しゅび","ネット","ぎこう","よみあい"};
 enum Event { None, Contact, Perfect, Bounce, Point, Miss, Leap, Fault, Let };
 struct Rival { const char* name; float speed; int delay, pace, reach, depth; };
 constexpr Rival team[]={
@@ -27,18 +30,31 @@ struct Flight {
     Stroke kind=Spin;
     int air=30;
     float lift=24;
+    Surface surface=Hard;
     Ball sample(int frame) const {
         float u=std::min(1.f,float(frame)/duration);
         float v=std::clamp(float(frame-duration)/air,0.f,1.f);
         float spin=kind==Slice?6.f:kind==Spin?-3.f:0.f;
-        float run=u+v*air/duration*(kind==Slice?.49f:.64f);
-        float bounce=kind==Slice?12.f:kind==Lob?26.f:kind==Smash?29.f:20.f;
+        float roll=kind==Drop?.24f:kind==Slice?.49f:.64f;
+        float run=u+v*air/duration*roll*(surface==Grass?1.17f:surface==Clay?.81f:1.f);
+        float bounce=kind==Drop?7.f:kind==Slice?12.f:kind==Lob?26.f:kind==Smash?29.f:20.f;
+        bounce*=surface==Grass?.74f:surface==Clay?1.25f:1.f;
         return {from.x+(tx-from.x)*run+spin*4*u*(1-u)*(tx>=0?1:-1),
                 from.y+(ty-from.y)*run,from.z*(1-u)+4*lift*u*(1-u)+4*bounce*v*(1-v)};
     }
 };
 struct Match {
     Mode mode=Rally;
+    Surface surface=Hard;
+    bool finalCourt=false;
+    bool gamePoint(bool player) const {
+        int a=player?points:cpuPoints,b=player?cpuPoints:points;
+        return duel() && a>=(tiebreak()?6:3) && a>b;
+    }
+    bool matchPoint(bool player) const {
+        int a=player?games:theirs,b=player?theirs:games;
+        return gamePoint(player) && (tiebreak() || (a>=5 && a>b));
+    }
     int rival=0,score=0,against=0,streak=0,longest=0,round=0,stars=0;
     int freeze=0,wait=0,charge=0,dive=0,cool=0,buffer=0,pressedAgo=100;
     static constexpr int prepare=32, sweet=10, full=30;
@@ -57,7 +73,7 @@ struct Match {
     int targetY() const { return round%3==1?-45:-84; }
     bool friendly() const { return mode==Training || mode==Rally; }
     bool incoming() const { return !serving && !wait && shot.incoming; }
-    bool duel() const { return mode==Quick || mode==Arcade; }
+    bool duel() const { return mode==Quick || mode==Arcade || mode==Career; }
     int games=0,theirs=0,points=0,cpuPoints=0;
     bool second=false,tape=false,gameWon=false;
     float serveX=0,serveY=48;
@@ -123,14 +139,16 @@ struct Match {
     void fire(float x,float y,int frames,Stroke kind,bool toward) {
         service=serving && duel();
         tape=false;
-        int air=kind==Slice?40:kind==Lob?59:52;
-        float lift=kind==Lob?64.f:kind==Smash?8.f:kind==Drive?13.f:kind==Slice?16.f:23.f;
+        int air=kind==Drop?26:kind==Slice?40:kind==Lob?59:52;
+        float lift=kind==Drop?21.f:kind==Volley?12.f:kind==Lob?73.f:kind==Smash?8.f:kind==Drive?13.f:kind==Slice?16.f:23.f;
         if(service) lift=second?14.f:9.f;
         // Keep the arc above the tape for the selected depth, even on short volleys.
         float net=ball.y/(ball.y-y);
         if(!service && net>0 && net<1 && !(kind==Drive && depth>0 && ball.z<13))
             lift=std::max(lift,(19-ball.z*(1-net))/(4*net*(1-net)));
-        shot={ball,x,y,0,frames,toward,kind,air,lift};
+        if(surface==Grass) air=air*9/10;
+        if(surface==Clay) air=air*11/10;
+        shot={ball,x,y,0,frames,toward,kind,air,lift,surface};
         for(auto& p:trail) p=ball;
         serving=false;
         Player& hitter=toward?bot:me;
@@ -164,18 +182,23 @@ struct Match {
     float lane(int direction,bool strong) const {
         return direction?direction*(strong?68.f:54.f):0.f;
     }
-    float length() const { return depth>0?-45.f:depth<0?-95.f:-76.f; }
+    float length() const {
+        if(!serving && queued==Slice && depth>0) return -24.f;
+        if(!serving && queued==Lob) return -97.f;
+        return depth>0?-45.f:depth<0?-95.f:-76.f; }
     Event hit() {
         just=!serving && pressedAgo<=sweet && std::abs(ball.y-me.y+8)<=9 &&
              std::abs(ball.x-me.x)<=24 && !dive;
         if(just) ++stars;
         Stroke k=queued;
-        if(!serving && ball.z>28 && k!=Lob) k=Smash;
+        if(!serving && k==Slice && depth>0) k=Drop;
+        else if(!serving && ball.z>28 && k!=Lob) k=Smash;
+        else if(!serving && me.y<60 && shot.age<shot.duration && k==Spin) k=Volley;
         else if(powered() && !serving && !dive) k=Drive;
         bool power=k==Drive || k==Smash;
         float x=lane(aim,just || power);
         float y=length();
-        int pace=k==Smash?33:k==Lob?85:k==Slice?67:k==Drive?37:60;
+        int pace=k==Drop?91:k==Volley?41:k==Smash?33:k==Lob?85:k==Slice?67:k==Drive?37:60;
         if(k==Spin && !serving) pace-=charge*12/full;
         if(just) pace-=k==Drive?6:11;
         if(!serving) {
@@ -183,7 +206,7 @@ struct Match {
             // Don't let an aiming direction drag the player after contact.
             brace=7; releaseX=aim; releaseY=depth;
             if(!dive) me.vx=me.vy=0;
-            if(std::abs(ball.y-me.y)>9 && depth<0 && !power) y=-115;
+            if(std::abs(ball.y-me.y)>9 && depth<0 && !power && k!=Lob) y=-115;
         } else if(duel()) {
             x=serveX; y=-serveY; pace=second?64:51; k=Spin;
         } else if(mode==Target) {
@@ -271,7 +294,7 @@ struct Match {
             charge=0;
         }
         if(buffer && held) buffer=prepare+2;
-        planted=!dive && buffer && (loading || (eta<=prepare && reachable()));
+        planted=!dive && buffer && (loading || (held && (queued==Lob || (queued==Slice && dy>0))) || (eta<=prepare && reachable()));
         if(planted) {
             if(dx) aim=dx;
             if(dy) depth=dy;
@@ -321,6 +344,10 @@ struct Match {
             if(buffer && gap>=-8 && gap<=15 && ball.y>0 && (!service || shot.age>shot.duration) &&
                std::abs(ball.x-me.x)<=(dive?42:28) && ball.z<=(dive?20:40))
                 return hit();
+            if(duel()) {
+                float home=rival==3?-34.f:rival==2?-105.f:rival==5 && me.y>90?-62.f:-91.f;
+                bot.y+=std::clamp(home-bot.y,-1.1f,1.1f);
+            }
             bot.vx=std::clamp(-bot.x,-.95f,.95f);
             bot.x+=bot.vx;
         } else if(mode!=Target) {
@@ -333,12 +360,20 @@ struct Match {
                 target=std::clamp(shot.tx+(shot.tx-shot.from.x)*u-sign*10,-93.f,93.f);
             }
             float depthGoal=service?-90.f:shot.kind==Lob?-100.f:shot.ty>-60?-62.f:-float(r.depth);
-            if(friendly()) depthGoal=shot.ty-15;
+            if(shot.kind==Drop) depthGoal=-31;
+            if(friendly()) depthGoal=shot.ty-12;
+            if(rival==3 && duel() && !service && shot.kind!=Lob && shot.kind!=Drop) depthGoal=-36;
+            if(!service && depthGoal>shot.ty && shot.kind!=Lob) {
+                float u=(shot.from.y-depthGoal)/(shot.from.y-shot.ty);
+                target=shot.from.x+(shot.tx-shot.from.x)*u;
+            }
             if(shot.age>(friendly()?0:r.delay)) {
                 float speed=friendly()?3.4f:std::max(1.2f,r.speed-.09f*std::max(0,streak-4));
                 bot.vx=std::clamp(target-bot.x,-speed,speed);
                 bot.x+=bot.vx;
-                bot.y+=std::clamp(depthGoal-bot.y,-speed,speed);
+                // Turning to chase a lob takes time, especially after a rush.
+                float backpedal=shot.kind==Lob && !friendly()?speed*(bot.y>-58?.14f:.60f):speed;
+                bot.y+=std::clamp(depthGoal-bot.y,-backpedal,speed);
             }
             bool canPlay=ball.y<0 && ball.z<=38 && std::abs(ball.y-bot.y)<14 &&
                 std::abs(ball.x-bot.x)<=(friendly()?28:r.reach) && ball.y<=bot.y+6 &&
@@ -349,14 +384,42 @@ struct Match {
                 int side=pattern[(n+rival)%8];
                 int offset=mode==Training?0:mode==Rally?std::min(49,streak*8):
                     (n%5==1?23:rival==5?56:44);
-                if(!friendly() && streak>=3 && n%3==0) {
-                    side=me.x>0?-1:1;
-                    offset=57;
-                }
-                Stroke k=mode==Training?Spin:(n%6==4?Lob:(rival==4 || n%4==2)?Slice:Spin);
+                Stroke k=mode==Training?Spin:n%6==4?Lob:n%4==2?Slice:Spin;
                 int pace=mode==Training?74:mode==Rally?std::max(53,72-streak):std::max(41,r.pace+8-streak);
                 float landing=k==Slice?68.f:74.f;
-                if(!friendly() && n%5==3) landing=54.f;
+                if(duel()) {
+                    int open=me.x>0?-1:1;
+                    bool netPlayer=me.y<60;
+                    switch(rival) {
+                    case 0: // Build a rally, then change direction.
+                        if(streak>=3) { side=open; offset=56; }
+                        break;
+                    case 1: // Flat drives and short putaways.
+                        k=ball.z>27?Smash:Drive; side=open; landing=84; offset=52;
+                        pace=44;
+                        break;
+                    case 2: // Recover deep when stretched, pass a net rusher.
+                        k=netPlayer || std::abs(bot.x)>43?Lob:Spin;
+                        landing=91; side=open; offset=42; pace=65;
+                        break;
+                    case 3: // Close the net, then punch angles.
+                        k=!bounced && bot.y>-61?Volley:Spin;
+                        side=open; offset=59; landing=k==Volley?55:80;
+                        pace=k==Volley?34:48;
+                        break;
+                    case 4: // Pull the receiver forward before lobbing.
+                        k=netPlayer?Lob:me.y>82 && n%3==0?Drop:Slice;
+                        side=open; landing=k==Drop?25:k==Lob?96:70;
+                        pace=k==Drop?63:62;
+                        break;
+                    default: // Counter the receiver's positioning.
+                        side=open;
+                        k=netPlayer?Lob:me.y>94 && n%4==2?Drop:std::abs(me.x)>28?Drive:Spin;
+                        landing=k==Drop?26:k==Lob?97:79;
+                        offset=k==Drop?28:58; pace=k==Drop?62:k==Drive?42:48;
+                    }
+                }
+                if(duel() && k==Volley) pace=std::max(25,int(pace*(landing-ball.y)/110));
                 fire(float(side*offset),landing,pace+(k==Lob?18:0),k,true);
                 just=false;
                 freeze=0;
