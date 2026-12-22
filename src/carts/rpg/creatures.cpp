@@ -106,6 +106,16 @@ const MoveDef& moveDef(MoveId m) {
         {"はばたき", Type::Wind, 60, 100, E::Damage},
         {"もちつき", Type::Normal, 70, 95, E::Damage},
         {"はつひ", Type::Light, 85, 90, E::Damage},
+        {"ほたるび", Type::Light, 45, 100, E::Damage},
+        {"ひかりのや", Type::Light, 75, 95, E::Damage},
+        {"つきかげ", Type::Night, 45, 100, E::Damage},
+        {"やみうち", Type::Night, 75, 95, E::Damage},
+        {"ひゅーどろ", Type::Spirit, 45, 100, E::Damage},
+        {"たたり", Type::Spirit, 80, 90, E::Damage},
+        {"かざきり", Type::Wind, 75, 95, E::Damage},
+        {"てんぐかぜ", Type::Wind, 95, 85, E::Damage},
+        {"もうしん", Type::Earth, 70, 95, E::Damage},
+        {"ばけばけ", Type::Night, 0, 100, E::LowerAtk},
     };
     static_assert(std::size(moves) == static_cast<size_t>(MoveId::Count));
     return moves[static_cast<int>(m)];
@@ -156,6 +166,38 @@ const SpeciesDef& speciesDef(SpeciesId s) {
          {{1, M::Scratch}, {1, M::Leer}, {6, M::MudSlap}, {14, M::Tsubute}}, S::Haniyasu, 40},
         {"はにやす", Type::Earth, 92, 98, 88, 56, 230, "ねんどを こねて なんでも つくる\nつちの かみさま。",
          {{1, M::MudSlap}, {1, M::Tsubute}, {42, M::Jinari}}},
+
+        // ---- もりの ちびがみ
+        {"うりぼー", Type::Earth, 44, 56, 42, 52, 58, "しまもようの せなかで\nまっすぐ はしる いのししの こ。",
+         {{1, M::Tackle}, {1, M::Leer}, {6, M::MudSlap}, {12, M::Moushin}}, S::Inoshin, 20},
+        {"いのしん", Type::Earth, 64, 78, 58, 70, 145, "いちど はしりだしたら\nだれにも とめられない。",
+         {{1, M::Tackle}, {1, M::Leer}, {6, M::MudSlap}, {12, M::Moushin}, {26, M::Tsubute}}, S::Gooujishi, 38},
+        {"ごおうじし", Type::Earth, 88, 100, 80, 90, 235, "けがを なおす ちからを もつ\nこがねの たてがみの いのしし。",
+         {{1, M::Moushin}, {1, M::Tsubute}, {40, M::Jinari}}},
+        {"ほたるっこ", Type::Light, 38, 40, 38, 60, 55, "きれいな かわの そばで\nぽわっと ひかる。",
+         {{1, M::Tackle}, {1, M::Growl}, {5, M::Hotarubi}, {14, M::Curl}}, S::Hikaribotaru, 22},
+        {"ひかりぼたる", Type::Light, 62, 62, 58, 90, 150, "なかまと いっしょに\nひかりの かわを つくる。",
+         {{1, M::Tackle}, {1, M::Growl}, {5, M::Hotarubi}, {14, M::Curl}, {24, M::Hikarinoya}}},
+        {"ほうほう", Type::Night, 45, 45, 45, 50, 56, "ほうほうと ないて\nよるが きたことを しらせる。",
+         {{1, M::Peck}, {1, M::Growl}, {6, M::Tsukikage}, {14, M::Gust}}, S::Fukurouji, 24},
+        {"ふくろうじ", Type::Night, 75, 70, 68, 62, 150, "よるの もりの ものしり。\nめがねは じぶんで つくった。",
+         {{1, M::Peck}, {1, M::Growl}, {6, M::Tsukikage}, {14, M::Gust}, {26, M::Yamiuchi}}},
+        {"ぽんぽこ", Type::Night, 50, 48, 48, 44, 56, "あたまに はっぱを のせると\nなにかに ばけられる…らしい。",
+         {{1, M::Tackle}, {1, M::Bakebake}, {7, M::Tsukikage}, {15, M::Roll}}, S::Haratsuzumi, 28},
+        {"はらつづみ", Type::Night, 82, 74, 72, 60, 155, "つきよに おなかを たたくと\nもりじゅうが おどりだす。",
+         {{1, M::Tackle}, {1, M::Bakebake}, {7, M::Tsukikage}, {15, M::Roll}, {30, M::Yamiuchi}}},
+        {"からすっこ", Type::Wind, 38, 52, 36, 58, 54, "ひかる ものを みつけると\nあつめずには いられない。",
+         {{1, M::Peck}, {1, M::Leer}, {7, M::Gust}, {13, M::Habataki}}, S::Karasuten, 24},
+        {"からすてん", Type::Wind, 60, 74, 54, 82, 145, "やまで しゅぎょうする\nはやわざの めいじん。",
+         {{1, M::Peck}, {1, M::Leer}, {7, M::Gust}, {13, M::Habataki}, {26, M::Kazakiri}}, S::Ootengu, 42},
+        {"おおてんぐ", Type::Wind, 84, 98, 76, 100, 240, "やつでの うちわ ひとふりで\nおおかぜを おこす やまの かみ。",
+         {{1, M::Habataki}, {1, M::Kazakiri}, {44, M::Tengukaze}}},
+        {"ひとだま", Type::Spirit, 36, 48, 36, 56, 55, "ふわふわ ただよう\nちいさな たましいの ひかり。",
+         {{1, M::Leer}, {1, M::Hyudoro}, {10, M::Bakebake}, {15, M::Ember}}, S::Onibi, 20},
+        {"おにび", Type::Spirit, 58, 70, 54, 76, 145, "あおい ひで よみちを てらす。\nこわがりの ひとが すき。",
+         {{1, M::Leer}, {1, M::Hyudoro}, {10, M::Bakebake}, {15, M::Ember}, {24, M::Tatari}}, S::Mitama, 40},
+        {"みたま", Type::Spirit, 82, 94, 76, 96, 235, "まつられて しずかに\nみんなを みまもる たましい。",
+         {{1, M::Hyudoro}, {1, M::Tatari}, {42, M::Kitsunebi}}},
     };
     static_assert(std::size(defs) == static_cast<size_t>(SpeciesId::Count));
     return defs[static_cast<int>(s)];
@@ -196,7 +238,8 @@ Chibi makeChibi(SpeciesId s, int level) {
 
 int zukanNo(SpeciesId s) {
     // SpeciesId の じゅんばん
-    static const int no[] = {1, 4, 7, 159, 65, 36, 49, 2, 3, 5, 6, 8, 9, 160, 161, 66, 37, 50, 51};
+    static const int no[] = {1,   4,   7,   159, 65,  36,  49,  2,   3,   5,   6,   8,   9,   160, 161, 66,  37,
+                             50,  51,  59,  60,  61,  119, 120, 135, 136, 137, 138, 67,  68,  69,  147, 148, 149};
     static_assert(std::size(no) == static_cast<size_t>(SpeciesId::Count));
     return no[static_cast<int>(s)];
 }

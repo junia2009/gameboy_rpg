@@ -309,6 +309,24 @@ void run(Context& ctx) {
         ctx.play({{S, 2, 20, nullptr}, {A, 2, 30, "c20_party"}, {kB, 2, 20, nullptr}, {kB, 2, 20, nullptr}});
     }
 
+    // --- もりの ちびがみ どうしの バトル (え の かくにん) -----------------------------------
+    {
+        static const SpeciesId pairs[][2] = {{SpeciesId::Ootengu, SpeciesId::Uribo},
+                                             {SpeciesId::Mitama, SpeciesId::Ponpoko},
+                                             {SpeciesId::Gooujishi, SpeciesId::Hikaribotaru}};
+        static const char* const names[] = {"d0_battle", "d1_battle", "d2_battle"};
+        for (int k = 0; k < 3; ++k) {
+            GameState g;
+            g.name = "ウリ";
+            g.flags = kFlagGotStarter;
+            g.party = {makeChibi(pairs[k][0], 40)};
+            BattleSetup b;
+            b.enemies = {makeChibi(pairs[k][1], 10)};
+            ctx.console.goTo(makeBattle(g, b), 1);
+            ctx.play({{0, 0, 120, nullptr}, {A, 2, 80, nullptr}, {A, 2, 30, names[k]}});
+        }
+    }
+
     // --- がけくずれ → ちびがみの もり -------------------------------------------------
     {
         GameState g;
