@@ -446,6 +446,7 @@ void run(Context& ctx) {
             g.party.push_back(makeChibi(sp, 50));
         g.box = {makeChibi(SpeciesId::Kawappa, 12)};
         g.item(ItemId::Dango) = 20;
+        g.own(SpeciesId::Koromochi);  // まえにも なかまに した → おだんごの しるし
         g.map = MapId::Kawase;
         g.x = 10;
         g.y = 7;

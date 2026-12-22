@@ -1018,6 +1018,16 @@ private:
         s.text(x + 8, y + 6, d.name, ui::kText, ui::kTextShadow);
         s.text(x + w - 40, y + 6, "Lv" + std::to_string(d.level), ui::kText, ui::kTextShadow);
         drawHpBar(s, x + 14, y + 22, 72, d.hp, d.maxHp);
+        // もう なかまに した ことが ある ちびがみ: おだんごの しるし
+        {
+            if (g_.hasCaught(foes_[static_cast<size_t>(foe_)].species)) {
+                const int dx = x + w - 36, dy = y - 5;
+                s.fillRect(dx - 2, dy + 4, 32, 2, hex(0x8A5A38));  // くし
+                s.roundRect(dx + 2, dy, 9, 9, hex(0xF0A0B0), hex(0x704830));
+                s.roundRect(dx + 10, dy, 9, 9, hex(0xF8F0D0), hex(0x704830));
+                s.roundRect(dx + 18, dy, 9, 9, hex(0x90D070), hex(0x704830));
+            }
+        }
     }
 
     void drawMeBox(Screen& s) const {
