@@ -78,7 +78,21 @@ void run(test::Context& ctx) {
     ctx.play({{kA,2,250,"02_reef"},{kStart,2,12,"03_pause"},{kStart,2,2,nullptr},
         {kB,2,111,"04_flight"},{0,1,4000,"05_loss"}});
     if(ctx.console.loadData("sky.best").empty()) ctx.fail("score not saved");
-    ctx.play({{kB,2,5,"06_best"}});
+    const auto saved=ctx.console.loadData("sky.best");
+    auto home=[&](uint16_t button,const char* name) {
+        ctx.play({{button,1,0,nullptr}});
+        if(!ctx.console.transitioning()) ctx.fail("home transition missing");
+        ctx.play({{0,0,24,name}});
+        if(ctx.console.transitioning()) ctx.fail("home transition stuck");
+        if(ctx.console.loadData("sky.best")!=saved) ctx.fail("lost best score");
+    };
+    home(kSelect,"06_result_home");
+    ctx.play({{kA,2,280,"07_best"}});
+    home(kB,"08_title_home");
+    ctx.play({{kA,2,280,nullptr},{kA,2,30,nullptr},{kSelect,2,0,nullptr}});
+    if(ctx.console.transitioning()) ctx.fail("SELECT exited during flight");
+    ctx.play({{kStart,2,4,nullptr}});
+    home(kSelect,"09_pause_home");
 }
 URI_CART_TEST("sky",run);
 }

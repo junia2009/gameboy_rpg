@@ -8,6 +8,7 @@ const Song track{156,true,{
     "@1 v5 q5 o5 l8 e g b r e g a b | >c4 <b a g e d4 | a c e g a4 g e | d b a g f+ d b4",
     "@5 v8 q6 o2 l8 [e e b e]2 [c c g c]2 [a a e a]2 [b b f+ b]2",
     "v5 l8 [k h s h k k s h]4"}};
+constexpr auto cartTitle="SKY BREAKER";
 constexpr auto key="sky.best";
 class Play final:public Scene {
     Flight g;
@@ -28,6 +29,15 @@ class Play final:public Scene {
     void update(Console& c) override {
         auto& in=c.input(); auto& a=c.audio();
         if(!paused) ++t;
+        if((title && in.pressed(kB)) ||
+           (!title && (paused || (g.phase!=Flying && !wait)) && in.pressed(kSelect))) {
+            const auto& carts=c.cartridges();
+            auto pos=std::find_if(carts.begin(),carts.end(),[](const auto& cart){
+                return cart->title()==cartTitle;
+            });
+            c.goToMenu(pos==carts.end()?0:static_cast<int>(pos-carts.begin()));
+            return;
+        }
         if(title) {
             if(in.pressed(kA|kStart)) { title=false; launch(c); a.play(sfx::confirm()); }
             return;
@@ -90,7 +100,8 @@ class Play final:public Scene {
             mid(s,211,"A  スタート",t%64<48?gold:white,2);
             mid(s,236,"オートれんしゃ  A ながおし しゅうちゅう",white);
             mid(s,249,"B  ブレイク   かすめてチャージ",ice);
-            mid(s,263,"BEST  "+std::to_string(best),gold);
+            s.text(24,263,"BEST "+std::to_string(best),gold);
+            s.text(150,263,"B ホームへ",white);
             return;
         }
         render(s,g,t);
@@ -111,12 +122,12 @@ class Play final:public Scene {
                 mid(s,234,paused?"3わく  ほしいものだけ とろう":"1つ はずして つぎへも OK",white);
             }
             if(!wait) mid(s,157,paused?"START つづける":g.phase==Victory?"A つぎへ":"A リトライ",ice);
-            mid(s,174,"B タイトル",white);
+            if(!wait) mid(s,174,"B タイトル  SELECT ホームへ",white);
         }
     }
 };
 class Cart final:public Cartridge {
-    std::string_view title() const override { return "SKY BREAKER"; }
+    std::string_view title() const override { return cartTitle; }
     std::string_view description() const override { return "たてシューティング\nA:きどう"; }
     const Sprite& label() const override {
         static const Sprite art=[]{
