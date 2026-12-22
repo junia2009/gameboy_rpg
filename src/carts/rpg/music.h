@@ -11,6 +11,7 @@ const Song& village();      // ねっこむら
 const Song& home();         // いえの なか
 const Song& shrine();       // やしろ
 const Song& route();        // ささやきの こみち
+const Song& forest();       // ちびがみの もり
 const Song& wildBattle();   // のやまの ちびがみ との バトル
 const Song& trainerBattle();// うでくらべ
 const Song& victory();      // かった! (1かいだけ)

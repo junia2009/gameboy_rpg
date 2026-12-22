@@ -118,8 +118,96 @@ Talk readFuton(GameState& g) {
     return {"ふかふかの ふとん。\nいまは ねむくない。"};
 }
 Talk readRouteSign(GameState&) { return {"ささやきの こみち\n↑ ちびがみの もり  ↓ ねっこむら"}; }
-Talk readRockSign(GameState&) {
+Talk readRockSign(GameState& g) {
+    if (rocksCleared(g)) return {"この さき『ちびがみの もり』", "がけくずれの いわは\nきれいに どかされている。"};
     return {"この さき『ちびがみの もり』", "…がけくずれで いまは\nとおれないようだ。"};
+}
+
+// ---------------------------------------------------------------- ちびがみの もり
+Talk readForestSign(GameState&) { return {"ちびがみの もり\nー ふかい もりには ふるい かみが ねむる ー"}; }
+Talk readHokora(GameState&) {
+    return Talk({"こけむした ちいさな いしの ほこら。", "てを あわせますか？"}, Action::Heal, true);
+}
+Talk readDeepSign(GameState&) { return {"この さきは まだ みちが ない。\nふかい もりが つづいている…"}; }
+Talk talkElder(GameState&) {
+    return {"おや、こんな おくまで よく きたね。",
+            "この もりの いちばん おくには\n『くくのち』さまが ねむっておる。",
+            "すべての きの おやがみさまじゃ。\nいつか あえると いいねえ。",
+            "ほこらに てを あわせると\nちびがみが げんきに なるよ。"};
+}
+
+MapDef makeForest() {
+    MapDef m;
+    m.name = "ちびがみの もり";
+    m.indoor = false;
+    m.border = 'T';
+    m.rows = {
+        "TTTTTTTTTTTTTTTTTTTTTT",
+        "TTTTTTTTT.o.TTTTTTTTTT",
+        "TTTTTTT..*...*.TTTTTTT",
+        "TTTTTT..........TTTTTT",
+        "TTTTTT..........TTTTTT",
+        "TTTTTTT...::...TTTTTTT",
+        "TTTTTTTT..::..TTTTTTTT",
+        "TTT\"\"\"\"\"..::..\"\"\"\"\"TTT",
+        "TTT\"\"\"\"\"..::..\"\"\"\"\"TTT",
+        "TTT\"\"\"\"\"......\"\"\"\"\"TTT",
+        "TT.........::.......TT",
+        "TT~~~~.....::.....*.TT",
+        "TT~~~~..TT.::.TT....TT",
+        "TT~~~...TT.::.TT\"\"\"TTT",
+        "TT..*...TT.::.TT\"\"\"TTT",
+        "TT______TT.::.TT\"\"\"TTT",
+        "TT......TT.::.......TT",
+        "TT\"\"\"\"\"....::....,..TT",
+        "TT\"\"\"\"\"....::.......TT",
+        "TT\"\"\"\"\"TTTT::TTTT\"\"\"TT",
+        "TT\"\"\"\"\"TTTT::TTTT\"\"\"TT",
+        "TT.........::.......TT",
+        "TT..\"\"\"\"\"\".::.\"\"\"\"..TT",
+        "TT..\"\"\"\"\"\".::.\"\"\"\"..TT",
+        "TT..\"\"\"\"\"\".::.\"\"\"\"..TT",
+        "TT.........::...*...TT",
+        "TTTTT......::......TTT",
+        "TTTTTT\"\"\"\".::.\"\"\"\"TTTT",
+        "TTTTTT\"\"\"\".::.\"\"\"\"TTTT",
+        "TTTTTT\"\"\"\"....\"\"\"\"TTTT",
+        "TT*.......::........TT",
+        "TT........::..TTTTTTTT",
+        "TTTT\"\"\"...::...~~~~TTT",
+        "TTTT\"\"\"...::...~~~~TTT",
+        "TTTT\"\"\"...::...~~~TTTT",
+        "TTTTTTT...::...TTTTTTT",
+        "TTTTTTTT..::..TTTTTTTT",
+        "TTTTTTTTT.::.TTTTTTTTT",
+        "TTTTTTTTTT::TTTTTTTTTT",
+        "TTTTTTTTTT::TTTTTTTTTT"
+    };
+    m.npcs = {
+        {13, 3, Dir::Down, Look::Farmer, false, talkElder},
+        {13, 6, Dir::Left, Look::Guard, false, talkTrainer, nullptr, 6},
+        {6, 10, Dir::Right, Look::Hiker, false, talkTrainer, nullptr, 5},
+        {15, 17, Dir::Left, Look::Lass, false, talkTrainer, nullptr, 4},
+        {7, 21, Dir::Right, Look::Kid, false, talkTrainer, nullptr, 3},
+    };
+    m.props = {
+        {10, 1, PropKind::Hidden, readHokora},
+        {8, 2, PropKind::Sign, readDeepSign},
+        {12, 36, PropKind::Sign, readForestSign},
+    };
+    m.warps = {
+        {10, 39, MapId::Route1, 9, 1, Dir::Down},
+        {11, 39, MapId::Route1, 10, 1, Dir::Down},
+    };
+    m.encounters = {
+        {SpeciesId::Chunpi, 8, 11, 30},
+        {SpeciesId::Donguri, 8, 11, 25},
+        {SpeciesId::Moguchi, 9, 12, 20},
+        {SpeciesId::Koromochi, 8, 11, 15},
+        {SpeciesId::Fukurasuzu, 12, 14, 6},
+        {SpeciesId::Kashiwamori, 12, 14, 4},
+    };
+    return m;
 }
 
 // ---------------------------------------------------------------- マップ
@@ -267,8 +355,8 @@ MapDef makeRoute1() {
     m.indoor = false;
     m.border = 'T';
     m.rows = {
-        "TTTTTTTTTTTTTTTTTTTT",
-        "TTTTTTToooooTTTTTTTT",
+        "TTTTTTTTT::TTTTTTTTT",
+        "TTTTTTToOOOoTTTTTTTT",
         "TTTTTT.::::.TTTTTTTT",
         "TT\"\"\"\"\".:::.\"\"\"\"TTTT",
         "TT\"\"\"\"\".::...\"\"\"\"TTT",
@@ -315,6 +403,8 @@ MapDef makeRoute1() {
     m.warps = {
         {9, 33, MapId::Town, 12, 1, Dir::Down},
         {10, 33, MapId::Town, 13, 1, Dir::Down},
+        {9, 0, MapId::Forest, 10, 38, Dir::Up},
+        {10, 0, MapId::Forest, 11, 38, Dir::Up},
     };
     m.encounters = {
         {SpeciesId::Chunpi, 2, 4, 40},
@@ -337,16 +427,36 @@ const TrainerDef& trainerDef(int id) {
         {"やまがえりの ゴロウ", 3, {{S::Moguchi, 5}, {S::Donguri, 5}},
          {"おう ぼうず！ やまで きたえた\nわしの ちびがみを みせてやろう！"},
          "ゴロウ「がっはっは！ まいった まいった！」",
-         {"この みちの さきは いわで\nふさがっておる。", "いつか とおれるように\nなるかも しれんな。"}, 120},
+         {"この みちの さきは がけくずれで\nふさがっておる。",
+          "こみちの うでじまん みんなに\nかてたら、わしが いわを どかしてやろう！"}, 120},
         {"はなつみの サクラ", 5, {{S::Donguri, 4}, {S::Chunpi, 5}},
          {"はなを つんでたら\nめが あっちゃったね！", "わたしの ちびがみとも\nあそんでいって！"},
          "サクラ「あらら、まけちゃった。」",
-         {"ちびがみって それぞれ\nとくいな タイプが あるのよ。", "ひは くさに、くさは みずに、\nみずは ひに つよいの。"}, 100},
+         {"ちびがみって それぞれ\nとくいな タイプが あるのよ。", "ひは きに、きは みずに、\nみずは ひに つよいの。"}, 100},
+        // ---- ちびがみの もり
+        {"むしとりの タロウ", 4, {{S::Chunpi, 9}, {S::Chunpi, 10}},
+         {"もりで いちばん すばしっこい\nちびがみを つかまえたんだ！"},
+         "タロウ「うわー！ にげられちゃった きぶん…」",
+         {"ちびがみは レベルが あがると\nすがたが かわることが あるんだって！"}, 150},
+        {"みこの アヤメ", 4, {{S::Donguri, 11}, {S::Koromochi, 12}},
+         {"もりの かみさまに ささげる\nまいの おけいこ ちゅうなの。", "あいてを してくださる？"},
+         "アヤメ「まあ… おみごとです。」",
+         {"しんかの とちゅうで Bを おすと\nしんかを とめられるそうですよ。"}, 200},
+        {"きこりの ゲンジ", 5, {{S::Moguchi, 12}, {S::Kashiwamori, 13}},
+         {"きを きる まえには\nかならず もりに あいさつ するんだ。", "おまえさんの ちからも みせてみな！"},
+         "ゲンジ「いい うでだ！ まいった！」",
+         {"かしわもりは どんぐりんが\nそだった すがたなんだぜ。"}, 260},
+        {"もりの まもりびと ハヤテ", 3, {{S::Donguri, 13}, {S::Fukurasuzu, 15}},
+         {"ここから さきは もりの おく。", "ちからを たしかめさせて もらう！"},
+         "ハヤテ「…みとめよう。 とおるが いい。」",
+         {"おくの ほこらで やすんでいくと いい。", "もりの かみさまが\nみまもってくださる。"}, 320},
     };
     return defs[id];
 }
 
 bool northGateOpen(const GameState& g) { return g.has(kFlagGotStarter); }
+
+bool rocksCleared(const GameState& g) { return g.beat(0) && g.beat(1) && g.beat(2); }
 
 Lines northGateLines(GameState& g) {
     if (northGateOpen(g)) return {"ちびがみと いっしょなら あんしんだ。\nきをつけて いってきな！"};
@@ -396,7 +506,7 @@ Lines afterRivalLines(bool won) {
 }
 
 const MapDef& mapDef(MapId id) {
-    static const MapDef maps[] = {makeTown(), makeHome(), makeNeighbor(), makeShrine(), makeRoute1()};
+    static const MapDef maps[] = {makeTown(), makeHome(), makeNeighbor(), makeShrine(), makeRoute1(), makeForest()};
     return maps[static_cast<int>(id)];
 }
 

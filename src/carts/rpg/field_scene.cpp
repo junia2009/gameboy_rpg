@@ -155,7 +155,7 @@ public:
         const int ty0 = static_cast<int>(std::floor(camY / 16.0));
         for (int ty = ty0; ty <= ty0 + kScreenH / kTile + 1; ++ty)
             for (int tx = tx0; tx <= tx0 + kScreenW / kTile + 1; ++tx)
-                drawTile(s, map_->at(tx, ty), tx * kTile - camX, ty * kTile - camY, frame_);
+                drawTile(s, tile(tx, ty), tx * kTile - camX, ty * kTile - camY, frame_);
 
         // 建物
         for (const auto& b : map_->buildings)
@@ -192,7 +192,7 @@ public:
                 case 3:
                     drawActor(s, player_, camX, camY);
                     // くさむらに いると 足もとが かくれる
-                    if (!player_.moving() && map_->at(player_.x, player_.y) == '"') {
+                    if (!player_.moving() && tile(player_.x, player_.y) == '"') {
                         drawTallGrassFront(s, player_.x * kTile - camX, player_.y * kTile - camY);
                     }
                     break;
@@ -271,8 +271,14 @@ private:
     }
     static bool isDoor(const BuildingDef& b, int x, int y) { return y == b.y + b.h - 1 && x == b.x + b.doorCol; }
 
+    // 'O' (がけくずれの いわ) は どかしたあとは くさはら
+    char tile(int x, int y) const {
+        const char t = map_->at(x, y);
+        return (t == 'O' && rocksCleared(g_)) ? '.' : t;
+    }
+
     bool blocked(int x, int y, const Actor* self) const {
-        if (tileSolid(map_->at(x, y))) return true;
+        if (tileSolid(tile(x, y))) return true;
         if (const BuildingDef* b = buildingAt(x, y)) {
             if (!isDoor(*b, x, y)) return true;
             if (self != &player_) return true;  // NPC は 家に はいらない
@@ -356,7 +362,7 @@ private:
         const int nx = a.x + dirDx(a.dir);
         const int ny = a.y + dirDy(a.dir);
         // だんさ: 下むきにだけ 飛びおりられる
-        if (a.dir == Dir::Down && map_->at(nx, ny) == '_') {
+        if (a.dir == Dir::Down && tile(nx, ny) == '_') {
             if (!blocked(nx, ny + 1, &a)) {
                 a.x = nx;
                 a.y = ny + 1;
@@ -495,7 +501,7 @@ private:
     }
 
     void checkEncounter(Console& c) {
-        if (map_->encounters.empty() || map_->at(player_.x, player_.y) != '"' || !g_.partyAlive()) return;
+        if (map_->encounters.empty() || tile(player_.x, player_.y) != '"' || !g_.partyAlive()) return;
         if (rand() % 100 >= 12) return;
         int total = 0;
         for (const auto& e : map_->encounters) total += e.weight;

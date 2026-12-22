@@ -286,6 +286,46 @@ void run(Context& ctx) {
     evolveBattle(ctx, false, "a0_evolve");
     evolveBattle(ctx, true, "a1_evolve_stop");
 
+    // --- がけくずれ → ちびがみの もり -------------------------------------------------
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.party = {makeChibi(SpeciesId::Honoko, 15)};
+        g.party[0].exp = expForLevel(16) - 1;
+        g.map = MapId::Route1;
+        g.x = 9;
+        g.y = 3;
+        g.dir = Dir::Up;
+        ctx.console.goTo(makeField(g, false), 1);
+        ctx.play({{0, 0, 40, nullptr}, {U, 40, 20, "b0_rocks"}});
+        g.beaten = 7;  // こみちの 3にんに かった
+        ctx.console.goTo(makeField(g, false), 1);
+        ctx.play({{0, 0, 40, "b1_rocks_gone"}, {U, 60, 120, "b2_forest"}});
+        // もりの こみちを のぼって タロウに みつかる → バトル → しんか
+        bool met = false;
+        for (int i = 0; i < 30 && !met; ++i) {
+            ctx.play({{U, 16, 6, nullptr}});
+            met = inBattle(ctx);
+            if (!met) {
+                ctx.play({{0, 0, 60, nullptr}});
+                met = inBattle(ctx);
+            }
+            if (!met && i == 4) ctx.shot("b3_forest_mid");
+        }
+        if (!met) {
+            // みつかって はなしかけられている (かいわ) かもしれない
+            ctx.play(Context::spamA(3, 60, nullptr));
+            ctx.play({{0, 0, 120, nullptr}});
+            met = inBattle(ctx);
+        }
+        if (!met) ctx.fail("forest trainer battle did not start");
+        ctx.shot("b4_forest_battle");
+        for (int i = 0; i < 40; ++i) ctx.play({{A, 2, 50, i == 20 ? "b5_forest_battle_mid" : nullptr}});
+        ctx.play({{0, 0, 300, "b6_after"}});
+        ctx.play(Context::spamA(6, 60, "b7_after2"));
+    }
+
     if (!ctx.storage.count(kSaveKey)) ctx.fail("no save written");
     else std::printf("  save: %s\n", ctx.storage[kSaveKey].c_str());
 }

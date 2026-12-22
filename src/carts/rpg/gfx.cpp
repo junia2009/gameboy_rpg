@@ -780,7 +780,7 @@ void drawPortrait(Screen& s, Look look, int x, int y, int scale) {
 // ---------------------------------------------------------------- 地形
 bool tileSolid(char t) {
     switch (t) {
-        case 'T': case '~': case '=': case '#': case 'o': case '_':
+        case 'T': case '~': case '=': case '#': case 'o': case 'O': case '_':
         case 'w': case 'W': case 'k': case 'b': case 'p': case 'h': case 'u': case 'x': case ' ':
             return true;
         default:
@@ -804,7 +804,7 @@ void drawTile(Screen& s, char t, int x, int y, uint32_t frame) {
         case '=': sp = &ts.paddy[((frame / 40) + v) & 1]; break;
         case '#': sp = &ts.fence; break;
         case '_': sp = &ts.ledge; break;
-        case 'o': sp = &ts.rock; break;
+        case 'o': case 'O': sp = &ts.rock; break;
         case 'w': sp = &ts.wall; break;
         case 'W': sp = &ts.wallWindow; break;
         case 'f': sp = &ts.floor; break;

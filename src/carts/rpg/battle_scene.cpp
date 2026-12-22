@@ -694,7 +694,7 @@ private:
     void onFoeFainted() {
         // けいけんち
         Chibi& m = me();
-        int gain = foe().def().baseExp * foe().level / 7;
+        int gain = foe().def().baseExp * foe().level / 5;
         if (setup_.trainer) gain = gain * 3 / 2;
         gain = std::max(1, gain);
         msg(std::string(m.name()) + "は " + std::to_string(gain) + " けいけんちを\nもらった！");

@@ -135,6 +135,20 @@ const Song& victory() {
     return s;
 }
 
+// ---------------------------------------------------------------- ちびがみの もり
+// しんと した ふかい もり。みやこぶし (ミ ファ ラ シ ド) で すこし ふしぎに
+const Song& forest() {
+    static const Song s{96, true, {
+        "o5 l8 @2 v11 q7"
+        "e4 f8 a8 b4 a4 | >c4.< b8 a2 | a4 b8 a8 f4 e4 | f2. r4 |"
+        "e4 f8 a8 b4 >c4< | >e4. d8 c2< | b4 a8 f8 e4 f4 | e2. r4 |",
+        "o3 v11"
+        "a2 e2 | f2 c2 | d2 a2 | e2 <b2> | a2 e2 | f2 c2 | d2 e2 | a1 |",
+        "v6 [k4 h8 h8 s4 h8 h8]8",
+    }};
+    return s;
+}
+
 const Song& forMap(MapId id) {
     switch (id) {
         case MapId::Town: return village();
@@ -142,13 +156,14 @@ const Song& forMap(MapId id) {
         case MapId::Neighbor: return home();
         case MapId::Shrine: return shrine();
         case MapId::Route1: return route();
+        case MapId::Forest: return forest();
         case MapId::Count: break;
     }
     return village();
 }
 
 std::vector<const Song*> all() {
-    return {&title(), &village(), &home(), &shrine(), &route(), &wildBattle(), &trainerBattle(), &victory()};
+    return {&title(), &village(), &home(), &shrine(), &route(), &forest(), &wildBattle(), &trainerBattle(), &victory()};
 }
 
 }  // namespace uri::rpg::music

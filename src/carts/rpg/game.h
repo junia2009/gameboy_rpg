@@ -25,7 +25,7 @@ enum Flag : uint32_t {
     kFlagBeatRival = 1u << 6,    // さいしょの しょうぶで ミナモに かった
 };
 
-enum class MapId : int { Town = 0, Home, Neighbor, Shrine, Route1, Count };
+enum class MapId : int { Town = 0, Home, Neighbor, Shrine, Route1, Forest, Count };
 
 // どうぐ
 enum class ItemId : int { Dango = 0, Yakusou, Count };

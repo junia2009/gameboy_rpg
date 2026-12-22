@@ -135,6 +135,8 @@ const MapDef& mapDef(MapId id);
 // トリガーの ばんごう
 enum TriggerId : int { kTriggerNorthGate = 1 };
 bool northGateOpen(const GameState& g);
+// こみちの うでじまん 3にんに かつと、きたの がけくずれの いわが なくなる
+bool rocksCleared(const GameState& g);
 Lines northGateLines(GameState& g);
 
 // ぎしき まわりの セリフ
