@@ -41,7 +41,7 @@ inline constexpr int relics=(1<<2)|(1<<6)|(1<<9);
 inline constexpr int patrols[]={314,785,1110,1418,1732};
 constexpr int width=600;
 struct Log {
-    int tides=0, phase=0;
+    int tides=0, phase=0, lab=0;
     int forecasts() const { return (tides&7)==7?4:3; }
     int notes=0, rare=0;
     int found=0, deepest=0, pearls=0, gear=0;
@@ -77,6 +77,8 @@ struct Log {
                         if(in>>records>>next && ((records>=0 && records<=7) || records==15)) {
                             tides=records;
                             if(next>=0 && next<forecasts()) phase=next;
+                            int stage;
+                            if(records==15 && in>>stage && stage>=0 && stage<=3) lab=stage;
                         }
                     }
                 }
@@ -85,7 +87,7 @@ struct Log {
     }
     std::string encode() const {
         return std::to_string(found)+" "+std::to_string(deepest)+" "+
-               std::to_string(pearls)+" "+std::to_string(gear)+" "+std::to_string(rare)+" "+std::to_string(notes)+" "+std::to_string(tides)+" "+std::to_string(phase);
+               std::to_string(pearls)+" "+std::to_string(gear)+" "+std::to_string(rare)+" "+std::to_string(notes)+" "+std::to_string(tides)+" "+std::to_string(phase)+" "+std::to_string(lab);
     }
 };
 struct Dive {

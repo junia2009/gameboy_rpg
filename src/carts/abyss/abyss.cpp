@@ -2,6 +2,7 @@
 #include "../../core/console.h"
 #include "waters.h"
 #include "tides.h"
+#include "laboratory.h"
 #include <cstdio>
 
 namespace uri::abyss {
@@ -69,6 +70,10 @@ class Voyage final : public Scene {
     Log log;
     Dive d;
     Survey survey;
+    Laboratory lab;
+    bool dockable() const {
+        return survey.phase==3 && survey.close(d) && !d.returning && (survey.done || (log.tides&8));
+    }
     int entry=0, track=-1, last=0, slot=0, t=0, index=0, toast=0, fresh=0, previousLimit=0;
     bool rescued=false;
     void finish(Console& c) {
@@ -80,6 +85,8 @@ class Voyage final : public Scene {
             int before=log.forecasts();
             if(survey.done) log.tides|=1<<survey.phase;
             log.phase=before!=log.forecasts()?3:(survey.phase+1)%log.forecasts();
+            log.lab=lab.stage;
+            if(log.lab && log.lab<3 && survey.phase==3) log.phase=3;
             log.notes=d.notes;
             log.rare|=d.rare;
             log.found|=d.scans;
@@ -128,6 +135,27 @@ public:
             if (in.repeat(kLeft|kUp)) index=(index+count+mysteryCount-1)%(count+mysteryCount);
             return;
         }
+        if(page==Page::Dive && lab.inside) {
+            if(in.pressed(kStart|kR)) {
+                lab.inside=false;
+                d.returning=in.pressed(kR);
+                c.audio().playMusic(&tide);
+                return;
+            }
+            if(!lab.reading && !lab.tuning) {
+                if(in.pressed(kB) && d.battery>0) d.light=!d.light;
+                if(d.light && --d.battery<=0) d.light=false;
+                if(--d.oxygen<=0) { lab.inside=false; finish(c); return; }
+            }
+            if(lab.tuning && lab.reply && lab.reply%25==0) {
+                constexpr float melody[]={784,523,659,784};
+                float hz=melody[(100-lab.reply)/25];
+                c.audio().play({{0,{0,hz,hz,.31f,.2f,Wave::Pulse25}}});
+            }
+            int result=lab.step(in,d.light);
+            if(result) c.audio().play(result<0?sfx::buzz():result==2?sfx::loadDone():sfx::confirm());
+            return;
+        }
         if (in.pressed(kSelect)) { back=page; page=Page::Album; return; }
         if (page==Page::Title || page==Page::Report) {
             if(in.pressed(kLeft|kRight)) {
@@ -140,7 +168,7 @@ public:
                 if (page==Page::Title) c.goToMenu();
                 else page=Page::Title;
             } else if (in.pressed(kA|kStart)) {
-                d.launch(log); survey=Survey{log.phase}; toast=0; page=Page::Dive;
+                d.launch(log); lab=Laboratory{log.lab}; survey=Survey{log.phase}; toast=0; page=Page::Dive;
                 c.audio().play(sfx::confirm());
             }
             return;
@@ -169,6 +197,13 @@ public:
             return;
         }
         if (page==Page::Pause) return;
+        if(dockable() && in.pressed(kL)) {
+            lab.enter();
+            d.ping=d.focus=toast=0;
+            c.audio().playMusic(&echo);
+            c.audio().play(sfx::confirm());
+            return;
+        }
         if (toast) --toast;
         if (last<count && d.near()!=last) toast=0;
         if (in.pressed(kR) && d.deepest) { d.returning=true; toast=0; }
@@ -232,7 +267,10 @@ public:
             std::snprintf(b,sizeof b,"←  %s  %dm  %s  →",f.time,f.y,f.name);
             center(s,14,b,f.color);
             center(s,36,"ABYSS",ice,5);
-            center(s,86,saved?f.record:f.hint,ice);
+            if(log.phase==3 && saved) {
+                std::snprintf(b,sizeof b,"L ラボに はいる   LOG %d/3",log.lab);
+                center(s,86,b,ice);
+            } else center(s,86,saved?f.record:f.hint,ice);
             Survey{log.phase}.paint(s,120,148,t,true,saved?240:0);
             std::snprintf(b,sizeof b,"%s TIDES %d/4    %s",saved?"★":"?",std::popcount(unsigned(log.tides)),track<0?"SELECT ずかん":"ついせきちゅう");
             center(s,201,b,f.color);
@@ -273,7 +311,10 @@ public:
             sea(s,0,t,0,log.phase);
             center(s,35,rescued?"RESCUED":log.complete()?"COMPLETE":"SURFACED",ice,2);
             auto& f=tides[log.phase];
-            if(!rescued && survey.done) center(s,68,survey.event().record,ice);
+            if(!rescued && lab.stage) {
+                std::snprintf(b,sizeof b,"LAB LOG %d/3   %s",lab.stage,lab.stage==3?"うみに かえった！":"ほぞんしたよ");
+                center(s,68,b,ice);
+            } else if(!rescued && survey.done) center(s,68,survey.event().record,ice);
             std::snprintf(b,sizeof b,"← %s %dm %s →",f.time,f.y,f.name);
             s.roundRect(7,84,226,21,navy,f.color);
             center(s,91,b,f.color);
@@ -298,6 +339,7 @@ public:
             center(s,245,b,gold);
             return;
         }
+        if(lab.inside) { lab.draw(s,d,t); return; }
         if (d.cave.id>=0) { cavernView(s,d); return; }
         if (d.returning) {
             sea(s,d.depth,t,0,survey.phase);
@@ -309,7 +351,7 @@ public:
         }
         waters(s,d,survey.phase);
         int sx=survey.x(d.clock)-d.camera(), sy=140+survey.event().y-d.depth;
-        if(sy>-50 && sy<355) survey.paint(s,sx,sy,d.clock,!d.light,survey.call);
+        if(sy>-50 && sy<355) survey.paint(s,sx,sy,d.clock,!d.light,lab.stage==3?240:survey.call);
         int px=d.x-d.camera();
         for (int i=0;i<count;++i) {
             auto& e=sites[i];
@@ -337,6 +379,8 @@ public:
                 }
             }
         }
+        if(lab.stage==3 && survey.phase==3 && std::abs(sy-140)<140)
+            hatchling(s,sx+64+int(34*std::sin(t*.025)),sy-64,t);
         tracks(s,d,log.limit());
         shoal(s,d);
         sub(s,px,140,d.right,d.light,t);
@@ -353,7 +397,7 @@ public:
             s.roundRect(83,39,74,16,navy,lilac);
             center(s,43,b,lilac);
         }
-        if(!d.warning && !toast && track<0 && !d.ping && !d.contact() && (!survey.done || survey.flash)) {
+        if(!dockable() && !d.warning && !toast && track<0 && !d.ping && !d.contact() && (!survey.done || survey.flash)) {
             auto& f=survey.event();
             if(survey.flash) std::snprintf(b,sizeof b,"★ %s   R きかんで ほぞん",survey.phase==3?"ソラヘビ":f.name);
             else if(survey.close(d)) std::snprintf(b,sizeof b,"%s",survey.ready(d)?"★ A ながおしで きろく":survey.call?"なにかが くる...":f.hint);
@@ -394,6 +438,7 @@ public:
         if (d.warning) tip="！ サメだ  B で けして！";
         else if (d.hurt>80) tip="かまれた！ O2 -8びょう";
         else if (d.oxygen<600) tip="O2！ R で いそいで もどる";
+        else if (dockable()) tip="L で かいていラボに はいる";
         else if (survey.flash) tip="R で きかんして きろくを ほぞん";
         else if (track<0 && !survey.done && survey.close(d) && !d.contact() && !d.focus)
             tip=survey.phase==3 && survey.call?"ラボの しんごうに はんのう！":survey.event().name;
@@ -438,7 +483,7 @@ public:
         else if (d.depth>=1740) tip=d.hasSong()?"ライトを けして L で うたう":"3つの いせきを しらべよう";
         center(s,244,tip,d.warning?red:gold);
         std::snprintf(b,sizeof b,"B %s   L ソナー   R きかん",d.light?"OFF":"ON");
-        center(s,264,gate>=0?"L はいる   R きかん":b,aqua);
+        center(s,264,(gate>=0 || dockable())?"L はいる   R きかん":b,aqua);
         if (page==Page::Pause) {
             s.fillRect(0,0,240,288,navy);
             chart(s,d,log.limit(),14,48,9);
