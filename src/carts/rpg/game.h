@@ -61,7 +61,6 @@ struct Options {
     int text = 1;      // もじの はやさ 0 ゆっくり / 1 ふつう / 2 いっき
     int battle = 0;    // バトルの えんしゅつ 0 ふつう / 1 はやい
     int run = 0;       // 1 = いつも はしる (B で あるく)
-    int mate = 1;      // つれあるき
     int autosave = 1;  // オートにっき
     int bgm = 3, se = 3;  // おとの おおきさ 0〜3
 };

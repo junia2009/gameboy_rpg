@@ -83,7 +83,8 @@ std::string GameState::serialize() const {
     for (int i = 0; i < kItemCount; ++i) it += (i ? "." : "") + std::to_string(items[i]);
     std::string ch;
     for (int i = 0; i < kCharmCount; ++i) ch += (i ? "." : "") + std::to_string(charms[i]);
-    const std::string op = std::to_string(opt.text) + "." + std::to_string(opt.battle) + "." + std::to_string(opt.run) + "." + std::to_string(opt.mate) +
+    const std::string op = std::to_string(opt.text) + "." + std::to_string(opt.battle) + "." + std::to_string(opt.run) + ".0" +  // 4つめは つかっていない (むかしの せってい)
+                          
                            "." + std::to_string(opt.autosave) + "." + std::to_string(opt.bgm) + "." + std::to_string(opt.se);
     return std::string(buf) + ";p=" + serializeParty(party) + ";i=" + it + ";c=" + std::to_string(money) +
            ";w=" + bitsToHex(beaten) + ";k=" + serializeParty(box) + ";z=" + bitsToHex(seen) + "." + bitsToHex(caught) + ";r=" + bitsToHex(kira) + ";u=" + std::to_string(towerBest) + ";o=" + ch + ";g=" + op + ";j=" + std::to_string(visited.to_ullong()) + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
@@ -151,7 +152,7 @@ bool GameState::deserialize(const std::string& s) {
     }
     int o[7];
     if (std::sscanf(kv["g"].c_str(), "%d.%d.%d.%d.%d.%d.%d", o, o + 1, o + 2, o + 3, o + 4, o + 5, o + 6) == 7)
-        opt = {std::clamp(o[0], 0, 2), o[1] == 1, o[2] == 1, o[3] == 1, o[4] == 1, std::clamp(o[5], 0, 3), std::clamp(o[6], 0, 3)};
+        opt = {std::clamp(o[0], 0, 2), o[1] == 1, o[2] == 1, o[4] == 1, std::clamp(o[5], 0, 3), std::clamp(o[6], 0, 3)};
     if (kv.count("j")) {
         visited = std::bitset<64>(std::strtoull(kv["j"].c_str(), nullptr, 10));
     }

@@ -500,8 +500,8 @@ def raise_pages():
         return up + dn or "<span>バランスが いい</span>"
     cells = "".join(f'<div class="ncell"><strong>{flat(n[0])}</strong>{arrows(n)}</div>' for n in D["natures"])
     hs = "".join(f'<tr><td class="hh">{"♥" * k}<i>{"♥" * (5 - k)}</i></td><td>{e}</td></tr>' for k, e in C.HEARTS)
-    page("bond", head(None, "なかよし と せいかく", "いっしょに あるこう！") +
-         '<p class="lead small">せんとうの ちびがみは うしろを ついてくる。ふりむいて Aボタンで はなしかけよう！ なかまの「ようす」では、かまったり なまえを つけたり できるぞ。</p>'
+    page("bond", head(None, "なかよし と せいかく", "いっしょに たびを しよう！") +
+         '<p class="lead small">いっしょに あるいたり、バトルに かったり すると なかよく なる。なかまの「ようす」で「かまう」と もっと なかよし！ なまえも つけられるぞ。</p>'
          f'<table class="moves hearts"><tr><th>なかよし</th><th>バトルで こんな ことが…</th></tr>{hs}</table>'
          f'<h3>せいかく</h3><div class="ngrid">{cells}</div>', "data", None, "なかよし")
     where = {}

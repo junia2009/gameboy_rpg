@@ -19,7 +19,7 @@ bool gainBond(Chibi& c, int n);
 void drawHearts(Screen& s, int x, int y, int n);  // 5つ ならべる (はば 45)
 void drawHeart(Screen& s, int x, int y, bool full);
 
-// はなしかけた・かまった ときの ようす (2ぎょう まで)
+// いまの ようす・かまった ときの ようす (2ぎょう まで)
 Lines bondLines(const GameState& g, const Chibi& c, uint32_t seed);
 Lines petLines(const Chibi& c, uint32_t seed);
 

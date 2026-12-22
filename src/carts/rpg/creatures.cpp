@@ -933,44 +933,6 @@ void drawChibiBack(Screen& s, SpeciesId sp, int x, int y, int scale, Color solid
     drawSprite(s, sprite(sp, true, kira), x, y, scale, false, solid, clipBottom);
 }
 
-namespace {
-// 2x2 ドットを 1ドットに: いちばん おおい いろ (おなじ なら りんかくを のこす)
-Sprite shrink(const Sprite& src) {
-    Sprite out;
-    out.w = out.h = 16;
-    out.px.assign(16 * 16, kClear);
-    for (int j = 0; j < 16; ++j)
-        for (int i = 0; i < 16; ++i) {
-            Color c[4];
-            int n = 0;
-            for (int k = 0; k < 4; ++k) {
-                const Color v = src.at(i * 2 + k % 2, j * 2 + k / 2);
-                if (!(v & kClear)) c[n++] = v;
-            }
-            if (n < 2) continue;
-            int best = -1;
-            for (int a = 0; a < n; ++a) {
-                int w = ((c[a] & 31) + ((c[a] >> 5) & 31) + ((c[a] >> 10) & 31)) < 30 ? 4 : 0;
-                for (int b = 0; b < n; ++b) w += c[a] == c[b] ? 10 : 0;
-                if (w > best) {
-                    best = w;
-                    out.px[static_cast<size_t>(j * 16 + i)] = c[a];
-                }
-            }
-        }
-    return out;
-}
-}  // namespace
-
-void drawChibiMini(Screen& s, SpeciesId sp, int x, int y, bool back, bool flip, bool kira) {
-    static std::vector<Sprite> cache[4];
-    auto& v = cache[(back ? 1 : 0) + (kira ? 2 : 0)];
-    if (v.empty()) v.resize(static_cast<size_t>(SpeciesId::Count));
-    Sprite& m = v[static_cast<size_t>(sp)];
-    if (m.px.empty()) m = shrink(sprite(sp, back, kira));
-    s.blit(m, x, y, {.flipX = flip});
-}
-
 // ---------------------------------------------------------------- セーブ
 // 1 ぴき = "しゅぞく.レベル.けいけんち.HP.わざ1.わざ2.わざ3.わざ4.じょうたい.きらめき.なかよし.せいかく.おまもり.なまえ" (じょうたい からは あとから ふえた)、なかまは ',' でつなぐ
 std::string serializeParty(const std::vector<Chibi>& party) {

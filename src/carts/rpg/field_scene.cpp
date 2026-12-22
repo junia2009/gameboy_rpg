@@ -208,8 +208,6 @@ public:
                 break;
         }
         if (mode_ == Mode::Walk || mode_ == Mode::Warp) updateNpcs();
-        if (mate_.moving()) advance(mate_);
-        if (mateHeartT_ > 0) --mateHeartT_;
         g_.x = player_.x;
         g_.y = player_.y;
         g_.dir = player_.dir;
@@ -245,7 +243,6 @@ public:
         for (size_t i = 0; i < map_->legends.size(); ++i)
             if (legendHere(map_->legends[i])) items.push_back({map_->legends[i].y * kTile, 1, 4, static_cast<int>(i)});
         items.push_back({player_.py(), 2, 3, 0});
-        if (mateVisible()) items.push_back({mate_.py(), 1, 5, 0});
         std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
             return a.baseY != b.baseY ? a.baseY < b.baseY : a.order < b.order;
         });
@@ -265,7 +262,6 @@ public:
                     else drawMailbox(s, p.x * kTile - camX, p.y * kTile - camY);
                     break;
                 }
-                case 5: drawMate(s, camX, camY); break;
                 case 2: drawActor(s, npcs_[static_cast<size_t>(it.index)], camX, camY); break;
                 case 4: {
                     const auto& L = map_->legends[static_cast<size_t>(it.index)];
@@ -370,8 +366,6 @@ private:
         player_.y = y;
         player_.dir = dir;
         player_.look = Look::Hero;
-        mate_ = player_;  // さいしょは かさなっていて みえない。あるくと でてくる
-        mateHeartT_ = 0;
         npcs_.clear();
         for (const auto& n : map_->npcs) {
             if (n.show && !n.show(g_)) continue;
@@ -494,7 +488,6 @@ private:
         const int nx = a.x + dirDx(a.dir);
         const int ny = a.y + dirDy(a.dir);
         // だんさ: 下むきにだけ 飛びおりられる
-        const int ox = a.x, oy = a.y;
         if (a.dir == Dir::Down && tile(nx, ny) == '_') {
             if (!blocked(nx, ny + 1, &a)) {
                 a.x = nx;
@@ -502,7 +495,6 @@ private:
                 a.span = a.remain = 2 * kTile;
                 a.speed = 2;
                 a.jumping = true;
-                if (&a == &player_) mateFollow(ox, oy);
                 c.audio().play(sfx::jump());
                 chain_ = true;
                 return;
@@ -525,59 +517,20 @@ private:
         a.speed = speed;
         a.jumping = false;
         a.parity = !a.parity;
-        if (&a == &player_) mateFollow(ox, oy);
         chain_ = true;
     }
 
-    // ------------------------------------------------------------ つれあるき
-    // せんとうの げんきな ちびがみが うしろを ついてくる
-    Chibi* mate() {
-        for (auto& m : g_.party)
-            if (!m.fainted()) return &m;
-        return nullptr;
-    }
-    const Chibi* mate() const { return const_cast<FieldScene*>(this)->mate(); }
-    bool mateVisible() const {
-        return g_.opt.mate && mode_ != Mode::Flying && landT_ == 0 && mate() && (mate_.moving() || player_.moving() || mate_.x != player_.x || mate_.y != player_.y) &&
-               !(mate_.px() == player_.px() && mate_.py() == player_.py());
-    }
-    // しゅじんこうが いた マスへ、しゅじんこうと おなじ じかんで うごく
-    void mateFollow(int tx, int ty) {
-        const int dx = tx - mate_.x, dy = ty - mate_.y;
-        const int d = std::abs(dx) + std::abs(dy);
-        if (d == 0) return;
-        if (d > 2 || (dx != 0 && dy != 0)) {  // はなれすぎたら そばに あらわれる
-            mate_.x = tx;
-            mate_.y = ty;
-            mate_.remain = 0;
-            return;
-        }
-        mate_.dir = dx > 0 ? Dir::Right : dx < 0 ? Dir::Left : dy > 0 ? Dir::Down : Dir::Up;
-        mate_.x = tx;
-        mate_.y = ty;
-        mate_.span = mate_.remain = d * kTile;
-        mate_.speed = std::max(1, mate_.remain * player_.speed / player_.span);
-        mate_.jumping = d == 2;
-    }
-    void drawMate(Screen& s, int camX, int camY) const {
-        const Chibi& m = *mate();
-        const int x = mate_.px() - camX, y = mate_.py() - camY;
-        int hop = mate_.lift();
-        if (mate_.moving() && !mate_.jumping) hop = (mate_.remain / 4) % 2 ? 2 : 0;
-        else if (!mate_.moving() && (frame_ / 24) % 4 == 0) hop = 1;
-        s.blendRect(x + 3, y + 13, 10, 2, 0, 5);
-        drawChibiMini(s, m.species, x, y - 2 - hop, mate_.dir == Dir::Up, mate_.dir == Dir::Right, m.kira);
-        if (!mate_.moving() && tile(mate_.x, mate_.y) == '"') drawTallGrassFront(s, x, y);
-        if (mateHeartT_ > 0) drawHeart(s, x + 5, y - 12 - (60 - std::min(60, mateHeartT_)) / 8, true);
-    }
     // あるくと すこしずつ なかよく なる
     void walkBond() {
         for (auto& m : g_.party)
             if (m.mood > 0) --m.mood;
         if (++steps_ % 32 != 0) return;
-        Chibi* lead = mate();
-        for (auto& m : g_.party)
-            if (!m.fainted() && gainBond(m, &m == lead ? 2 : 1) && &m == lead) mateHeartT_ = 90;
+        bool lead = true;  // せんとうの げんきな こは すこし おおめ
+        for (auto& m : g_.party) {
+            if (m.fainted()) continue;
+            gainBond(m, lead ? 2 : 1);
+            lead = false;
+        }
     }
 
     static void advance(Actor& a) {
@@ -781,19 +734,6 @@ private:
                 return true;
             }
         }
-        // うしろの ちびがみに はなしかける
-        if (mateVisible() && !mate_.moving() && mate_.x == fx && mate_.y == fy) {
-            Chibi& m = *mate();
-            mate_.dir = opposite(p.dir);
-            c.audio().play(cry(m.species));
-            if (m.mood == 0) {
-                gainBond(m, 2);
-                m.mood = 40;
-            }
-            if (hearts(m) >= 2) mateHeartT_ = 80;
-            openTalk(bondLines(g_, m, rand()));
-            return true;
-        }
         return false;
     }
 
@@ -812,7 +752,7 @@ private:
             const int nx = n.x + dirDx(n.dir);
             const int ny = n.y + dirDy(n.dir);
             if (std::abs(nx - n.homeX) > 2 || std::abs(ny - n.homeY) > 2) continue;
-            if (blocked(nx, ny, &n) || (nx == mate_.x && ny == mate_.y)) continue;
+            if (blocked(nx, ny, &n)) continue;
             n.x = nx;
             n.y = ny;
             n.span = n.remain = kTile;
@@ -1486,8 +1426,10 @@ private:
         if (detSel_ == 0) {
             if (m.fainted()) {
                 partyNote(c, "めを まわしている…", false);
-            } else if (m.mood > 40) {  // はなしかけた あと (40) でも かまえる
-                partyNote(c, "まんぞく している。また あとで！", false);
+            } else if (m.mood > 0) {  // まんぞく している: いまの ようすを みる (なかよしは ふえない)
+                petUp_ = false;
+                petLine_ = bondLines(g_, m, rand())[0];
+                petT_ = 1;
             } else {
                 c.audio().play(cry(m.species));
                 petUp_ = gainBond(m, 5);
@@ -2359,10 +2301,10 @@ private:
     }
 
     // ------------------------------------------------------------ せってい
-    static constexpr int kOptCount = 7;
+    static constexpr int kOptCount = 6;
     int* optValue(int i, int& hi) {
-        int* const p[kOptCount] = {&g_.opt.text, &g_.opt.battle, &g_.opt.run, &g_.opt.mate, &g_.opt.autosave, &g_.opt.bgm, &g_.opt.se};
-        static const int his[kOptCount] = {2, 1, 1, 1, 1, 3, 3};
+        int* const p[kOptCount] = {&g_.opt.text, &g_.opt.battle, &g_.opt.run, &g_.opt.autosave, &g_.opt.bgm, &g_.opt.se};
+        static const int his[kOptCount] = {2, 1, 1, 1, 3, 3};
         hi = his[i];
         return p[i];
     }
@@ -2388,12 +2330,12 @@ private:
     void drawOption(Screen& s) const {
         s.gradientV(0, 0, kScreenW, kScreenH, hex(0xD8E8D0), hex(0xA8C8A8));
         s.text(12, 8, "せってい", hex(0x386048), hex(0xF0F8E8));
-        static const char* const label[kOptCount] = {"もじの はやさ", "バトルの はやさ", "いつも はしる", "つれあるき", "オートにっき", "おんがく", "こうかおん"};
-        static const char* const val[5][3] = {{"ゆっくり", "ふつう", "いっき"}, {"ふつう", "はやい", ""}, {"しない", "する", ""}, {"しない", "する", ""}, {"しない", "する", ""}};
+        static const char* const label[kOptCount] = {"もじの はやさ", "バトルの はやさ", "いつも はしる", "オートにっき", "おんがく", "こうかおん"};
+        static const char* const val[4][3] = {{"ゆっくり", "ふつう", "いっき"}, {"ふつう", "はやい", ""}, {"しない", "する", ""}, {"しない", "する", ""}};
         static const char* const help[kOptCount] = {
             "はなしの もじが でる はやさ。", "たたかいの うごきを\nはやく する。", "ボタンを おさなくても はしる。\n(Bを おすと あるく)",
-            "ちびがみが うしろを\nついてくる。", "ばしょが かわる たびに じどうで\nつける。じぶんの にっきは のこる。", "きょくの おおきさ。", "ボタンや わざの おとの\nおおきさ。"};
-        const int vals[kOptCount] = {g_.opt.text, g_.opt.battle, g_.opt.run, g_.opt.mate, g_.opt.autosave, g_.opt.bgm, g_.opt.se};
+            "ばしょが かわる たびに じどうで\nつける。じぶんの にっきは のこる。", "きょくの おおきさ。", "ボタンや わざの おとの\nおおきさ。"};
+        const int vals[kOptCount] = {g_.opt.text, g_.opt.battle, g_.opt.run, g_.opt.autosave, g_.opt.bgm, g_.opt.se};
         ui::window(s, 4, 22, kScreenW - 8, kOptCount * 24 + 18);
         for (int i = 0; i < kOptCount; ++i) {
             const int y = 36 + i * 24;
@@ -2403,7 +2345,7 @@ private:
                 ui::cursor(s, 14, y, frame_);
             }
             s.text(26, y, label[i], ui::kText, kClear);
-            if (i < 5) {
+            if (i < 4) {
                 const std::string t = val[i][vals[i]];
                 const int cx = 184 - Screen::textWidth(t) / 2;
                 s.text(cx, y, t, on ? ui::kAccent : hex(0x6A7A70), kClear);
@@ -2507,12 +2449,10 @@ private:
     bool firstNight_ = false;
     bool gotSound_ = false;
     int cardPage_ = 0, noteTop_ = 0;
-    Actor mate_;            // つれあるき
     int autoMarkT_ = 0, flySel_ = 0, flyT_ = 0, landT_ = 0, optSel_ = 0;
     FlySpot flyTo_{};
     int zukanFilter_ = 0;   // 0 ぜんぶ / 1 まだ なかまでない / 2 なかま
     bool zukanWhere_ = false;
-    int mateHeartT_ = 0;
     uint32_t steps_ = 0;
     int detSel_ = 0, petT_ = 0, charmSel_ = 0;
     bool petUp_ = false, charmPick_ = false, naming_ = false;

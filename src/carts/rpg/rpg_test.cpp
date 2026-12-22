@@ -340,7 +340,7 @@ void extras(Context& ctx) {
     if (!b.deserialize(a.serialize()) || b.towerBest != 37 || b.name != a.name) ctx.fail("tower save");
 }
 
-// そだてる: つれあるき・なかよし・せいかく・おまもり・なまえ
+// そだてる: なかよし・せいかく・おまもり・なまえ
 void raising(Context& ctx) {
     {  // セーブ: なまえ・おまもり・ふるい かたち
         GameState a, b;
@@ -416,9 +416,9 @@ void raising(Context& ctx) {
         ctx.play({{0, 0, 40, nullptr}});
     };
     at(g, MapId::Town, 13, 16, Dir::Down);
-    ctx.play({{kDown, 50, 30, "r0_follow"}, {kLeft, 30, 30, nullptr}, {kRight, 3, 20, "r1_face"}, {kA, 2, 100, "r2_talk"}, {kA, 2, 20, nullptr}});
+    ctx.play({{kDown, 50, 30, "r0_walk"}});  // うしろに だれも ついてこない
     ctx.play({{kStart, 2, 20, nullptr}, {kA, 2, 20, nullptr}, {kA, 2, 20, nullptr}, {kA, 2, 20, "r3_detail"}, {kA, 2, 30, "r4_pet"},
-              {0, 0, 40, "r5_pet2"}, {kA, 2, 20, nullptr}, {kA, 2, 20, "r6_enough"}, {0, 0, 90, nullptr}, {kRight, 2, 10, nullptr},
+              {0, 0, 40, "r5_pet2"}, {kA, 2, 20, nullptr}, {kA, 2, 60, "r6_look"}, {kA, 2, 20, nullptr}, {kRight, 2, 10, nullptr},
               {kA, 2, 20, "r7_charms"}, {kDown, 2, 10, nullptr}, {kA, 2, 20, "r8_equipped"}, {kRight, 2, 10, nullptr}, {kA, 2, 20, "r9_name"},
               {kA, 2, 10, nullptr}, {kRight, 2, 10, nullptr}, {kA, 2, 10, nullptr}, {kStart, 2, 10, "ra_name2"}, {kA, 2, 30, "rb_named"}});
     ctx.play({{kB, 2, 20, "rc_party"}});
@@ -452,9 +452,9 @@ void comfort(Context& ctx) {
     g.party = {lead(SpeciesId::Honoko, 30)};
     {
         GameState a = g, b;
-        a.opt = {2, 1, 1, 0, 0, 1, 0};
+        a.opt = {2, 1, 1, 0, 1, 0};
         a.visited.set(static_cast<size_t>(MapId::Yomi));
-        if (!b.deserialize(a.serialize()) || b.opt.text != 2 || !b.opt.battle || !b.opt.run || b.opt.mate || b.opt.autosave || b.opt.bgm != 1 ||
+        if (!b.deserialize(a.serialize()) || b.opt.text != 2 || !b.opt.battle || !b.opt.run || b.opt.autosave || b.opt.bgm != 1 ||
             b.opt.se != 0 || !b.visited.test(static_cast<size_t>(MapId::Yomi)) || b.name != "ウリ")
             ctx.fail("option save");
         // ふるい セーブ: しるしの ある さとへ とべる

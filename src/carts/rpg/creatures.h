@@ -174,8 +174,6 @@ void drawChibi(Screen& s, SpeciesId sp, int x, int y, int scale = 1, bool flip =
 // みかたがわの うしろすがた (あいての ほうを むいている)
 void drawChibiBack(Screen& s, SpeciesId sp, int x, int y, int scale = 1, Color solid = kClear, int clipBottom = 1 << 20,
                    bool kira = false);
-// つれあるき ようの ちいさい え (16x16)
-void drawChibiMini(Screen& s, SpeciesId sp, int x, int y, bool back, bool flip, bool kira);
 constexpr int kKiraRate = 80;  // きらめく かくりつ (1/80)
 
 // セーブ用
