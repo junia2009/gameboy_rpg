@@ -13,7 +13,7 @@ constexpr const char* tips[][5]={
     {"おなじいろを 4つ つなげる","たて・よこだけ。ななめは NG","やじるしの ほうに はやおとし","A / B  みぎ・ひだり かいてん","SELECT  1かい キープ"},
     {"L / R  じゅうりょくを かえる","いまの2こも いっしょに おちる","4こ けすと 1かい かいふく","FEVER は 10びょう まわしほうだい","スコア 3ばい！ れんさで えんちょう"},
     {"5くみごとに とくべつな いし","B  まわりの 3x3 を けす","!  やじるしに そって 1れつ","+  ゲージを まんたんに","★  どのいろにも つながる"},
-    {"X  となりを けすと とける","#  B または ! で こわせる","PUZZLE は キープ なし","EXTREME は L/R で じどうを うわがき","START  ポーズ / B で タイトル"}};
+    {"X  となりを けすと とける","#  B または ! で こわせる","PUZZLE は ↓ で 1マス すすむ","EXTREME は L/R で じどうを うわがき","START  ポーズ / B で タイトル"}};
 inline void guide(Screen& s,int page) {
     center(s,25,"HOW TO PLAY",mint,2);
     s.roundRect(8,68,224,147,ink,violet);
@@ -60,6 +60,22 @@ inline void achievements(Screen& s,const Journal& j,int row) {
     }
     center(s,263,"↑ ↓ えらぶ   B もどる",white);
 }
+inline void puzzleControls(Screen& s,int stage,bool show) {
+    if (!show) {
+        center(s,265,"↓ 1マス / ながおしで おとす",white);
+        center(s,277,"↑ リセット   SELECT ヒント",mint);
+        return;
+    }
+    auto path=puzzles[stage].route;
+    int x=120-int(path.size())*9;
+    for (char action:path) {
+        const char* label=action=='d'?"↓":action=='D'?"↓":action=='<'?"←":action=='>'?"→":
+                          action=='a'?"A":action=='b'?"B":action=='L'?"L":"R";
+        s.roundRect(x,265,16,15,ink,action=='D'?colors[3]:violet);
+        s.text(x+4,269,label,action=='D'?colors[3]:white);
+        x+=18;
+    }
+}
 inline void title(Screen& s,unsigned time,Mode mode,int level,const Journal& j) {
     orbit(s,time);
     logo(s,time);
@@ -68,14 +84,25 @@ inline void title(Screen& s,unsigned time,Mode mode,int level,const Journal& j) 
     center(s,155,names[mode],mint,2);
     s.text(18,159,"←",white);
     s.text(214,159,"→",white);
-    center(s,180,intro[mode],white);
-    if (mode==Puzzle || mode==Mission) {
-        bool won=j.wins&(1<<(level+(mode==Mission?3:0)));
+    if (mode==Puzzle) {
+        std::snprintf(b,sizeof b,"↑ %02d / %d ↓  %s",level+1,puzzleCount,j.solved(level)?"CLEAR":"     ");
+        center(s,177,b,j.solved(level)?mint:white);
+        for (int i=0;i<puzzleCount;++i) {
+            int x=15+7*i;
+            s.fillRect(x,191,6,5,j.solved(i)?mint:violet);
+            if (i==level) s.rect(x-1,189,8,9,colors[3]);
+        }
+        std::snprintf(b,sizeof b,"%d/%d CLEAR    L +%d",j.puzzleTotal(),puzzleCount,chapterSize);
+        center(s,201,b,dim);
+        center(s,215,"1てで ぜんぶ けそう",white);
+    } else if (mode==Mission) {
+        center(s,180,intro[mode],white);
+        bool won=j.wins&(1<<(level+3));
         std::snprintf(b,sizeof b,"↑ %d / 3 ↓  %s",level+1,won?"CLEAR":"");
         center(s,197,b,dim);
-        constexpr const char* hints[]={"よこに 4つ","R で ひだりへ","たてにして 2れんさ"};
-        center(s,212,mode==Puzzle?hints[level]:goals[level],mint);
+        center(s,212,goals[level],mint);
     } else {
+        center(s,180,intro[mode],white);
         std::snprintf(b,sizeof b,"BEST  %07d",j.best[mode]);
         center(s,203,b,dim);
     }
