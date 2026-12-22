@@ -6,7 +6,7 @@
 namespace uri::rally {
 namespace {
 constexpr const char* modes[]={"RALLY","QUICK MATCH","ARCADE","TARGET","TRAINING"};
-constexpr const char* desc[]={"なんかい つづくかな？","すきな あいてと 5てん せんしゅ","6にん ぬきに ちょうせん","10きゅうで まとを ねらえ","まんなかに かえってくるよ"};
+constexpr const char* desc[]={"なんかい つづくかな？","シングルス  1セットマッチ","6にん ぬきに ちょうせん","10きゅうで まとを ねらえ","まんなかに かえってくるよ"};
 constexpr const char* shots[]={"TOPSPIN","SLICE","LOB","POWER","SMASH"};
 constexpr auto key="rally.records";
 const Song theme{142,true,{
@@ -29,9 +29,9 @@ struct Records {
 class Play final : public Scene {
 public:
     Match g;
-    Mode mode=Rally;
+    Mode mode=Quick;
     int opponent=0,t=0;
-    bool title=true,paused=false,help=false;
+    bool title=true,paused=false,help=false,rules=false;
     Records records;
     void enter(Console& c) override {
         records.load(c.loadData(key));
@@ -42,6 +42,7 @@ public:
         g=Match{};
         g.mode=mode;
         g.rival=who;
+        g.ready();
         c.audio().stopMusic();
         c.audio().play(sfx::confirm());
     }
@@ -49,6 +50,7 @@ public:
         auto& in=c.input();
         if(!paused && !help) t=(t+1)%60000;
         if(help) {
+            if(in.pressed(kLeft|kRight)) rules=!rules;
             if(in.pressed(kB|kA|kSelect|kStart)) help=false;
             return;
         }
@@ -85,11 +87,14 @@ public:
                         {0,{2,1800,180,.06f,.15f,Wave::Noise}}});
             if(clean) sound.play({{2,{1,1070,1770,.13f,.22f,Wave::Pulse12}}});
             if(g.friendly()) records.save(c,mode,g.longest);
-        } else if(event==Bounce) sound.play({{0,{1,270,110,.065f,.23f,Wave::Triangle}}});
+            if(clean) sound.play({{0,{1,196,55,.19f,.46f,Wave::Triangle}}});
+        } else if(event==Fault || event==Let) sound.play(event==Fault?sfx::buzz():sfx::cursor());
+        else if(event==Bounce) sound.play({{0,{1,270,110,.065f,.23f,Wave::Triangle}}});
         else if(event==Leap) sound.play({{0,{2,1000,150,.16f,.1f,Wave::Noise}}});
         else if(event==Point || event==Miss) {
             sound.play(event==Point?sfx::loadDone():sfx::buzz());
-            if(mode==Target || mode==Quick) records.save(c,mode,g.score);
+            if(mode==Target) records.save(c,mode,g.score);
+            if(mode==Quick) records.save(c,mode,g.games);
             if(mode==Arcade && g.win) records.save(c,mode,g.rival+1);
         }
     }
@@ -124,32 +129,51 @@ public:
             s.fillRect(0,0,240,24,ink);
             if(g.friendly()) std::snprintf(b,sizeof b,"%s  %03d    BEST %03d",modes[mode],g.streak,records.best[mode]);
             else if(mode==Target) std::snprintf(b,sizeof b,"HITS %02d   BALL %02d / 10",g.score,std::min(10,g.round+!g.wait));
-            else std::snprintf(b,sizeof b,"YOU  %d   -   %d  %s  %d/6",g.score,g.against,team[g.rival].name,g.rival+1);
+            else if(g.tiebreak()) std::snprintf(b,sizeof b,"TIE BREAK  %d - %d",g.points,g.cpuPoints);
+            else if(g.points==g.cpuPoints && g.points>=3) std::snprintf(b,sizeof b,"YOU %d  DEUCE  %d %s",g.games,g.theirs,team[g.rival].name);
+            else std::snprintf(b,sizeof b,"YOU %d   %s : %s   %d %s",g.games,Match::pointsText(g.points,g.cpuPoints),
+                               Match::pointsText(g.cpuPoints,g.points),g.theirs,team[g.rival].name);
             center(s,8,b,white);
-            if(g.serving) s.roundRect(25,37,190,21,ink,lime);
-            if(g.serving) center(s,44,mode==Target?"やじるし + A で ねらう":"A / B で サーブ",lime);
-            else if(g.wait) center(s,43,g.friendly()?"RALLY END":g.lastWon?"NICE!":"MISS",g.lastWon?lime:white,2);
-            else if(!g.shot.incoming && g.shot.age<21) center(s,40,g.just?"JUST!":shots[g.shot.kind],g.just?lime:white,2);
+            const char* msg="";
+            if(g.wait) {
+                if(g.gameWon) msg=g.lastWon?"GAME  YOU":"GAME  CPU";
+                else if(mode==Target) msg=g.lastWon?"NICE!":"MISS";
+                else if(*g.reason) msg=g.reason;
+                else msg=g.lastWon?"POINT":"MISS";
+            } else if(g.serving) {
+                msg=mode==Target?"やじるし + A で ねらう":g.friendly()?"A で ラリー かいし":
+                    g.cpuServe()?"RECEIVE":g.second?"2ND SERVE":"1ST SERVE";
+            } else if(!g.shot.incoming && g.shot.age<21) msg=g.just?"JUST!":g.service?"SERVE":shots[g.shot.kind];
             else if(g.incoming()) {
-                float gap=g.me.y-g.ball.y;
-                if(gap<30 && gap>=-18) center(s,41,g.ball.z>28?"SMASH!":"HIT!",lime,2);
-                else if(gap>30 && gap<63) center(s,41,"READY",white);
-                if(gap<63 && gap>=-18) {
-                    int x=X(g.me.x,g.me.y),y=Y(g.me.y);
-                    Color c=std::abs(g.ball.x-g.me.x)<27?lime:pink;
-                    int w=std::max(5,int(gap*.55f));
-                    s.hline(x-w-6,y+2,6,c);
-                    s.hline(x+w,y+2,6,c);
-                }
+                int eta=g.untilHit();
+                if(eta<=32 && !g.reachable()) msg=g.contact().x<g.me.x?"← MOVE":"MOVE →";
+                else if(eta<=8) msg=g.contact().z>28?"SMASH!":"HIT!";
+                else if(eta<=32) msg=g.buffer?"SET":"READY";
+                else if(g.miss) msg="EARLY";
+            }
+            if(*msg) {
+                int scale=Screen::textWidth(msg)<=106?2:1;
+                int w=Screen::textWidth(msg)*scale;
+                s.roundRect(113-w/2,32,w+14,25,ink,mint);
+                center(s,scale==2?37:41,msg,lime,scale);
             }
             s.fillRect(0,260,240,28,ink);
-            center(s,264,mode==Target?"← → コース  ↓ みじかく":g.serving?"A ながおしで かんたん ラリー":g.charge>=22?"POWER READY":g.cool?"L かいふくちゅう":"A スピン B スライス L ダイブ",mint);
+            const char* guide="A スピン B スライス L ダイブ";
+            if(mode==Target) guide="← → コース  ↓ みじかく";
+            else if(g.wait && g.duel()) guide=std::string_view(g.reason)=="LET"?"サーブ やりなおし":g.second?"セカンド サーブ":g.lastWon?"YOU +1":"CPU +1";
+            else if(g.serving && g.duel()) guide=g.cpuServe()?"ワンバウンドで かえそう":"ひかる わくを ねらって A";
+            else if(g.serving) guide="A で はじめる";
+            else if(g.incoming() && g.service && g.shot.age<=g.shot.duration) guide="ワンバウンドで かえそう";
+            else if(g.charge>=22) guide="POWER READY";
+            else if(g.buffer) guide="← → ねらう  ↑ ふかく  ↓ みじかく";
+            else if(g.incoming()) guide="わ が ちいさく なったら A";
+            center(s,264,guide,mint);
             center(s,277,"START ポーズ   SELECT ヘルプ",sky);
             if(paused || (g.over && !g.wait)) {
                 s.blendRect(0,24,240,236,ink,9);
                 s.roundRect(12,78,216,132,ink,mint);
                 center(s,90,paused?"PAUSE":mode==Arcade && g.rival==5 && g.win?"CHAMPION":mode==Target?"RESULT":g.win?"YOU WIN":"YOU LOSE",lime,2);
-                std::snprintf(b,sizeof b,"SCORE %d-%d   JUST %d",g.score,g.against,g.stars);
+                std::snprintf(b,sizeof b,"SCORE %d-%d   JUST %d",g.duel()?g.games:g.score,g.duel()?g.theirs:g.against,g.stars);
                 center(s,122,b);
                 center(s,151,paused?"START つづける":mode==Arcade && g.win && g.rival<5?"A つぎの あいてへ":"A もういちど",mint);
                 center(s,177,"B タイトル");
@@ -157,10 +181,11 @@ public:
         }
         if(help) {
             s.roundRect(6,22,228,245,ink,lime);
-            center(s,36,"HOW TO",lime,2);
-            const char* labels[]={"じゅうじキー  いどう / コース","A スピン    B スライス","A + B   ロブ","R ためて A で きょうだ","L  ダイビング","↓ みじかく   ↑ ふかく","あおい わ は バウンドの ばしょ","HIT! で おすと ジャスト","たかい たまは スマッシュ","まずは A を おしたまま！"};
-            for(int j=0;j<10;++j) center(s,68+j*16,labels[j],j%2?mint:white);
-            center(s,241,"B もどる",lime);
+            center(s,36,rules?"← RULES →":"← HOW TO →",lime,2);
+            const char* scoring[]={"シングルス 1セットマッチ","サーブは ななめの わくへ","ラインに ふれたら イン","フォルト 2かいで しってん","レシーブは ワンバウンド","そのあとは ボレー OK","2バウンドで しってん","0  15  30  40  ゲーム","40-40 は 2てんさで かち","6-6 は 7てん タイブレーク"};
+            const char* labels[]={"サーブは ひかる わくに A","A スピン    B スライス","A + B   ロブ","R ためて A で きょうだ","L  ダイビング","↓ みじかく   ↑ ふかく","＋ は ちゃくち  わ は だてん","HIT! で おすと ジャスト","たかい たまは スマッシュ","1きゅうごとに A か B を おす"};
+            for(int j=0;j<10;++j) center(s,68+j*16,rules?scoring[j]:labels[j],j%2?mint:white);
+            center(s,241,"← → ページ    B もどる",lime);
         }
     }
 };
