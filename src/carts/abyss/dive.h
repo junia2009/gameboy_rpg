@@ -3,6 +3,7 @@
 #include <bit>
 #include <cmath>
 #include <sstream>
+#include "traces.h"
 
 namespace uri::abyss {
 struct Entry {
@@ -32,16 +33,21 @@ struct Rock { int x,y,w; };
 inline constexpr Rock reefs[]={
     {300,158,76},{118,305,64},{466,458,86},{300,620,94},
     {84,785,67},{411,946,88},{520,1110,79},{244,1260,81},
-    {74,1418,72},{314,1574,105},{505,1732,83}
+    {74,1418,72},{314,1574,105},{505,1732,83},{280,1904,98},{153,2068,90},{430,2252,98}
 };
 inline constexpr int reefCount=sizeof(reefs)/sizeof(Rock);
 inline constexpr int relics=(1<<2)|(1<<6)|(1<<9);
 inline constexpr int patrols[]={314,785,1110,1418,1732};
 constexpr int width=600;
 struct Log {
+    int rare=0;
     int found=0, deepest=0, pearls=0, gear=0;
     int size() const { return std::popcount(unsigned(found)); }
-    int limit() const { return size()<3?600:size()<7?1220:1860; }
+    int total() const { return size()+std::popcount(unsigned(rare)); }
+    bool complete() const { return found==all && rare==unknownMask; }
+    int limit() const {
+        if ((found&(1<<11)) && std::popcount(unsigned(rare))>=4) return trench;
+        return size()<3?600:size()<7?1220:1860; }
     int cash() const { return std::popcount(unsigned(pearls))-std::popcount(unsigned(gear)); }
     bool buy(int slot) {
         if (slot<0 || slot>2 || !cash() || (gear&(1<<slot))) return false;
@@ -51,22 +57,37 @@ struct Log {
     void read(const std::string& data) {
         int bits,d,p,g;
         std::istringstream in(data);
-        if (in>>bits>>d && bits>=0 && bits<=all && d>=0 && d<=1860) {
+        if (in>>bits>>d && bits>=0 && bits<=all && d>=0 && d<=trench) {
             found=bits;
             deepest=d;
             if (in>>p>>g && p>=0 && p<(1<<reefCount) && g>=0 && g<8 &&
                 std::popcount(unsigned(p))>=std::popcount(unsigned(g))) {
                 pearls=p;
                 gear=g;
+                int bitsRare=0;
+                if(in>>bitsRare && bitsRare>=0 && bitsRare<=unknownMask) rare=bitsRare;
             }
         }
     }
     std::string encode() const {
         return std::to_string(found)+" "+std::to_string(deepest)+" "+
-               std::to_string(pearls)+" "+std::to_string(gear);
+               std::to_string(pearls)+" "+std::to_string(gear)+" "+std::to_string(rare);
     }
 };
 struct Dive {
+    Trace trace;
+    int rare=0, archived=0;
+    bool newSignal=false, flipped=false, sounded=false;
+    bool contact() const { return trace.id>=0 && trace.reveal>0; }
+    int traceX() const { return mysteries[trace.id].x+trace.offset(clock); }
+    bool inRange() const {
+        int dx=x-traceX(), dy=depth-mysteries[trace.id].y;
+        int r=(gear&4)?68:48;
+        return dx*dx+dy*dy<=r*r;
+    }
+    void toggle() {
+        if (!returning && battery>0) { light=!light; flipped=true; }
+    }
     int x=300, depth=0, deepest=0, scans=0, loot=0;
     bool light=true, returning=false, right=true;
     int airMax=4200, powerMax=2400, oxygen=airMax, battery=powerMax;
@@ -76,6 +97,7 @@ struct Dive {
     void launch(const Log& log) {
         *this=Dive{};
         known=log.found;
+        archived=log.rare;
         collected=log.pearls;
         gear=log.gear;
         oxygen=airMax=gear&1?6600:4200;
@@ -104,6 +126,17 @@ struct Dive {
     bool visible(int i) const { return light!=sites[i].dark && (i!=11 || song); }
     bool ready(int i) const { return close(i) && visible(i); }
     int observe(bool held) {
+        if(contact()) {
+            focus=0;
+            if(!held || returning || !inRange() || (rare&(1<<trace.id))) trace.focus=0;
+            else if(++trace.focus>=30) {
+                trace.focus=0;
+                rare|=1<<trace.id;
+                return count+trace.id;
+            }
+            return -1;
+        }
+        trace.focus=0;
         int i=near();
         if (!held || (i==11 && song>450) || i<0 || !ready(i) || returning || (scans&(1<<i))) {
             focus=0; return -1;
@@ -115,8 +148,8 @@ struct Dive {
     }
     bool sonar() {
         if (returning || ping>85) return false;
-        ping=120;
-        if (!song && depth>=1740 && hasSong() && !light) song=540;
+        ping=120; sounded=true;
+        if (!song && depth>=1740 && depth<=1880 && hasSong() && !light) song=540;
         return true;
     }
     static bool solid(int u,int v) {
@@ -142,6 +175,8 @@ struct Dive {
         if (!solid(nx,depth)) x=nx;
         blocked=vertical && solid(x,ny);
         if (!blocked) depth=ny;
+        newSignal=trace.step(x,depth,horizontal||vertical,light,flipped,sounded,rare|archived);
+        flipped=sounded=false;
         deepest=std::max(deepest,depth);
         if (depth==0 && deepest>0) return true;
         if (!depth) return false;
