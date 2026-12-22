@@ -1,6 +1,7 @@
 #include "../../core/cart_registry.h"
 #include "../../core/console.h"
 #include "waters.h"
+#include "life.h"
 #include <cstdio>
 
 namespace uri::abyss {
@@ -56,18 +57,23 @@ void specimen(Screen& s,int i,int x,int y,int t) {
     }
 }
 
+const Song abyssal{76,true,{
+    "@1 v6 q7 o5 l8 a4 r e g4 e d | c4 e g a2 | b4 a g e d c4 | d e g4 a2",
+    "@5 v10 o2 l2 a e f c g d a e"}};
 enum class Page { Title, Dive, Album, Pause, Dock, Report };
 class Voyage final : public Scene {
     Page page=Page::Title, back=Page::Title;
     Log log;
     Dive d;
-    int slot=0, t=0, index=0, toast=0, fresh=0, previousLimit=0;
+    int track=-1, last=0, slot=0, t=0, index=0, toast=0, fresh=0, previousLimit=0;
     bool rescued=false;
     void finish(Console& c) {
         previousLimit=log.limit();
         rescued=d.oxygen==0;
         fresh=rescued?0:d.scans&~log.found;
         if (!rescued) {
+            fresh|=(d.rare&~log.rare)<<count;
+            log.rare|=d.rare;
             log.found|=d.scans;
             log.pearls|=d.loot;
             log.deepest=std::max(log.deepest,d.deepest);
@@ -97,8 +103,15 @@ public:
         }
         if (page==Page::Album) {
             if (in.pressed(kB|kSelect)) { page=back; return; }
-            if (in.repeat(kRight|kDown)) index=(index+1)%count;
-            if (in.repeat(kLeft|kUp)) index=(index+count-1)%count;
+            if (index>=count && in.pressed(kA)) {
+                track=track==index-count?-1:index-count;
+                c.audio().play(sfx::confirm());
+                page=back;
+                return;
+            }
+            if (in.pressed(kL|kR)) index=(index+count)%(count+mysteryCount);
+            if (in.repeat(kRight|kDown)) index=(index+1)%(count+mysteryCount);
+            if (in.repeat(kLeft|kUp)) index=(index+count+mysteryCount-1)%(count+mysteryCount);
             return;
         }
         if (in.pressed(kSelect)) { back=page; page=Page::Album; return; }
@@ -119,9 +132,9 @@ public:
         }
         if (page==Page::Pause) return;
         if (toast) --toast;
-        if (d.near()!=index) toast=0;
+        if (last<count && d.near()!=last) toast=0;
         if (in.pressed(kR) && d.deepest) { d.returning=true; toast=0; }
-        if (!d.returning && in.pressed(kB) && d.battery>0) d.light=!d.light;
+        if (in.pressed(kB)) d.toggle();
         if (in.pressed(kL) && d.sonar()) {
             if (d.song==540) c.audio().play({{0,{1,262,330,.5f,.36f,Wave::Triangle}},
                 {24,{1,392,440,.5f,.36f,Wave::Triangle}},{24,{1,523,262,1.f,.45f,Wave::Triangle}}});
@@ -129,7 +142,9 @@ public:
         }
         int observed=d.observe(in.held(kA));
         if (observed>=0) {
-            index=observed; toast=80;
+            last=index=observed;
+            if(observed>=count && observed-count==track) track=-1;
+            toast=observed>=count?115:80;
             c.audio().play({{0,{0,659,880,.14f,.26f,Wave::Pulse25}},
                             {7,{1,1318,0,.25f,.21f,Wave::Pulse12}}});
         }
@@ -138,7 +153,10 @@ public:
         }
         if (d.warning==1 || d.warning==19) c.audio().play(sfx::buzz());
         if (d.shine==75) { toast=0; c.audio().play(sfx::confirm()); }
-        c.audio().playMusic(d.depth>545?&below:&tide);
+        if (!d.returning && d.newSignal)
+            c.audio().play({{0,{0,440,660,.17f,.22f,Wave::Pulse25}},
+                            {6,{1,880,1320,.33f,.2f,Wave::Pulse12}}});
+        c.audio().playMusic(d.depth>1860?&abyssal:d.depth>545?&below:&tide);
     }
 
     void draw(Console&,Screen& s) override {
@@ -146,48 +164,63 @@ public:
         if (page==Page::Dock) { sea(s,390,t); equipment(s,log,slot); return; }
         if (page==Page::Title) {
             sea(s,250,t);
-            center(s,24,"THE WHALE SONG",aqua);
+            center(s,24,"UNKNOWN  /  SIGNALS",lilac);
             center(s,45,"ABYSS",ice,5);
-            center(s,95,"くじらの うたを さがして",gold);
+            center(s,95,"みちの いきものを おって",gold);
+            center(s,201,track<0?"SELECT → R で みちの ずかん":"ついせきちゅう",lilac);
             whale(s,129,150+int(5*std::sin(t*.02)),t,aqua);
-            sub(s,49,199,true,true,t);
+            sub(s,43,185,true,true,t);
             s.roundRect(16,219,208,55,navy,blue);
-            std::snprintf(b,sizeof b,"LOG %02d/12    MAX %04dm",log.size(),log.deepest);
+            std::snprintf(b,sizeof b,"LOG %02d/24    MAX %04dm",log.total(),log.deepest);
             center(s,227,b,aqua);
             center(s,243,"A もぐる   SELECT ずかん");
             center(s,259,"L そうび     B メニュー",gold);
             return;
         }
         if (page==Page::Album) {
-            sea(s,sites[index].depth,t);
-            bool known=log.found&(1<<index);
-            std::snprintf(b,sizeof b,"←  LOG %02d / 12  →",index+1);
-            center(s,24,b);
-            if (known) specimen(s,index,125,116,t);
-            else center(s,102,"?",aqua,4);
-            s.roundRect(8,178,224,98,navy,blue);
-            center(s,188,known?sites[index].name:"みはっけん",gold);
-            std::snprintf(b,sizeof b,"%04dm    LIGHT %s",sites[index].depth,sites[index].dark?"OFF":"ON");
-            center(s,207,b,aqua);
-            center(s,229,known?sites[index].note:"きろくして うえに もどろう");
-            center(s,254,"B もどる",blue);
+            bool rare=index>=count;
+            int id=rare?index-count:index;
+            auto e=sites[id];
+            auto m=mysteries[id];
+            bool known=(rare?log.rare:log.found)&(1<<id);
+            bool pending=(back==Page::Dive || back==Page::Pause) && ((rare?d.rare:d.scans)&(1<<id));
+            sea(s,rare?m.y:e.depth,t);
+            std::snprintf(b,sizeof b,"←  %s %02d / 12  →",rare?"UNKNOWN":"LOG",id+1);
+            s.roundRect(31,15,178,20,navy,blue);
+            center(s,21,b,rare?lilac:aqua);
+            if (known || pending) {
+                if(rare) animal(s,id,124,108,t);
+                else specimen(s,id,125,111,t);
+            } else center(s,91,"?",aqua,4);
+            s.roundRect(6,169,228,113,navy,blue);
+            center(s,180,known||pending?(rare?m.name:e.name):"みはっけん",gold);
+            if(!rare) std::snprintf(b,sizeof b,"%04dm    LIGHT %s",e.depth,e.dark?"OFF":"ON");
+            else if(known || pending) std::snprintf(b,sizeof b,"%04dm   %s",m.y,pending&&!known?"NEW":"RECORDED");
+            else std::snprintf(b,sizeof b,"%s",m.y>log.limit()?"もっと ふかくへ":"むらさきの わを さがそう");
+            center(s,198,b,aqua);
+            center(s,216,known||pending?(rare?m.note:e.note):rare?m.clue:"きろくして うえに もどろう");
+            center(s,238,pending&&!known?"きかんして ほぞん":"L/R ずかん きりかえ",lilac);
+            center(s,261,rare?(track==id?"A ついせき OFF   B もどる":"A ついせき ON   B もどる"):"← → えらぶ   B もどる",ice);
             return;
         }
         if (page==Page::Report) {
             sea(s,0,t);
-            center(s,35,rescued?"RESCUED":log.found==all?"COMPLETE":"SURFACED",ice,2);
+            center(s,35,rescued?"RESCUED":log.complete()?"COMPLETE":"SURFACED",ice,2);
             s.roundRect(10,114,220,161,navy,aqua);
-            std::snprintf(b,sizeof b,"%04dm   NEW %02d   LOG %02d/12",d.deepest,std::popcount(unsigned(fresh)),log.size());
+            std::snprintf(b,sizeof b,"%04dm   NEW %02d   LOG %02d/24",d.deepest,std::popcount(unsigned(fresh)),log.total());
             center(s,130,b,gold);
             center(s,155,rescued?"O2ぎれ！ こんかいの きろくは ロスト":
+                log.limit()==trench && previousLimit<trench?"かいこうへの みちが ひらいた！":
                 log.limit()>previousLimit?"せんすいていを きょうかした！":
-                log.found==all?"うみの うたが よみがえった。":"きろくを ほぞんしたよ",aqua);
+                log.complete()?"うみの うたが よみがえった。":"きろくを ほぞんしたよ",aqua);
             std::snprintf(b,sizeof b,"DEPTH LIMIT  %04dm",log.limit());
             center(s,178,b);
             if (!rescued && log.size()<7) {
                 std::snprintf(b,sizeof b,"あと %dしゅで きょうか",(log.size()<3?3:7)-log.size());
                 center(s,199,b,gold);
             }
+            if (!rescued && log.size()>=7 && log.limit()<trench)
+                center(s,199,"かいこうへ くじら + みちの4しゅ",lilac);
             center(s,219,"A もういちど   SELECT ずかん");
             std::snprintf(b,sizeof b,"L そうび (%d P)   B タイトル",log.cash());
             center(s,245,b,gold);
@@ -229,12 +262,30 @@ public:
                 }
             }
         }
+        tracks(s,d,log.limit());
         sub(s,px,140,d.right,d.light,t);
-        if (d.focus) {
+        if (d.focus || d.trace.focus) {
             s.fillRect(px-16,155,32,5,navy);
-            s.fillRect(px-15,156,d.focus,3,aqua);
+            s.fillRect(px-15,156,d.focus+d.trace.focus,3,aqua);
         }
-        if (d.ping && !d.song) chart(s,d,log.limit(),px<120?172:8,42,10);
+        if (track>=0 && d.trace.id!=track) {
+            const auto& m=mysteries[track];
+            int dx=m.x-d.x,dy=m.y-d.depth;
+            const char* arrow=std::abs(dx)>std::abs(dy)?(dx>0?"→":"←"):(dy>0?"↓":"↑");
+            std::snprintf(b,sizeof b,"?%02d %s",track+1,m.y>log.limit()?"LOCK":arrow);
+            s.roundRect(83,39,74,16,navy,lilac);
+            center(s,43,b,lilac);
+        }
+        if (d.ping && !d.song && !d.contact()) chart(s,d,log.limit(),px<120?172:8,42,10);
+        if (toast && last>=count && !d.warning && d.oxygen>=600) {
+            int id=last-count;
+            // Field sketch above the vehicle, without blocking the pilot's view.
+            s.roundRect(7,58,226,61,navy,lilac);
+            s.text(20,70,(log.rare&(1<<id))?"SIGHTING":"NEW SPECIES",aqua);
+            s.text(20,91,mysteries[id].name,ice);
+            if (id!=mysteryCount-1) animal(s,id,179,89,t);
+            else s.text(153,83,"★ 12/12",gold);
+        }
         if (d.warning) {
             int size=d.warning*170/36;
             s.fillRect(32,218,176,12,navy);
@@ -243,7 +294,7 @@ public:
         }
         if (d.hurt>110) s.blendRect(0,37,240,198,red,(d.hurt-110)/4);
         s.fillRect(0,0,240,37,navy);
-        std::snprintf(b,sizeof b,"%04dm  /  %04dm    LOG %02d",d.depth,log.limit(),std::popcount(unsigned(log.found|d.scans)));
+        std::snprintf(b,sizeof b,"%04dm  /  %04dm    LOG %02d",d.depth,log.limit(),std::popcount(unsigned(log.found|d.scans))+std::popcount(unsigned(log.rare|d.rare)));
         center(s,5,b);
         s.text(8,21,"O2",aqua);
         s.text(122,21,"BAT",gold);
@@ -257,12 +308,20 @@ public:
         if (d.warning) tip="！ サメだ  B で けして！";
         else if (d.hurt>80) tip="かまれた！ O2 -8びょう";
         else if (d.oxygen<600) tip="O2！ R で いそいで もどる";
-        else if (d.focus) tip="かんそくちゅう... A を おしたまま";
-        else if (toast && (relics&(1<<index))) {
+        else if (d.focus || d.trace.focus) tip="かんそくちゅう... A を おしたまま";
+        else if (toast && last>=count) tip="R で きかんして きろくを ほぞん";
+        else if (toast && (relics&(1<<last))) {
             std::snprintf(b,sizeof b,"うたの かけら  %d / 3",std::popcount(unsigned((log.found|d.scans)&relics)));
             tip=b;
         }
-        else if (toast) tip=sites[index].name;
+        else if (toast) tip=sites[last].name;
+        else if (d.trace.id>=0 && !(d.rare&(1<<d.trace.id))) {
+            if(d.contact()) tip=d.inRange()?"A ながおしで しんしゅを きろく":
+                std::abs(d.traceX()-d.x)>28?(d.traceX()>d.x?"→ ちかづこう":"← ちかづこう"):
+                (mysteries[d.trace.id].y>d.depth?"↓ ちかづこう":"↑ ちかづこう");
+            else if(!d.battery && mysteries[d.trace.id].habit==Beacon) tip="でんちぎれ R で もどる";
+            else tip=d.trace.hint(d.rare|log.rare,d.light,d.ping<=85);
+        }
         else if (d.blocked) tip="いわだなを よこに まわりこもう";
         else if (!d.deepest) tip="↓ もぐる  A ながおしで かんそく";
         else if (i>=0 && !(d.scans&(1<<i))) {
@@ -274,10 +333,13 @@ public:
             else if (d.ready(i)) tip="A ながおしで かんそく";
             else tip=d.light?"B で ライトを けそう":d.battery?"B で ライトを つけよう":"でんちぎれ R で もどる";
         } else if (d.shine) tip="しんじゅ +1   きかんして そうびへ";
+        else if (track>=0 && mysteries[track].y>log.limit()) tip="ふかさが たりない きろくを ふやそう";
         else if (d.depth==log.limit()) tip=log.size()<3?"3しゅ もちかえると きょうか":log.size()<7?"7しゅ もちかえると きょうか":"R で もどろう";
         else if (log.size()<7 && std::popcount(unsigned(log.found|d.scans))>=(log.size()<3?3:7))
             tip="R で きかん！ もっと ふかくへ";
-        else if (d.ping) tip="きいろ ON   みずいろ OFF";
+        else if (d.ping) tip="むらさきの わに みちの はんのう";
+        else if (d.depth>1860) tip="かいこう  L で はんのうを さがす";
+        else if (d.depth<158 && d.x>343 && !((d.rare|log.rare)&1)) tip=d.x<456?"→ むらさきの あわを おって":"← むらさきの あわを おって";
         else if (d.depth<160 && d.x>205 && !((d.loot|log.pearls)&1))
             tip=d.x<338?"← くらげ     しんじゅ →":"きんの ひかりに ふれてみよう";
         else if (d.depth<160 && !((d.scans|log.found)&2)) tip="ひだりの くらげは くらやみが すき";
@@ -293,6 +355,7 @@ public:
             s.text(98,67,"■ ライト ON",gold);
             s.text(98,85,"■ ライト OFF",aqua);
             s.text(98,103,"- いわだな",blue);
+            s.text(98,118,"□ みちの はんのう",lilac);
             std::snprintf(b,sizeof b,"PEARL  %d",std::popcount(unsigned(d.loot)));
             s.text(98,135,b,gold);
             std::snprintf(b,sizeof b,"SONG   %d/3",std::popcount(unsigned((d.known|d.scans)&relics)));
@@ -300,6 +363,8 @@ public:
             s.text(98,183,"A ながおし かんそく",ice);
             s.text(98,202,"B ライト",ice);
             s.text(98,221,"R きかんして ほぞん",ice);
+            std::snprintf(b,sizeof b,"UNKNOWN  %02d / 12",std::popcount(unsigned(log.rare|d.rare)));
+            center(s,249,b,lilac);
             center(s,269,"START つづける",aqua);
         }
     }

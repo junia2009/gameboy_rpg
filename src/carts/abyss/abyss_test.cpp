@@ -45,6 +45,16 @@ void run(test::Context& ctx) {
         ctx.play({{button,frames,wait,shot}});
     };
     ctx.shot("01_title");
+    press(kSelect); press(kR,1,3,"10_hint"); press(kA);
+    press(kA,1,5,"11_track"); press(kDown,47); press(kRight,88);
+    press(kB,1,85,"12_meet"); press(kA,35,3,"13_new");
+    press(kSelect,1,3,"14_pending"); press(kB); press(kR,1,35);
+    Log first;
+    first.read(ctx.storage[key]);
+    if (first.rare!=1 || first.found!=0) ctx.fail("first contact from a new save");
+    ctx.storage.clear();
+    ctx.console.setPower(false);
+    if (!ctx.bootCart("ABYSS")) return;
     for (int trip=0;trip<3;++trip) {
         press(kA);
         int x=300,y=0;
@@ -94,6 +104,61 @@ void run(test::Context& ctx) {
         }
     }
     ctx.shot("07_complete");
+    // Two expeditions, starting from the actual whale campaign save.
+    for (int leg=0;leg<2;++leg) {
+        press(kA);
+        press(kB);
+        int x=300,y=0,r=0;
+        auto across=[&](int dest) {
+            if(dest!=x) press(dest<x?kLeft:kRight,std::abs(dest-x)/2);
+            x=dest;
+        };
+        auto down=[&](int dest) {
+            if (dest>y) press(kDown,(dest-y)/2);
+            y=dest;
+        };
+        int end=leg?mysteryCount:5;
+        for(int j=leg?5:0;j<end;++j) {
+            const auto& m=mysteries[j];
+            while(r<reefCount && reefs[r].y<m.y) {
+                auto rock=reefs[r++];
+                across((rock.x<300?rock.x+rock.w+25:rock.x-rock.w-25)/2*2);
+                down(rock.y+35+(rock.y%2==0));
+            }
+            down(m.y);
+            across(m.x-20);
+            switch(m.habit) {
+                case Drift: press(0,83); break;
+                case Echo: press(kL,1,47); press(kL); break;
+                case Beacon: press(kB); press(kB); press(kB); break;
+                case Trail: press(kL); across(m.x-44); across(m.x+44); across(m.x-20); break;
+                case Crown: press(kL,1,118); break;
+            }
+            press(kA,36,1);
+            if (m.habit==Beacon) press(kB);
+            auto name="unknown_"+std::to_string(j+1);
+            ctx.shot(name.c_str());
+        }
+        press(kR,1,500);
+        Log decoded;
+        decoded.read(ctx.storage[key]);
+        if(decoded.rare!=(1<<end)-1 || decoded.limit()!=trench || decoded.found!=all)
+            ctx.fail("unknown log "+decoded.encode());
+        if(leg && !decoded.complete()) ctx.fail("final expedition incomplete");
+    }
+    ctx.shot("08_final");
+    press(kSelect,1,3,"09_archive");
+    press(kR); press(kB);
+    Trace secret;
+    for(int j=0;j<160;++j)
+        secret.step(300,2350,false,false,false,j==0,0);
+    if(secret.reveal) ctx.fail("final lock");
+    Trace moving;
+    for(int j=0;j<100;++j) moving.step(456,94,true,false,false,false,0);
+    if(moving.reveal) ctx.fail("quiet contact while moving");
+    Log old;
+    old.read("4095 1830 7 3");
+    if(old.rare || old.limit()!=1860 || old.cash()!=1) ctx.fail("old gear save");
     ctx.storage[key]="7 380";
     ctx.console.setPower(false);
     if (!ctx.bootCart("ABYSS")) return;
