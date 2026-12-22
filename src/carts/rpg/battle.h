@@ -23,6 +23,7 @@ struct BattleSetup {
     int trainerId = -1;               // みちの ひと (かったら beaten に きろく)
     std::string loseLine;             // あいてが まけたときの ひとこと
     int reward = 0;                   // かったら もらえる もん
+    std::string prizeLine;            // かったら でる「○○を もらった！」 (しるし)
 };
 
 std::unique_ptr<Scene> makeBattle(const GameState& g, BattleSetup setup);

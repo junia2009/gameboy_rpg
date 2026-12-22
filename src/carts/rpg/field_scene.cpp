@@ -665,6 +665,7 @@ private:
                 b.trainerId = pendingTrainer_;
                 b.loseLine = t.lose;
                 b.reward = t.reward;
+                b.prizeLine = t.prize;
                 startBattle(c, b);
                 break;
             }
@@ -1147,7 +1148,7 @@ private:
     }
 
     void drawCard(Screen& s) const {
-        const int x = 12, y = 48, w = kScreenW - 24, h = 150;
+        const int x = 12, y = 48, w = kScreenW - 24, h = 168;
         ui::window(s, x, y, w, h);
         s.fillRect(x + 6, y + 6, w - 12, 18, hex(0xE8D0A8));
         s.text(x + 14, y + 11, "ぼうけんの てちょう", hex(0x6A4428), hex(0xF8ECD8));
@@ -1162,8 +1163,15 @@ private:
         s.text(x + 72, y + 74, std::to_string(g_.money) + "もん", ui::kText, ui::kTextShadow);
         s.text(x + 16, y + 92, "ちびがみ", ui::kText, ui::kTextShadow);
         s.text(x + 80, y + 92, std::to_string(g_.party.size()) + "ひき", ui::kText, ui::kTextShadow);
-        s.hline(x + 12, y + 106, w - 24, hex(0xD8C8B0));
-        s.text(x + 16, y + 118, "B:もどる", hex(0x808088), kClear);
+        s.text(x + 16, y + 110, "しるし", ui::kText, ui::kTextShadow);
+        if (g_.beat(kTrainerMizuki)) {
+            s.roundRect(x + 72, y + 107, 50, 14, typeColor(Type::Water), mix(typeColor(Type::Water), 0, 6));
+            s.text(x + 81, y + 110, "みず", kWhite, kClear);
+        } else {
+            s.text(x + 72, y + 110, "まだ ない", hex(0x908880), kClear);
+        }
+        s.hline(x + 12, y + 124, w - 24, hex(0xD8C8B0));
+        s.text(x + 16, y + 136, "B:もどる", hex(0x808088), kClear);
     }
 
     // ------------------------------------------------------------ ばしょ移動

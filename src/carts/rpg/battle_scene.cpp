@@ -767,6 +767,10 @@ private:
                 g_.money = std::min(kMoneyMax, g_.money + setup_.reward);
                 msg("{N}は おれいに\n" + std::to_string(setup_.reward) + "もん もらった！");
             }
+            if (!setup_.prizeLine.empty()) {
+                call([this] { sfxQueue_ = &bsfx::levelUp(); });
+                msg(setup_.prizeLine);
+            }
             if (setup_.trainerId >= 0) g_.beaten |= 1u << setup_.trainerId;
         }
         push(Ev::End, 0);

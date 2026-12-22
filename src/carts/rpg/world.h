@@ -58,8 +58,10 @@ struct TrainerDef {
     std::string lose;       // バトルで まけたとき (1ぎょう)
     Lines after;            // まけたあとに はなしかけたとき
     int reward;             // もらえる もん
+    std::string prize = {}; // かったときに もらえる もの (しるし など。からなら なし)
 };
 const TrainerDef& trainerDef(int id);
+constexpr int kTrainerMizuki = 8;  // みずの やしろの かんぬし (かつと みずの しるし)
 
 enum class PropKind { Sign, Mailbox, Hidden, Stall };  // Hidden = 絵はなく しらべられるだけ
 struct PropDef {

@@ -642,12 +642,142 @@ def mitama():
     cv.set(18, 29, "b"), cv.set(19, 30, "b")
     return entry("mitama", WISP, "7=4 8=4 9=4", cv)
 
+# ================================================================ みず: かわっぱ
+KAPPA = {"1": "143018", "2": "68B858", "3": "48903E", "4": "98D880", "5": "F0F0E0", "6": "70B8F0", "7": "102010",
+         "8": "FFFFFF", "9": "F8A0A0", "a": "F0B030", "b": "6A8A40", "c": "D83830", "d": "F8F0E8"}
+
+
+def kawappa():
+    cv = Canvas()
+    cv.ell(16, 20, 10.5, 9, "2", shade="3", light="4")
+    cv.ell(4.5, 22, 2.5, 2.5, "2")
+    cv.mirror()
+    cv.ell(16, 9, 7, 2.6, "5")                                   # おさら
+    cv.ell(16, 8.8, 5, 1.4, "6")
+    cv.outline()
+    cv.face(10, 15, 0)
+    cv.poly([(13.5, 20), (18.5, 20), (16, 23)], "a")             # くちばし
+    return entry("kawappa", KAPPA, "7=2 8=2 9=2 a=3:0-24", cv)
+
+
+def kawanonushi():
+    cv = Canvas()
+    cv.ell(4, 18, 4, 8, "b")                                     # こうら (よこ)
+    cv.ell(16, 18, 12, 11, "2", shade="3", light="4")
+    cv.ell(3, 22, 3, 3, "2")
+    cv.mirror()
+    cv.ell(16, 6.5, 8, 3, "5")
+    cv.ell(16, 6.3, 6, 1.7, "6")
+    cv.outline()
+    for x in range(6, 26):                                       # まわし
+        for y in (24, 25):
+            if cv.get(x, y) in "234":
+                cv.set(x, y, "d" if y == 24 else "c")
+    cv.face(10, 12, 0)
+    cv.poly([(13, 17), (19, 17), (16, 21)], "a")
+    return entry("kawanonushi", KAPPA, "7=2 8=2 9=2 a=3:0-22", cv)
+
+
+# ================================================================ みず: しじみん
+CLAM = {"1": "2A2030", "2": "E8D8C8", "3": "C0A898", "4": "FFF4E8", "5": "6A5A6A", "6": "8A7A8A", "7": "302030",
+        "8": "FFFFFF", "9": "F8A0B0", "a": "F8C8D8", "b": "E8A0C0", "c": "D8F0FF"}
+
+
+def shijimin():
+    cv = Canvas()
+    cv.poly([(4, 18), (9, 9), (16, 7), (23, 9), (28, 18)], "5")  # うえの から
+    cv.ell(16, 21, 10, 6.5, "2", shade="3", light="4")           # かお
+    cv.mirror()
+    cv.outline()
+    for x in (10, 13, 16, 19, 22):
+        cv.line(16, 8, x, 16, "6") if x != 16 else cv.line(16, 8, 16, 16, "6")
+    cv.edge("5", "2")
+    cv.face(10, 18, 0)
+    return entry("shijimin", CLAM, "7=2 8=2 9=2", cv)
+
+
+def hamagurime():
+    cv = Canvas()
+    for x, y in ((3, 4), (7, 2), (24, 3), (28, 6)):              # しんきろうの もや
+        cv.ell(x, y, 2.5, 1.5, "c")
+    cv.poly([(2, 18), (7, 8), (16, 5), (25, 8), (30, 18)], "a")
+    cv.ell(16, 22, 12, 7.5, "2", shade="3", light="4")
+    cv.mirror()
+    cv.outline()
+    for x in (8, 12, 20, 24):
+        cv.line(16, 6, x, 16, "b")
+    cv.line(16, 6, 16, 16, "b")
+    cv.edge("a", "2")
+    cv.ell(16, 28.5, 2, 1.8, "8")                                # しんじゅ
+    cv.face(9, 19, 0, mouth="smile")
+    return entry("hamagurime", CLAM, "7=2 8=2 9=2", cv)
+
+
+# ================================================================ いかずち: ごろすけ
+THUNDER = {"1": "302010", "2": "F8D040", "3": "D8A820", "4": "FFF0A0", "5": "302828", "6": "E8E8F0", "7": "302010",
+           "8": "FFFFFF", "9": "F8A090", "a": "D84828", "b": "F8F8F8", "c": "B8B8C8"}
+
+
+def tiger_belt(cv, y, x0=4, x1=28):
+    for x in range(x0, x1):
+        for yy in (y, y + 1):
+            if cv.get(x, yy) in "234":
+                cv.set(x, yy, "5" if (x // 2) % 2 else "2")
+
+
+def drum(cv, cx, cy, r):
+    cv.ell(cx, cy, r, r, "a")
+    cv.ell(cx, cy, r * 0.55, r * 0.55, "b")
+
+
+def gorosuke():
+    cv = Canvas()
+    cv.poly([(10, 9), (11, 5), (13, 9)], "6")                    # つの
+    cv.ell(16, 18, 10, 9.5, "2", shade="3", light="4")
+    cv.mirror()
+    cv.outline()
+    tiger_belt(cv, 24)
+    cv.face(10, 14, 0, mouth="o")
+    return entry("gorosuke", THUNDER, "7=2 8=2 9=2", cv)
+
+
+def raiko():
+    cv = Canvas()
+    cv.ell(16, 28, 13, 3.5, "6", shade="c")                      # のっている くも
+    drum(cv, 4, 14, 3.5)
+    cv.poly([(9, 8), (10, 3), (12.5, 8)], "6")
+    cv.ell(16, 16, 10.5, 10, "2", shade="3", light="4")
+    cv.mirror()
+    cv.outline()
+    tiger_belt(cv, 22)
+    cv.face(10, 12, 0, mouth="o")
+    return entry("raiko", THUNDER, "7=2 8=2 9=2", cv)
+
+
+def narukami():
+    cv = Canvas()
+    import math as _m
+    for k in range(8):                                           # せなかの たいこの わ
+        a = _m.radians(180 + k * 25.7)
+        drum(cv, 16 + 13 * _m.cos(a), 16 + 13 * _m.sin(a), 2.8)
+    cv.ell(16, 17, 10, 10, "2", shade="3", light="4")
+    cv.poly([(9, 8), (10, 2), (13, 7)], "6")
+    cv.poly([(23, 8), (22, 2), (19, 7)], "6")
+    cv.outline()
+    # いなずま
+    cv.poly([(3, 26), (7, 22), (6, 25), (9, 24), (4, 30), (5, 27)], "4")
+    cv.poly([(29, 26), (25, 22), (26, 25), (23, 24), (28, 30), (27, 27)], "4")
+    tiger_belt(cv, 23)
+    cv.face(10, 13, 0, mouth="o")
+    return entry("narukami", THUNDER, "7=2 8=2 9=2", cv)
+
 
 # じゅんばんが SpeciesId の じゅんばん (assets/chibigami.txt の あと)
 ALL = [homurako, ukanobi, mikumaru, mizuhame, kodamaru, himorogi, kagamimochi, toshigami, fukurasuzu, kashiwamori,
        moguradon, haniyasu,
        uribo, inoshin, gooujishi, hotarukko, hikaribotaru, houhou, fukurouji, ponpoko, haratsuzumi,
-       karasukko, karasuten, ootengu, hitodama, onibi, mitama]
+       karasukko, karasuten, ootengu, hitodama, onibi, mitama,
+       kawappa, kawanonushi, shijimin, hamagurime, gorosuke, raiko, narukami]
 
 if __name__ == "__main__":
     head = "# shape_chibigami.py が つくった ファイル。手で なおしても いいが、つくりなおすと きえる。\n"

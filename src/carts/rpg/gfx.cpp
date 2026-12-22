@@ -459,6 +459,21 @@ Sprite tilePaddy(int frame) {
     return c.sp;
 }
 
+// はし (たてに わたる。よこいたの うえを あるく)
+Sprite tileBridge() {
+    using namespace col;
+    Canvas c(WD);
+    for (int y = 0; y < 16; ++y) {
+        if (y % 4 == 3) for (int x = 0; x < 16; ++x) c.p(x, y, WDd);
+        if (y % 4 == 0) for (int x = 2; x < 14; ++x) c.p(x, y, WDl);
+        c.p(0, y, hex(0x503018));
+        c.p(1, y, WDd);
+        c.p(14, y, WDd);
+        c.p(15, y, hex(0x503018));
+    }
+    return c.sp;
+}
+
 Sprite tileFence() {
     using namespace col;
     Canvas c(G0);
@@ -703,7 +718,7 @@ Sprite tileHearth() {
 }
 
 struct TileSet {
-    Sprite grass[2], tallGrass, path, flowers[2], tree, water[4], paddy[2], fence, ledge, rock;
+    Sprite grass[2], tallGrass, path, flowers[2], tree, water[4], paddy[2], fence, ledge, rock, bridge;
     Sprite wall, wallWindow, floor, tatami, mat, table, chest, plant, futon, hearth;
 };
 
@@ -723,6 +738,7 @@ const TileSet& tiles() {
         s.fence = tileFence();
         s.ledge = tileLedge();
         s.rock = tileRock();
+        s.bridge = tileBridge();
         s.wall = tileWall(false);
         s.wallWindow = tileWall(true);
         s.floor = tileFloor();
@@ -805,6 +821,7 @@ void drawTile(Screen& s, char t, int x, int y, uint32_t frame) {
         case '#': sp = &ts.fence; break;
         case '_': sp = &ts.ledge; break;
         case 'o': case 'O': sp = &ts.rock; break;
+        case 'H': sp = &ts.bridge; break;
         case 'w': sp = &ts.wall; break;
         case 'W': sp = &ts.wallWindow; break;
         case 'f': sp = &ts.floor; break;

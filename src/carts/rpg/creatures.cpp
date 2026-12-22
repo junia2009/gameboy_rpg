@@ -116,6 +116,9 @@ const MoveDef& moveDef(MoveId m) {
         {"てんぐかぜ", Type::Wind, 95, 85, E::Damage},
         {"もうしん", Type::Earth, 70, 95, E::Damage},
         {"ばけばけ", Type::Night, 0, 100, E::LowerAtk},
+        {"ごろごろ", Type::Thunder, 40, 100, E::Damage},
+        {"いなびかり", Type::Thunder, 70, 95, E::Damage},
+        {"らいめい", Type::Thunder, 95, 85, E::Damage},
     };
     static_assert(std::size(moves) == static_cast<size_t>(MoveId::Count));
     return moves[static_cast<int>(m)];
@@ -198,6 +201,22 @@ const SpeciesDef& speciesDef(SpeciesId s) {
          {{1, M::Leer}, {1, M::Hyudoro}, {10, M::Bakebake}, {15, M::Ember}, {24, M::Tatari}}, S::Mitama, 40},
         {"みたま", Type::Spirit, 82, 94, 76, 96, 235, "まつられて しずかに\nみんなを みまもる たましい。",
          {{1, M::Hyudoro}, {1, M::Tatari}, {42, M::Kitsunebi}}},
+
+        // ---- かわせの さと
+        {"かわっぱ", Type::Water, 50, 55, 50, 45, 58, "きゅうりが だいこうぶつ。\nおさらが かわくと げんきが なくなる。",
+         {{1, M::Scratch}, {1, M::Leer}, {6, M::WaterGun}, {14, M::WaterPulse}}, S::Kawanonushi, 30},
+        {"かわのぬし", Type::Water, 85, 88, 80, 58, 160, "おおきな かわを おさめる。\nすもうを とらせたら むてき。",
+         {{1, M::Scratch}, {1, M::Leer}, {6, M::WaterGun}, {14, M::WaterPulse}, {32, M::Takiotoshi}}},
+        {"しじみん", Type::Water, 40, 40, 65, 30, 52, "からを ぱくぱく あけて\nあいさつ する。",
+         {{1, M::Tackle}, {1, M::Curl}, {7, M::WaterGun}, {15, M::WaterPulse}}, S::Hamagurime, 26},
+        {"はまぐりめ", Type::Water, 70, 62, 95, 40, 150, "いきを はくと うみの うえに\nまぼろしの まちが うかぶ。",
+         {{1, M::Tackle}, {1, M::Curl}, {7, M::WaterGun}, {15, M::WaterPulse}, {28, M::Takiotoshi}}},
+        {"ごろすけ", Type::Thunder, 40, 50, 38, 60, 56, "たいこを たたくと\nゴロゴロ かみなりが なる。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Gorogoro}, {16, M::Roll}}, S::Raiko, 22},
+        {"らいこ", Type::Thunder, 60, 70, 55, 80, 145, "くもに のって\nそらの うえで かけっこ。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Gorogoro}, {16, M::Roll}, {24, M::Inabikari}}, S::Narukami, 44},
+        {"なるかみ", Type::Thunder, 82, 98, 72, 104, 240, "なりひびく かみなりで\nなつの おとずれを つげる。",
+         {{1, M::Gorogoro}, {1, M::Inabikari}, {46, M::Raimei}}},
     };
     static_assert(std::size(defs) == static_cast<size_t>(SpeciesId::Count));
     return defs[static_cast<int>(s)];
@@ -239,7 +258,8 @@ Chibi makeChibi(SpeciesId s, int level) {
 int zukanNo(SpeciesId s) {
     // SpeciesId の じゅんばん
     static const int no[] = {1,   4,   7,   159, 65,  36,  49,  2,   3,   5,   6,   8,   9,   160, 161, 66,  37,
-                             50,  51,  59,  60,  61,  119, 120, 135, 136, 137, 138, 67,  68,  69,  147, 148, 149};
+                             50,  51,  59,  60,  61,  119, 120, 135, 136, 137, 138, 67,  68,  69,  147, 148, 149,
+                             23,  24,  34,  35,  81,  82,  83};
     static_assert(std::size(no) == static_cast<size_t>(SpeciesId::Count));
     return no[static_cast<int>(s)];
 }

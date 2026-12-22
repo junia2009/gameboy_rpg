@@ -128,12 +128,119 @@ Talk readForestSign(GameState&) { return {"ちびがみの もり\nー ふかい
 Talk readHokora(GameState&) {
     return Talk({"こけむした ちいさな いしの ほこら。", "てを あわせますか？"}, Action::Heal, true);
 }
-Talk readDeepSign(GameState&) { return {"この さきは まだ みちが ない。\nふかい もりが つづいている…"}; }
+Talk readDeepSign(GameState&) { return {"← にし かわせの さと\n   やしろの しれんが うけられます"}; }
 Talk talkElder(GameState&) {
     return {"おや、こんな おくまで よく きたね。",
             "この もりの いちばん おくには\n『くくのち』さまが ねむっておる。",
             "すべての きの おやがみさまじゃ。\nいつか あえると いいねえ。",
             "ほこらに てを あわせると\nちびがみが げんきに なるよ。"};
+}
+
+// ---------------------------------------------------------------- かわせの さと
+Talk readKawaseSign(GameState&) { return {"かわせの さと\nー かわの せせらぎと しれんの さと ー"}; }
+Talk readTrialSign(GameState&) {
+    return {"みずの やしろ", "ここで しれんを のりこえた ものに\n『みずの しるし』を さずける。"};
+}
+Talk readSouthSign(GameState&) { return {"この さき みなみ… は\nまだ はしが かかっていない。"}; }
+Talk talkHealer(GameState&) {
+    return Talk({"くすしの ババ「たびの おかた、\nちびがみを やすませて いくかい？」"}, Action::Heal, true);
+}
+Talk talkRiverKid(GameState&) {
+    return {"かわに きゅうりを うかべておくと\nかわっぱが よってくるんだって！",
+            "あと、みずの ちびがみには\nいかずちの わざが よく きくよ。"};
+}
+Talk talkFisher(GameState& g) {
+    if (g.beat(kTrainerMizuki))
+        return {"しるしを もらったのかい！ たいしたもんだ。",
+                "かんぬしさまの はなしでは、うみの\nずっと おくに『わたつみ』さまが いるとか。"};
+    return {"やしろの かんぬしさまは\nみずの ちびがみの つかいてだ。", "ひや つちの ちびがみでは\nちょっと くろうするかもな。"};
+}
+Talk readTrialAltar(GameState&) { return {"しずかに みずが ながれる\nちいさな いけが ある。"}; }
+
+MapDef makeKawase() {
+    MapDef m;
+    m.name = "かわせの さと";
+    m.indoor = false;
+    m.border = 'T';
+    m.rows = {
+        "TTTTTTTTTTTTTTTTTTTTTTTTTT",
+        "TTTT..................TTTT",
+        "TT.........,............TT",
+        "TT............*.........TT",
+        "TT......................TT",
+        "TT......................TT",
+        "TT.,..:...............*.TT",
+        "TT....:.................TT",
+        "TT....:.................TT",
+        "TT....::::::::::::::::::::",
+        "TT....::::::::::::::::::::",
+        "TT.*........::..=======.TT",
+        "TT..........::..=======.TT",
+        "TT~~~~~~~~~~HH~~~~~~~~~~TT",
+        "TT~~~~~~~~~~HH~~~~~~~~~~TT",
+        "TT..........::..........TT",
+        "TT.\"\"\"\"\"\"\"..::..\"\"\"\"*\"\".TT",
+        "TT.\"\"\"\"\"\"\"..::..\"\"\"\"\"\"\".TT",
+        "TT.\"\"\"\"\"\"\"..::..\"\"\"\"\"\"\".TT",
+        "TT.\"\"\"\"\"\"\"..::..\"\"\"\"\"\"\".TT",
+        "TT........*........,....TT",
+        "TTTTTTTTTTTTTTTTTTTTTTTTTT"
+    };
+    m.buildings = {{4, 2, 6, 4, BuildingStyle::Shrine, 2, MapId::Trial, 4, 6}};
+    m.toriis = {{5, 6}};
+    m.npcs = {
+        {11, 6, Dir::Down, Look::Obaba, false, talkHealer},
+        {16, 6, Dir::Down, Look::Merchant, false, talkMerchant},
+        {8, 12, Dir::Down, Look::Kid, true, talkRiverKid},
+        {19, 15, Dir::Up, Look::Farmer, false, talkFisher},
+    };
+    m.props = {
+        {15, 5, PropKind::Stall, readStall},
+        {16, 5, PropKind::Hidden, readStall},
+        {21, 8, PropKind::Sign, readKawaseSign},
+        {8, 7, PropKind::Sign, readTrialSign},
+        {11, 20, PropKind::Sign, readSouthSign},
+    };
+    m.warps = {
+        {25, 9, MapId::Forest, 1, 3, Dir::Right},
+        {25, 10, MapId::Forest, 1, 4, Dir::Right},
+    };
+    m.encounters = {
+        {SpeciesId::Kawappa, 11, 14, 30},
+        {SpeciesId::Shijimin, 11, 14, 25},
+        {SpeciesId::Gorosuke, 11, 14, 15},
+        {SpeciesId::Hotarukko, 11, 13, 15},
+        {SpeciesId::Houhou, 11, 13, 15},
+    };
+    return m;
+}
+
+MapDef makeTrial() {
+    MapDef m;
+    m.name = "みずの やしろ";
+    m.indoor = true;
+    m.border = 'x';
+    m.rows = {
+        "wwwWwWwww",
+        "pffbbbffp",
+        "fffffffff",
+        "ftttttttf",
+        "ftttttttf",
+        "ftttttttf",
+        "fffffffff",
+        "ffffmffff",
+    };
+    m.npcs = {
+        {4, 2, Dir::Down, Look::Guard, false, talkTrainer, nullptr, 8},
+        {2, 5, Dir::Right, Look::Kid, false, talkTrainer, nullptr, 7},
+    };
+    m.props = {
+        {3, 1, PropKind::Hidden, readTrialAltar},
+        {4, 1, PropKind::Hidden, readTrialAltar},
+        {5, 1, PropKind::Hidden, readTrialAltar},
+    };
+    m.exits = {{4, 7, MapId::Kawase, 6, 6}};
+    return m;
 }
 
 MapDef makeForest() {
@@ -145,8 +252,8 @@ MapDef makeForest() {
         "TTTTTTTTTTTTTTTTTTTTTT",
         "TTTTTTTTT.o.TTTTTTTTTT",
         "TTTTTTT..*...*.TTTTTTT",
-        "TTTTTT..........TTTTTT",
-        "TTTTTT..........TTTTTT",
+        ":::::...........TTTTTT",
+        "::::::..........TTTTTT",
         "TTTTTTT...::...TTTTTTT",
         "TTTTTTTT..::..TTTTTTTT",
         "TTT\"\"\"\"\"..::..\"\"\"\"\"TTT",
@@ -198,6 +305,8 @@ MapDef makeForest() {
     m.warps = {
         {10, 39, MapId::Route1, 9, 1, Dir::Down},
         {11, 39, MapId::Route1, 10, 1, Dir::Down},
+        {0, 3, MapId::Kawase, 24, 9, Dir::Left},
+        {0, 4, MapId::Kawase, 24, 10, Dir::Left},
     };
     m.encounters = {
         {SpeciesId::Uribo, 8, 11, 16},
@@ -454,6 +563,19 @@ const TrainerDef& trainerDef(int id) {
          {"ここから さきは もりの おく。", "ちからを たしかめさせて もらう！"},
          "ハヤテ「…みとめよう。 とおるが いい。」",
          {"おくの ほこらで やすんでいくと いい。", "もりの かみさまが\nみまもってくださる。"}, 320},
+        // ---- みずの やしろ
+        {"みならいの コウ", 3, {{S::Gorosuke, 13}, {S::Kawappa, 14}},
+         {"かんぬしさまに いどむなら\nまず ぼくを たおしてからだ！"},
+         "コウ「うう… しゅぎょうが たりない…」",
+         {"かんぬしさまは とっても つよいよ。", "いかずちか きの ちびがみが\nいると いいかもね。"}, 220},
+        {"かんぬしの ミズキ", 0, {{S::Shijimin, 14}, {S::Kawappa, 15}, {S::Hamagurime, 17}},
+         {"ようこそ みずの やしろへ。", "わたしは かんぬしの ミズキ。\nながれる みずの ように…",
+          "あなたと ちびがみの こころ、\nためさせて いただきます！"},
+         "ミズキ「…みごとです。 あなたの かちです。」",
+         {"しれんを のりこえた あかしに\n『みずの しるし』を さずけましょう。",
+          "この さとより さきは まだ\nだれも しらない みち。",
+          "いつか うみの おくに ねむる\n『わたつみ』さまにも あえるかも しれませんね。"}, 600,
+         "{N}は『みずの しるし』を\nさずかった！"},
     };
     return defs[id];
 }
@@ -510,7 +632,7 @@ Lines afterRivalLines(bool won) {
 }
 
 const MapDef& mapDef(MapId id) {
-    static const MapDef maps[] = {makeTown(), makeHome(), makeNeighbor(), makeShrine(), makeRoute1(), makeForest()};
+    static const MapDef maps[] = {makeTown(), makeHome(), makeNeighbor(), makeShrine(), makeRoute1(), makeForest(), makeKawase(), makeTrial()};
     return maps[static_cast<int>(id)];
 }
 

@@ -371,6 +371,58 @@ void run(Context& ctx) {
                   {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
     }
 
+    // --- もり → かわせの さと → みずの やしろ の しれん -----------------------------------
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.party = {makeChibi(SpeciesId::Narukami, 30), makeChibi(SpeciesId::Himorogi, 30)};
+        g.beaten = 0x7F;  // こみちと もりの ひとたちに かった
+        g.map = MapId::Forest;
+        g.x = 3;
+        g.y = 3;
+        g.dir = Dir::Left;
+        ctx.console.goTo(makeField(g, false), 1);
+        ctx.play({{0, 0, 40, nullptr}, {L, 50, 120, "e0_kawase"}});
+        {
+            GameState k = g;
+            k.map = MapId::Kawase;
+            k.x = 12;
+            k.y = 9;
+            ctx.console.goTo(makeField(k, false), 1);
+            ctx.play({{0, 0, 40, "e0b_kawase_center"}});
+            k.y = 15;
+            ctx.console.goTo(makeField(k, false), 1);
+            ctx.play({{0, 0, 40, "e0c_kawase_south"}});
+        }
+        // やしろの なかから はじめる
+        GameState t = g;
+        t.map = MapId::Trial;
+        t.x = 4;
+        t.y = 6;
+        t.dir = Dir::Up;
+        ctx.console.goTo(makeField(t, false), 1);
+        ctx.play({{0, 0, 40, "e1_trial"}, {U, 16, 60, "e2_spotted"}});
+        ctx.play(Context::spamA(3, 60, nullptr));
+        ctx.play({{0, 0, 120, nullptr}});
+        if (!inBattle(ctx)) ctx.fail("trial apprentice battle did not start");
+        for (int i = 0; i < 30; ++i) ctx.play({{A, 2, 50, nullptr}});
+        ctx.play({{0, 0, 100, "e3_after_kou"}});
+        ctx.play(Context::spamA(3, 60, nullptr));
+        // かんぬしの まえまで あるいて はなしかける
+        ctx.play({{U, 16, 10, nullptr}, {U, 16, 10, nullptr}, {U, 16, 20, "e4_before_mizuki"}});
+        ctx.play(Context::spamA(4, 70, "e5_mizuki_talk"));
+        ctx.play({{0, 0, 120, nullptr}});
+        if (!inBattle(ctx)) ctx.fail("mizuki battle did not start");
+        static const char* const film[] = {"e6a", "e6b", "e6c", "e6d", "e6e", "e6f", "e6g", "e6h", "e6i", "e6j"};
+        for (int i = 0; i < 80 && inBattle(ctx); ++i) ctx.play({{static_cast<uint16_t>((i % 6 == 5) ? kB : kA), 2, 50, (i >= 10 && i < 20) ? film[i - 10] : nullptr}});
+        if (inBattle(ctx)) ctx.fail("mizuki battle did not end");
+        ctx.play({{0, 0, 100, "e7_after_mizuki"}, {A, 2, 80, "e8_mizuki_after"}});
+        for (int i = 0; i < 8; ++i) ctx.play({{kB, 2, 40, nullptr}});
+        ctx.play({{S, 2, 20, nullptr}, {D, 2, 10, nullptr}, {D, 2, 10, nullptr}, {D, 2, 10, nullptr},
+                  {A, 2, 30, "e9_card_badge"}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
+    }
+
     if (!ctx.storage.count(kSaveKey)) ctx.fail("no save written");
     else std::printf("  save: %s\n", ctx.storage[kSaveKey].c_str());
 }
