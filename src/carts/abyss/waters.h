@@ -22,9 +22,9 @@ inline void reef(Screen& s,int x,int y,int w,int i,int t) {
         }
     }
 }
-inline void waters(Screen& s,const Dive& d) {
+inline void waters(Screen& s,const Dive& d,int phase) {
     int t=d.clock,cam=d.camera(),px=d.x-cam;
-    sea(s,d.depth,t,cam);
+    sea(s,d.depth,t,cam,phase);
     for (int j=0;j<4;++j) {
         int y=(2137+j*129-d.depth/2)%410-45;
         int x=(j*223+915-cam/3)%390-65;
