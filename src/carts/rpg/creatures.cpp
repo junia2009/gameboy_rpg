@@ -135,6 +135,7 @@ const MoveDef& moveDef(MoveId m) {
         {"ゆきだま", Type::Snow, 55, 100, E::Damage},
         {"つららおとし", Type::Snow, 75, 95, E::Damage},
         {"ふぶき", Type::Snow, 95, 85, E::Damage},
+        {"ほしふり", Type::Night, 90, 85, E::Damage},
     };
     static_assert(std::size(moves) == static_cast<size_t>(MoveId::Count));
     return moves[static_cast<int>(m)];
@@ -476,6 +477,47 @@ const SpeciesDef& speciesDef(SpeciesId s) {
         {"おひさまる", Type::Light, 95, 85, 85, 70, 230, "まるい ひかりで\\nたはたを そだてる。",
          {{1, M::Tackle}, {1, M::Growl}, {6, M::Hotarubi}, {12, M::Curl}, {20, M::Ember}, {28, M::Hikarinoya},
           {42, M::Hatsuhi}}},
+
+        // ---- つきみの さと
+        {"つきうさ", Type::Night, 50, 50, 45, 65, 56, "まんげつの よるに\\nそらから おりてくる。",
+         {{1, M::Tackle}, {1, M::Growl}, {7, M::Tsukikage}, {14, M::Roll}, {21, M::Mochitsuki}}, S::Tsukinousagi, 32},
+        {"つきのうさぎ", Type::Night, 80, 90, 75, 95, 170, "きねを もって\\nもちを つく。",
+         {{1, M::Tackle}, {1, M::Growl}, {7, M::Tsukikage}, {14, M::Roll}, {21, M::Mochitsuki}, {33, M::Yamiuchi},
+          {42, M::Hoshifuri}}},
+        {"つきみだん", Type::Normal, 75, 65, 80, 45, 150, "おつきみの よるに だけ\\nあらわれる。",
+         {{1, M::Tackle}, {1, M::Curl}, {10, M::Mochitsuki}, {20, M::Tsukikage}, {30, M::Aun}, {40, M::Shishimai}}},
+        {"ばくっこ", Type::Night, 60, 45, 55, 35, 56, "わるい ゆめを\\nたべて くれる。",
+         {{1, M::Tackle}, {1, M::Bakebake}, {8, M::Tsukikage}, {15, M::Curl}, {22, M::Hyudoro}}, S::Yumekui, 30},
+        {"ゆめくい", Type::Night, 95, 75, 85, 50, 170, "いい ゆめだけを\\nのこして くれる。",
+         {{1, M::Tackle}, {1, M::Bakebake}, {8, M::Tsukikage}, {15, M::Curl}, {22, M::Hyudoro}, {31, M::Yamiuchi},
+          {40, M::Tatari}}},
+        {"むかえび", Type::Fire, 40, 50, 40, 55, 54, "おぼんに ごせんぞさまを\\nむかえる ちいさな ひ。",
+         {{1, M::Ember}, {1, M::Growl}, {7, M::Hyudoro}, {14, M::Fireball}, {21, M::Kitsunebi}}, S::Okuribi, 30},
+        {"おくりび", Type::Fire, 70, 90, 65, 85, 165, "やまに おおきな ひの じを\\nえがいて みおくる。",
+         {{1, M::Ember}, {1, M::Growl}, {7, M::Hyudoro}, {14, M::Fireball}, {21, M::Kitsunebi}, {32, M::Tatari},
+          {40, M::Homura}}},
+        // ---- つくよの みずうみ
+        {"ほしくず", Type::Night, 35, 40, 35, 60, 50, "そらから こぼれた\\nちいさな ほし。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Tsukikage}, {12, M::Hotarubi}}, S::Kiraboshi, 20},
+        {"きらぼし", Type::Night, 55, 65, 50, 85, 125, "ゆうがたに いちばんに\\nひかる。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Tsukikage}, {12, M::Hotarubi}, {20, M::Hikarinoya}, {28, M::Yamiuchi}},
+         S::Mikaboshi, 40},
+        {"みかぼし", Type::Night, 80, 105, 75, 110, 235, "だれにも したがわない\\nまよなかの ほし。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::Tsukikage}, {12, M::Hotarubi}, {20, M::Hikarinoya}, {28, M::Yamiuchi},
+          {42, M::Hoshifuri}}},
+        {"からかさっこ", Type::Spirit, 45, 55, 45, 60, 54, "ひゃくねん つかわれた かさに\\nこころが やどった。",
+         {{1, M::Tackle}, {1, M::Leer}, {7, M::Hyudoro}, {14, M::Roll}, {20, M::Onimen}}, S::Karakasamaru, 24},
+        {"からかさまる", Type::Spirit, 70, 80, 65, 85, 150, "ひとつめで ぴょんぴょん\\nはねる。",
+         {{1, M::Tackle}, {1, M::Leer}, {7, M::Hyudoro}, {14, M::Roll}, {20, M::Onimen}, {30, M::Tatari}, {38, M::Habataki}}},
+        {"ひらひら", Type::Spirit, 40, 45, 40, 65, 52, "かぜも ないのに\\nひらひら。",
+         {{1, M::Tackle}, {1, M::Gust}, {7, M::Hyudoro}, {14, M::Habataki}}, S::Ittanmomen, 28},
+        {"いったんもめん", Type::Spirit, 70, 75, 60, 100, 160, "そらを とんで\\nどこへでも はこんで くれる。",
+         {{1, M::Tackle}, {1, M::Gust}, {7, M::Hyudoro}, {14, M::Habataki}, {28, M::Tatari}, {36, M::Kazakiri}}},
+        // ---- よみの さか
+        {"ばけぞうり", Type::Spirit, 60, 75, 70, 70, 150, "すてられても\\nかえってくる。",
+         {{1, M::Tackle}, {1, M::Leer}, {10, M::Hyudoro}, {18, M::Roll}, {26, M::Onimen}, {36, M::Tatari}}},
+        {"のっぺらん", Type::Spirit, 75, 70, 70, 75, 155, "かおが ないので いつも\\nほほえんで みえる。",
+         {{1, M::Tackle}, {1, M::Bakebake}, {10, M::Hyudoro}, {18, M::Curl}, {26, M::Onimen}, {36, M::Tatari}}},
     };
     static_assert(std::size(defs) == static_cast<size_t>(SpeciesId::Count));
     return defs[static_cast<int>(s)];
@@ -525,7 +567,8 @@ int zukanNo(SpeciesId s) {
                              86,  87,  73,  74,  175, 176, 171, 172,
                              105, 106, 107, 108, 109, 114, 115, 118, 52,  53,  62,  63,  143, 144, 112, 113, 110, 111,
                              173, 174, 164, 165, 70,  71,  72,  77,  78,  79,  80,  40,  41,  42,  43,  44,  125, 126,
-                             93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 30, 31, 129, 130, 131};
+                             93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 30, 31, 129, 130, 131,
+                             133, 134, 139, 145, 146, 14, 15, 140, 141, 142, 150, 151, 153, 154, 152, 155};
     static_assert(std::size(no) == static_cast<size_t>(SpeciesId::Count));
     return no[static_cast<int>(s)];
 }

@@ -71,6 +71,8 @@ constexpr int kTrainerKanae = 34;    // たたらしの カナエ (かねの し
 constexpr int kTrainerMinamo3 = 39;  // つむじの さとの ミナモ (39〜41)
 constexpr int kTrainerSoramaru = 44; // てんぐの ソラマル (かぜの しるし)
 constexpr int kTrainerShizuri = 52;  // ゆきおんなの シズリ (ゆきの しるし)
+constexpr int kTrainerYodomi = 57;   // まがつしゅう かんぶの ヨドミ (やさかにの まがたま)
+constexpr int kTrainerYoi = 62;      // つきよみの ヨイ (よるの しるし)
 constexpr int kTrainerMinamo2 = 21;  // かみなり とうげの ミナモ (21〜23: あいての さいしょの ちびがみ べつ)
 
 // しるし (てちょうに ならぶ じゅん)

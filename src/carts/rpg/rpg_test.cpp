@@ -807,6 +807,69 @@ void run(Context& ctx) {
         if (!g.beat(kTrainerShizuri)) { /* g は コピーの もと。 じっさいの けっかは ゲームの なか */ }
     }
 
+    // --- だい6しょう: つきみの さと → つくよの みずうみ (アジト 2) → よみの さか → よるの しるし ---
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.own(SpeciesId::Honoko);
+        g.party = {makeChibi(SpeciesId::Ukanobi, 70), makeChibi(SpeciesId::Narukami, 70)};
+        for (int i = 0; i <= kTrainerShizuri; ++i) g.beaten.set(static_cast<size_t>(i));
+        auto at = [&](MapId m, int x, int y, Dir d) {
+            GameState t = g;
+            t.map = m;
+            t.x = x;
+            t.y = y;
+            t.dir = d;
+            ctx.console.goTo(makeField(t, false), 1);
+            ctx.play({{0, 0, 40, nullptr}});
+        };
+        auto fight = [&](const char* name) {
+            for (int i = 0; i < 24 && !inBattle(ctx); ++i) ctx.play({{kA, 2, 50, nullptr}});
+            ctx.play({{0, 0, 120, nullptr}});
+            if (!inBattle(ctx)) {
+                ctx.fail(std::string(name) + ": battle did not start");
+                return;
+            }
+            for (int i = 0; i < 200 && inBattle(ctx); ++i) ctx.play({{static_cast<uint16_t>((i % 6 == 5) ? kB : kA), 2, 50, nullptr}});
+            if (inBattle(ctx)) ctx.fail(std::string(name) + ": battle did not end");
+            ctx.play({{0, 0, 60, nullptr}});
+        };
+        auto trial = [&](MapId m, const char* p) {
+            at(m, 4, 6, Dir::Up);
+            ctx.play({{0, 0, 10, (std::string(p) + "_trial").c_str()}, {kUp, 16, 40, nullptr}});
+            fight("trial1");
+            ctx.play(Context::spamA(3, 50, nullptr));
+            ctx.play({{kUp, 16, 10, nullptr}, {kUp, 16, 40, nullptr}});
+            fight("trial2");
+            ctx.play(Context::spamA(3, 50, nullptr));
+            ctx.play({{kUp, 2, 20, nullptr}, {kA, 2, 60, nullptr}});
+            fight("leader");
+            ctx.play({{0, 0, 60, (std::string(p) + "_leader_after").c_str()}});
+            for (int i = 0; i < 12; ++i) ctx.play({{kB, 2, 40, nullptr}});
+        };
+        (void)trial;
+        if (std::string_view(trainerDef(kTrainerYodomi).name) != "まがつしゅう かんぶの ヨドミ") ctx.fail("yodomi id");
+        if (std::string_view(trainerDef(kTrainerYoi).name) != "つきよみの ヨイ") ctx.fail("yoi id");
+        at(MapId::Tsumuji, 20, 12, Dir::Right);
+        ctx.play({{kRight, 80, 100, "t0_tsukimi"}});
+        at(MapId::Tsukimi, 12, 11, Dir::Up);
+        ctx.play({{0, 0, 10, "t1_tsukimi_mid"}});
+        at(MapId::Lake, 13, 22, Dir::Up);
+        ctx.play({{0, 0, 10, "t2_lake"}});
+        for (int i = 53; i <= 56; ++i) g.beaten.set(static_cast<size_t>(i));
+        at(MapId::Lake, 14, 10, Dir::Up);
+        ctx.play({{0, 0, 10, "t3_yodomi"}, {kUp, 16, 40, nullptr}, {kUp, 16, 40, nullptr}});
+        fight("yodomi");
+        ctx.play(Context::spamA(5, 50, "t4_after_yodomi"));
+        at(MapId::Yomi, 9, 14, Dir::Down);
+        ctx.play({{0, 0, 10, "t5_yomi"}});
+        g.beaten.set(static_cast<size_t>(kTrainerYodomi));
+        at(MapId::Tsukimi, 7, 9, Dir::Up);
+        ctx.play({{0, 0, 10, "t6_tsukimi_open"}});
+        trial(MapId::NightTrial, "t7");
+    }
+
     // --- ちびがみの おやしろ (3かしょ おなじ みため) ---
     {
         GameState g;

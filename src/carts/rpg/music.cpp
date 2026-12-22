@@ -172,6 +172,10 @@ const Song& forMap(MapId id) {
         case MapId::Kazahaya: return route();
         case MapId::Tsumuji: return village();
         case MapId::WindTrial: return shrine();
+        case MapId::Tsukimi: return village();
+        case MapId::Lake: return route();
+        case MapId::Yomi: return forest();
+        case MapId::NightTrial: return shrine();
         case MapId::Shirayuki: return forest();
         case MapId::Yukimi: return village();
         case MapId::SnowTrial: return shrine();

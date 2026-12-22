@@ -307,6 +307,9 @@ Pal personPal(Look look) {
         case Look::Yukionna:
             skin = hex(0xF8E8E8); skinS = hex(0xD8C0C8); hair = hex(0x181828); shirt = hex(0xF8F8FF); shirtS = hex(0xC8D4EC); pants = hex(0xA8C8F0); pantsS = hex(0x88A8D8); shoes = hex(0x5878B0);
             break;
+        case Look::Tsukuyomi:
+            skin = hex(0xF0D8D0); skinS = hex(0xD0B0A8); hair = hex(0xC8C8E0); shirt = hex(0x283868); shirtS = hex(0x1C2850); pants = hex(0x484878); pantsS = hex(0x303058); shoes = hex(0x181828);
+            break;
         case Look::Tengu:
             skin = hex(0xE05038); skinS = hex(0xB03828); hat = hex(0x202020); band = hex(0xF8F8F8);
             hair = hex(0xF8F8F8); shirt = hex(0xF0F0E8); shirtS = hex(0xC8C8C0); pants = hex(0x406848);
@@ -856,6 +859,48 @@ Sprite tileStone() {
     return c.sp;
 }
 
+// --- すすき・とうろう
+Sprite tileSusuki(int f) {
+    Canvas c(col::G0);
+    grassBase(c, 1);
+    const Color stem = hex(0x8A9848), head = hex(0xE8D8B0), headS = hex(0xC8B088);
+    for (int k = 0; k < 4; ++k) {
+        const int x0 = 2 + k * 4, top = 2 + (k % 2) * 3;
+        const int sway = ((f + k) & 1) ? 1 : 0;
+        for (int y = top; y < 16; ++y) c.p(x0 + (y < top + 5 ? sway : 0), y, stem);
+        for (int y = top; y < top + 5; ++y) {
+            c.p(x0 + sway + 1, y, head);
+            c.p(x0 + sway - 1, y + 1, headS);
+        }
+    }
+    return c.sp;
+}
+Sprite tileLantern() {
+    Sprite s = tileMineFloor();
+    Canvas c(kClear);
+    c.sp = s;
+    const Pal pal = {kClear, hex(0x302830), hex(0x8A8888), hex(0xB0B0B0), hex(0xF8D060), hex(0xF89830)};
+    c.art(0, 0, {
+        "................",
+        ".......11.......",
+        "....11122111....",
+        "...1222222221...",
+        "..111111111111..",
+        ".....123321.....",
+        ".....145541.....",
+        ".....145541.....",
+        ".....123321.....",
+        "....11111111....",
+        "......1221......",
+        "......1231......",
+        "......1231......",
+        "....11222211....",
+        "...1222222221...",
+        "...1111111111...",
+    }, pal);
+    return c.sp;
+}
+
 // --- 室内
 Sprite tileWall(bool window) {
     Canvas c(hex(0xF0E2C0));
@@ -1041,7 +1086,7 @@ Sprite tileHearth() {
 struct TileSet {
     Sprite grass[2], tallGrass, path, flowers[2], tree, water[4], paddy[2], fence, ledge, rock, bridge;
     Sprite wall, wallWindow, floor, tatami, mat, table, chest, plant, futon, hearth;
-    Sprite ash, cinder, cliff, lava[4], mine, ore, rail, railV, crystal, windmill[2], snow, deepSnow, snowPine, ice, spring[4], stone;
+    Sprite ash, cinder, cliff, lava[4], mine, ore, rail, railV, crystal, windmill[2], snow, deepSnow, snowPine, ice, spring[4], stone, susuki[2], lantern;
 };
 
 const TileSet& tiles() {
@@ -1088,6 +1133,9 @@ const TileSet& tiles() {
         s.plant = tilePlant();
         s.futon = tileFuton();
         s.hearth = tileHearth();
+        s.susuki[0] = tileSusuki(0);
+        s.susuki[1] = tileSusuki(1);
+        s.lantern = tileLantern();
         return s;
     }();
     return t;
@@ -1137,7 +1185,7 @@ bool tileSolid(char t) {
     switch (t) {
         case 'T': case '~': case '=': case '#': case 'o': case 'O': case '_':
         case 'w': case 'W': case 'k': case 'b': case 'p': case 'h': case 'u': case 'x': case ' ':
-        case 'R': case 'L': case 'U': case 'Z': case 'P': case 'K':
+        case 'R': case 'L': case 'U': case 'Z': case 'P': case 'K': case 'X':
             return true;
         default:
             return false;
@@ -1172,6 +1220,8 @@ void drawTile(Screen& s, char t, int x, int y, uint32_t frame) {
         case 'V': sp = &ts.railV; break;
         case 'U': sp = &ts.crystal; break;
         case 'Z': sp = &ts.windmill[(frame / 12) & 1]; break;
+        case 'E': sp = &ts.susuki[((frame / 30) + v) & 1]; break;
+        case 'X': sp = &ts.lantern; break;
         case 'S': sp = &ts.snow; break;
         case 'J': sp = &ts.deepSnow; break;
         case 'P': sp = &ts.snowPine; break;
