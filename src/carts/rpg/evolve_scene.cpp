@@ -5,6 +5,7 @@
 
 #include "../../core/console.h"
 #include "battle.h"
+#include "learn_prompt.h"
 #include "scenes.h"
 #include "ui.h"
 
@@ -58,8 +59,13 @@ public:
                 }
                 break;
             case Phase::Result:
+                if (learn_.active()) {
+                    learn_.update(c);
+                    if (!learn_.active()) nextLearn(c);
+                    break;
+                }
                 box_.update(c);
-                if (box_.justClosed()) next(c);
+                if (box_.justClosed()) nextLearn(c);
                 break;
             case Phase::Done: break;
         }
@@ -88,7 +94,8 @@ public:
         } else {
             drawChibi(s, c.species, kSpriteX, kSpriteY, kScale);
         }
-        box_.draw(s, t_);
+        if (learn_.active()) learn_.draw(s, t_);
+        else box_.draw(s, t_);
     }
 
 private:
@@ -99,6 +106,7 @@ private:
 
     void begin(Console& c) {
         phase_ = Phase::Intro;
+        pending_.clear();
         showNew_ = false;
         target_ = cur().def().evolvesTo;
         c.audio().play(cry(cur().species));
@@ -127,20 +135,23 @@ private:
             evolve(m);
             g_.own(m.species);
             resultLines_ = {"おめでとう！ " + before + "は\n" + std::string(m.name()) + "に しんかした！"};
-            for (const auto& l : m.def().learn) {
-                if (l.level != m.level) continue;
-                const LearnResult r = learnMove(m, l.move);
-                if (!r.learned) continue;
-                const std::string mv(moveDef(l.move).name);
-                if (r.forgot != MoveId::None)
-                    resultLines_.push_back(std::string(m.name()) + "は " + std::string(moveDef(r.forgot).name) +
-                                           "を わすれて\n" + mv + "を おぼえた！");
-                else
-                    resultLines_.push_back(std::string(m.name()) + "は あたらしく\n" + mv + "を おぼえた！");
-            }
+            pending_.clear();
+            for (const auto& l : m.def().learn)
+                if (l.level == m.level) pending_.push_back(l.move);
             phase_ = Phase::Flash;
             anim_ = 0;
         }
+    }
+
+    // しんかした あとに おぼえる わざ (いっぱいなら どれを わすれるか きく)
+    void nextLearn(Console& c) {
+        while (!pending_.empty()) {
+            const MoveId m = pending_.front();
+            pending_.erase(pending_.begin());
+            learn_.start(cur(), m, g_.name);
+            if (learn_.active()) return;
+        }
+        next(c);
     }
 
     void next(Console& c) {
@@ -164,6 +175,8 @@ private:
     SpeciesId target_ = SpeciesId::None;
     Lines resultLines_;
     MessageBox box_;
+    std::vector<MoveId> pending_;
+    LearnPrompt learn_;
 };
 
 }  // namespace

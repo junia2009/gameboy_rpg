@@ -129,20 +129,22 @@ void MessageBox::update(Console& c) {
 
 void MessageBox::draw(Screen& s, uint32_t frame) const {
     if (!active_) return;
-    ui::window(s, kBoxX, kBoxY, kBoxW, kBoxH);
+    const int boxY = top_ >= 0 ? top_ : kBoxY;
+    const int boxH = top_ >= 0 ? height_ : kBoxH;
+    ui::window(s, kBoxX, boxY, kBoxW, boxH);
     const std::string_view text = firstCodepoints(pages_[page_], shown_);
-    s.text(kBoxX + 12, kBoxY + 13, text, ui::kText, ui::kTextShadow, 18);
+    s.text(kBoxX + 12, boxY + 13, text, ui::kText, ui::kTextShadow, 18);
     if (shown_ >= pageLen_ && !choosing_ && !ask_) {
         // ▼ が ぴょこぴょこ
         const int bob = (frame / 10) % 2;
         const int ax = kBoxX + kBoxW - 18;
-        const int ay = kBoxY + kBoxH - 15 + bob;
+        const int ay = boxY + boxH - 15 + bob;
         for (int j = 0; j < 4; ++j) s.hline(ax + j, ay + j, 7 - j * 2, ui::kAccent);
     }
     if (choosing_) {
         const int w = 56, h = 46;
         const int x = kScreenW - w - 6;
-        const int y = kBoxY - h - 2;
+        const int y = boxY - h - 2;
         ui::window(s, x, y, w, h);
         s.text(x + 20, y + 11, "はい", ui::kText, ui::kTextShadow);
         s.text(x + 20, y + 27, "いいえ", ui::kText, ui::kTextShadow);

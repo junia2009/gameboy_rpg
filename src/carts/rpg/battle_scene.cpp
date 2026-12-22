@@ -6,6 +6,7 @@
 
 #include "../../core/console.h"
 #include "battle.h"
+#include "learn_prompt.h"
 #include "music.h"
 #include "scenes.h"
 #include "ui.h"
@@ -104,7 +105,7 @@ struct Disp {
 };
 
 struct Ev {
-    enum Kind { Msg, Hp, Exp, Faint, Send, Flash, Wait, Call, End, Withdraw, Toss, Munch, Hearts } kind;
+    enum Kind { Msg, Hp, Exp, Faint, Send, Flash, Wait, Call, End, Withdraw, Toss, Munch, Hearts, Learn } kind;
     int side = 0;
     int value = 0;
     std::string text;
@@ -153,8 +154,10 @@ public:
             if (disp_[kMe].visible && disp_[kMe].drop < 40) drawMeBox(s);
         }
         drawDango(s);
-        drawBottom(s);
+        const bool learning = phase_ == Phase::Events && !q_.empty() && q_.front().kind == Ev::Learn;
+        if (!learning) drawBottom(s);
         if (phase_ == Phase::Switch) drawSwitch(s);
+        if (learning) learn_.draw(s, static_cast<uint32_t>(t_));
     }
 
 private:
@@ -281,6 +284,11 @@ private:
                 case Ev::End:
                     finish(c);
                     return;
+                case Ev::Learn:
+                    text_.clear();
+                    learn_.place(200, kScreenH - 204);
+                    learn_.start(g_.party[static_cast<size_t>(e.side)], static_cast<MoveId>(e.value), g_.name);
+                    break;
                 default: break;
             }
         }
@@ -335,6 +343,10 @@ private:
                 break;
             case Ev::Call:
                 done = true;
+                break;
+            case Ev::Learn:
+                learn_.update(c);
+                done = !learn_.active();
                 break;
             case Ev::Withdraw:
                 // ひかりに なって もどる
@@ -721,14 +733,7 @@ private:
             msg(std::string(m.name()) + "は\nレベル " + std::to_string(lv) + "に あがった！");
             for (const auto& l : m.def().learn) {
                 if (l.level != lv) continue;
-                const LearnResult r = learnMove(m, l.move);
-                if (!r.learned) continue;
-                if (r.forgot != MoveId::None)
-                    msg(std::string(m.name()) + "は " + std::string(moveDef(r.forgot).name) + "を わすれて\n" +
-                        std::string(moveDef(l.move).name) + "を おぼえた！");
-                else
-                    msg(std::string(m.name()) + "は あたらしく\n" + std::string(moveDef(l.move).name) +
-                        "を おぼえた！");
+                push(Ev::Learn, me_, static_cast<int>(l.move));  // おぼえるか どうかは その ときに きく
             }
             if (std::find(leveled_.begin(), leveled_.end(), me_) == leveled_.end()) leveled_.push_back(me_);
         }
@@ -1062,7 +1067,8 @@ private:
     std::deque<Ev> q_;
     Phase phase_ = Phase::Intro;
     Phase afterEvents_ = Phase::Command;
-    std::vector<int> leveled_;  // この バトルで レベルが あがった なかま (party の ばんごう)
+    std::vector<int> leveled_;
+    LearnPrompt learn_;  // この バトルで レベルが あがった なかま (party の ばんごう)
     bool evStarted_ = false;
     int evT_ = 0;
     int t_ = 0, introT_ = 0;

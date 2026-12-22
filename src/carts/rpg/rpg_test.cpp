@@ -287,6 +287,28 @@ void run(Context& ctx) {
     evolveBattle(ctx, false, "a0_evolve");
     evolveBattle(ctx, true, "a1_evolve_stop");
 
+    // --- わざが いっぱいの ときに あたらしい わざ → わすれる わざを えらぶ ---------------------
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.party = {makeChibi(SpeciesId::Homurako, 19)};
+        g.party[0].exp = expForLevel(20) - 1;
+        g.map = MapId::Route1;
+        g.x = 4;
+        g.y = 16;
+        BattleSetup b;
+        b.enemies = {makeChibi(SpeciesId::Koromochi, 3)};
+        ctx.console.goTo(makeBattle(g, b), 1);
+        ctx.play({{0, 0, 120, nullptr}});
+        static const char* const film[] = {"c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11",
+                                           "c12", "c13", "c14", "c15", "c16", "c17", "c18", "c19"};
+        for (int i = 0; i < 20; ++i) ctx.play({{A, 2, 45, film[i]}});
+        ctx.play({{0, 0, 120, nullptr}});
+        ctx.play(Context::spamA(4, 60, nullptr));
+        ctx.play({{S, 2, 20, nullptr}, {A, 2, 30, "c20_party"}, {kB, 2, 20, nullptr}, {kB, 2, 20, nullptr}});
+    }
+
     // --- がけくずれ → ちびがみの もり -------------------------------------------------
     {
         GameState g;

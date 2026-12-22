@@ -41,8 +41,11 @@ public:
     size_t page() const { return page_; }
     void update(Console& c);
     void draw(Screen& s, uint32_t frame) const;
+    // ばしょを かえる (バトルの したの わく に あわせる とき)。top < 0 で もとに もどす
+    void place(int top, int height) { top_ = top; height_ = height; }
 
 private:
+    int top_ = -1, height_ = 0;
     Lines pages_;
     size_t page_ = 0;
     int shown_ = 0;       // 表示した文字数
