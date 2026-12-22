@@ -179,11 +179,12 @@ struct MapDef {
 
 const MapDef& mapDef(MapId id);
 
-// ひとっとびで いける さと
+// ひとっとびで いける ばしょ (かぜの しるしと、かぜタイプの ちびがみが いる)
 struct FlySpot {
     MapId map;
     int x, y;
     int trainer;  // ふるい セーブで「いった ことが ある」と みなす しるし (-1 = いつも)
+    bool town;
 };
 const std::vector<FlySpot>& flySpots();
 // ちずの うえの ばしょ (0〜100)。x < 0 = のっていない

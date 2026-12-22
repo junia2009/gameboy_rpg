@@ -154,10 +154,10 @@ bool GameState::deserialize(const std::string& s) {
         opt = {std::clamp(o[0], 0, 2), o[1] == 1, o[2] == 1, o[3] == 1, o[4] == 1, std::clamp(o[5], 0, 3), std::clamp(o[6], 0, 3)};
     if (kv.count("j")) {
         visited = std::bitset<64>(std::strtoull(kv["j"].c_str(), nullptr, 10));
-    } else {  // ふるい セーブ: しるしを もらった ところまでは いっている
-        for (const auto& f : flySpots())
-            if (f.trainer < 0 || beat(f.trainer)) visited.set(static_cast<size_t>(f.map));
     }
+    // ふるい セーブ: しるしを もらった ところまでは いっている
+    for (const auto& f : flySpots())
+        if (f.trainer < 0 || beat(f.trainer)) visited.set(static_cast<size_t>(f.map));
     visited.set(static_cast<size_t>(map));
     return true;
 }

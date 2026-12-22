@@ -2395,6 +2395,8 @@ const TrainerDef& trainerDef(int id) {
           "その はなしは あとじゃ。 まずは\nおぬしの かぜを みせて もらおうか！"},
          "ソラマル「…かっかっか！ みごとな かぜじゃ！」",
          {"それが『かぜの しるし』じゃ。",
+          "かぜタイプの ちびがみが おれば\nのって そらを ひとっとび！",
+          "メニューの『ひとっとび』で\nいった ばしょへ もどれるぞ。",
           "かぜぶくろも ぬいなおした。\nはらの かぜも じき おさまろう。",
           "まがつしゅうは きたの しらゆき やまへ\nむかった。 ふぶきが やめば みちも ひらく。",
           "ゆきの かみに なにか されては かなわん。\nたのんだぞ！"}, 1700,
@@ -2679,14 +2681,28 @@ const MapDef& mapDef(MapId id) {
     return maps[static_cast<size_t>(id)];
 }
 
+// たびの じゅん。みちや もりは はじめて はいる いりぐちに おりる (いわあなの なかへは とべない)
 const std::vector<FlySpot>& flySpots() {
     static const std::vector<FlySpot> v = {
-        {MapId::Town, 13, 16, -1},
-        {MapId::Kawase, 11, 7, kTrainerMizuki},     {MapId::Hinomoto, 10, 13, kTrainerHomura},
-        {MapId::Narukami, 10, 13, kTrainerRaizou},  {MapId::Tatara, 10, 14, kTrainerKanae},
-        {MapId::Tsumuji, 10, 14, kTrainerSoramaru}, {MapId::Yukimi, 12, 14, kTrainerShizuri},
-        {MapId::Tsukimi, 10, 14, kTrainerYoi},      {MapId::Asahi, 10, 20, kTrainerAsahi},
-        {MapId::Takama, 6, 15, kClearBit},
+        {MapId::Town, 13, 16, -1, true},
+        {MapId::Route1, 9, 32, kTrainerMizuki, false},
+        {MapId::Forest, 10, 38, kTrainerMizuki, false},
+        {MapId::Kawase, 11, 7, kTrainerMizuki, true},
+        {MapId::Inaho, 12, 1, kTrainerHomura, false},
+        {MapId::Hinomoto, 10, 13, kTrainerHomura, true},
+        {MapId::FireMt, 10, 1, kTrainerRaizou, false},
+        {MapId::Pass, 10, 1, kTrainerRaizou, false},
+        {MapId::Narukami, 10, 13, kTrainerRaizou, true},
+        {MapId::Tatara, 10, 14, kTrainerKanae, true},
+        {MapId::Kazahaya, 16, 26, kTrainerSoramaru, false},
+        {MapId::Tsumuji, 10, 14, kTrainerSoramaru, true},
+        {MapId::Shirayuki, 11, 38, kTrainerShizuri, false},
+        {MapId::Yukimi, 12, 14, kTrainerShizuri, true},
+        {MapId::Tsukimi, 10, 14, kTrainerYoi, true},
+        {MapId::Lake, 13, 24, kTrainerYoi, false},
+        {MapId::Asahi, 10, 20, kTrainerAsahi, true},
+        {MapId::Kakehashi, 9, 32, kClearBit, false},
+        {MapId::Takama, 6, 15, kClearBit, true},
     };
     return v;
 }

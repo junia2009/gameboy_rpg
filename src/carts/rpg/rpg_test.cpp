@@ -183,7 +183,8 @@ void checkReach(Context& ctx) {
         }
         for (const auto& t : things) at(t.first, t.second) = 1;
         for (const auto& f : flySpots())
-            if (static_cast<int>(f.map) == mi && at(f.x, f.y)) ctx.fail("fly spot is blocked: " + std::string(m.name));
+            if (static_cast<int>(f.map) == mi && (at(f.x, f.y) || std::any_of(m.warps.begin(), m.warps.end(), [&](const auto& w) { return w.x == f.x && w.y == f.y; })))
+                ctx.fail("fly spot is blocked: " + std::string(m.name));
         // 1つの いりぐちから ぜんぶの いりぐちへ いけること (とうげの だんさは おりるだけ)
         std::vector<std::pair<int, int>> doors;
         for (const auto& w : m.warps) doors.push_back({w.x, w.y});
@@ -482,11 +483,29 @@ void comfort(Context& ctx) {
     };
     for (int m = 0; m < 17; ++m) g.visited.set(static_cast<size_t>(m));
     for (int i = 0; i < 90; ++i) (i % 3 ? g.own(static_cast<SpeciesId>(i)) : g.see(static_cast<SpeciesId>(i)));
+    // ひとっとび: かぜの しるしと かぜタイプの ちびがみが そろうまでは とべない
+    auto tryFly = [&](const GameState& s, const char* shot) {
+        ctx.storage.erase(kAutoKey);
+        field(s, MapId::Town, 13, 16);
+        menu(4);
+        ctx.play({{0, 0, 60, shot}});
+        for (int i = 0; i < 3; ++i) ctx.play({{kDown, 2, 8, nullptr}});
+        ctx.play({{kA, 2, 300, nullptr}});
+        GameState a;
+        if (loadGame(ctx.console, a, kAutoKey) && a.map != MapId::Town) ctx.fail(std::string("could fly: ") + shot);
+    };
+    g.party.push_back(lead(SpeciesId::Ootengu, 40));
+    tryFly(g, "tb_nobadge");
+    for (int i = 0; i <= kTrainerSoramaru; ++i) g.beaten.set(static_cast<size_t>(i));
+    g.party.pop_back();
+    tryFly(g, "tc_nowind");
+    g.party.push_back(lead(SpeciesId::Ootengu, 40));
+    ctx.storage.erase(kAutoKey);
     field(g, MapId::Town, 13, 16);
     menu(4);
-    ctx.play({{kDown, 2, 8, nullptr}, {kDown, 2, 8, nullptr}, {kDown, 2, 20, "t0_fly"}, {kA, 2, 34, "t1_flying"}});
-    ctx.storage.erase(kAutoKey);
-    ctx.play({{0, 0, 60, nullptr}, {0, 0, 22, "t2_landing"}, {0, 0, 60, "t3_landed"}});
+    for (int i = 0; i < 7; ++i) ctx.play({{kDown, 2, 8, nullptr}});
+    ctx.play({{kDown, 2, 20, "t0_fly"}, {kA, 2, 18, "td_mount"}, {0, 0, 22, "t1_flying"}, {0, 0, 60, "te_sky"}});
+    ctx.play({{0, 0, 76, nullptr}, {0, 0, 14, "t2_landing"}, {0, 0, 60, "t3_landed"}});
     GameState a;
     if (!loadGame(ctx.console, a, kAutoKey) || a.map != MapId::Narukami) ctx.fail("fly or autosave");
     if (!ctx.storage[kSaveKey].empty() && ctx.storage[kSaveKey] == ctx.storage[kAutoKey]) ctx.fail("autosave overwrote the report");
@@ -508,6 +527,20 @@ void comfort(Context& ctx) {
     field(g, MapId::Home, 3, 4);
     menu(4);
     ctx.play({{0, 0, 40, "ta_nofly"}});
+    // みちや もりへも とべる (いわあなへは とべない)
+    for (int i = 0; i < static_cast<int>(MapId::Count); ++i) g.visited.set(static_cast<size_t>(i));
+    int k = 0;
+    for (const auto& f : flySpots()) {
+        ctx.storage.erase(kAutoKey);
+        field(g, MapId::Town, 13, 16);
+        menu(4);
+        for (int i = 0; i < k; ++i) ctx.play({{kDown, 2, 4, nullptr}});
+        if (k == 10) ctx.shot("tf_all");
+        ctx.play({{kA, 2, 80, nullptr}, {kA, 2, 90, nullptr}});
+        GameState b;
+        if (!loadGame(ctx.console, b, kAutoKey) || b.map != f.map) ctx.fail("fly to " + std::string(mapDef(f.map).name));
+        ++k;
+    }
 }
 
 // ばしょごとの バトルの はいけいと、カットイン

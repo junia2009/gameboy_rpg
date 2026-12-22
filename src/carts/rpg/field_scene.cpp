@@ -333,6 +333,7 @@ public:
         if (mode_ == Mode::Detail) drawDetail(s);
         if (mode_ == Mode::Fly) drawFly(s);
         if (mode_ == Mode::Option) drawOption(s);
+        if (inSky()) drawSky(s);
         drawAutoMark(s);
         if (mode_ == Mode::Zukan) drawZukan(s);
         if (mode_ == Mode::Box) drawBox(s);
@@ -1103,9 +1104,7 @@ private:
             case 2: mode_ = Mode::Zukan; break;
             case 3: mode_ = Mode::Card; cardPage_ = 0; noteTop_ = 0; break;
             case 4:
-                if (!g_.has(kFlagGotStarter)) openTalk({"ちびがみと であったら\nつかえるように なるよ。"});
-                else if (map_->indoor || !hasSky(g_.map)) openTalk({"そらの みえる ところで\nつかおう。"});
-                else { mode_ = Mode::Fly; flySel_ = 0; }
+                openFly();
                 break;
             case 6: mode_ = Mode::Option; optSel_ = 0; break;
             case 5:
@@ -1294,7 +1293,7 @@ private:
         ui::window(s, x, y, w, h);
         for (int i = 0; i < kMenuCount; ++i) {
             const std::string label = expandName(kMenuItems[i], g_.name);
-            s.text(x + 22, y + 11 + i * 18, label, ui::kText, ui::kTextShadow);
+            s.text(x + 22, y + 11 + i * 18, label, i == 4 && !(canFly() && rider()) ? hex(0xB0A898) : ui::kText, i == 4 && !(canFly() && rider()) ? kClear : ui::kTextShadow);
         }
         ui::cursor(s, x + 10, y + 11 + menuSel_ * 18, frame_);
         // とけい
@@ -2145,7 +2144,7 @@ private:
             fadeDir_ = -1;
         } else if (fadeDir_ < 0 && fade_ <= 0) {
             fade_ = 0;
-            if (landT_ > 0) {  // くもから おりてくる
+            if (landT_ > 0) {  // そらから おりてくる
                 --landT_;
                 return;
             }
@@ -2198,28 +2197,95 @@ private:
         }
         if (!in.pressed(kA)) return;
         flyTo_ = v[static_cast<size_t>(flySel_)];
-        c.audio().play(sfx::jump());
+        c.audio().play(cry(rider()->species));
         flyT_ = 0;
         mode_ = Mode::Flying;
     }
+    // のせてくれる ちびがみ: げんきな かぜタイプ (いなければ つかれている こ)
+    const Chibi* rider() const {
+        const Chibi* tired = nullptr;
+        for (const auto& m : g_.party) {
+            if (speciesDef(m.species).type != Type::Wind) continue;
+            if (!m.fainted()) return &m;
+            if (!tired) tired = &m;
+        }
+        return tired;
+    }
+    bool canFly() const { return g_.beat(kTrainerSoramaru); }
+    void openFly() {
+        const bool cave = g_.map == MapId::Mine || g_.map == MapId::Yomi || g_.map == MapId::Iwayado;
+        if (!canFly()) return openTalk({"『かぜの しるし』を もらうと\nそらを とべるように なるよ。"});
+        if (!rider()) return openTalk({"のせてくれる ちびがみが いない。", "かぜタイプの ちびがみを\nつれていこう。"});
+        if (map_->indoor || cave) return openTalk({"そらの みえる ところで\nつかおう。"});
+        mode_ = Mode::Fly;
+        flySel_ = 0;
+        const auto v = flyList();
+        for (size_t i = 0; i < v.size(); ++i)
+            if (v[i].map == g_.map) flySel_ = static_cast<int>(i);
+    }
+    static constexpr int kFlyRise = 64, kFlyEnd = 160;  // とびたつ → そらの たび
     void updateFlying(Console& c) {
-        if (++flyT_ < 60) return;
+        ++flyT_;
+        if (flyT_ > kFlyRise && flyT_ < kFlyEnd && (c.input().pressed(kA) || c.input().pressed(kB))) flyT_ = kFlyEnd;  // とばす
+        if (flyT_ < kFlyEnd) return;
         startWarp(c, flyTo_.map, flyTo_.x, flyTo_.y, Dir::Down, false);
         landT_ = 40;
     }
+    // そらの たびを うつすか (くらく なるまで つづける)
+    bool inSky() const { return (mode_ == Mode::Flying && flyT_ > kFlyRise) || (landT_ > 0 && fadeDir_ > 0); }
     void drawFlying(Screen& s, int camX, int camY) const {
+        const Chibi* m = rider();
+        if (!m) return;
         const int x = player_.px() - camX, y = player_.py() - camY;
+        const bool land = landT_ > 0;
         // のぼる: だんだん はやく / おりる: だんだん ゆっくり
-        const bool land = landT_ > 0 && fadeDir_ <= 0;
-        const int up = land ? landT_ * landT_ / 10 : mode_ == Mode::Flying ? (flyT_ < 14 ? 0 : (flyT_ - 14) * (flyT_ - 14) / 9) : 400;
-        const int sway = static_cast<int>(std::lround(3 * std::sin(frame_ * 0.15)));
-        const Color c0 = hex(0xFFFFFF), c1 = hex(0xC8D8F0);
-        drawPerson(s, Look::Hero, Dir::Down, 0, x + sway, y - up - 6);
-        if (const Chibi* m = mate(); m && g_.opt.mate) drawChibiMini(s, m->species, x + 13 + sway, y - up - 8, false, false, m->kira);
-        const int cy = y - up + 9;
-        s.roundRect(x - 10 + sway, cy, 44, 10, c0, c1);
-        s.roundRect(x - 2 + sway, cy - 3, 12, 8, c0, c0);
-        s.roundRect(x + 14 + sway, cy + 3, 14, 9, c0, c1);
+        const int rise = std::max(0, flyT_ - 26);
+        const int up = land ? landT_ * landT_ / 6 : rise * rise / 5;
+        const int flap = static_cast<int>(std::lround(2 * std::sin(frame_ * 0.45)));
+        const int sx = std::max(6, 26 - up / 8);  // かげ
+        s.blendRect(x + 8 - sx / 2, y + 12, sx, 4, hex(0x203028), 6);
+        if (!land && flyT_ < 12) {  // ぽんっと あらわれる
+            drawPerson(s, Look::Hero, Dir::Down, 0, x, y - 4);
+            s.roundRect(x + 8 - flyT_, y + 4 - flyT_ / 2, flyT_ * 2 + 1, flyT_ + 1, kWhite, hex(0xC8E8F0));
+            return;
+        }
+        const int by = y - 14 - up + (up > 0 ? flap : 0);
+        drawChibi(s, m->species, x - 8, by, 1, false, kClear, 1 << 20, m->kira);
+        const int hop = land ? 0 : std::max(0, 8 - std::abs(flyT_ - 19));
+        drawPerson(s, Look::Hero, Dir::Down, 0, x, by - 13 - hop);
+        for (int i = 0; i < 4 && up > 0; ++i) {  // かぜの すじ
+            const int t = (static_cast<int>(frame_) * 2 + i * 11) % 44;
+            s.vline(x - 14 + i * 14, by + 24 + t / 2, 8, hex(0xE8FAFF));
+        }
+    }
+    // くもの うえを とんでいく
+    void drawSky(Screen& s) const {
+        const Chibi* m = rider();
+        if (!m) return;
+        const bool night = g_.tod == Tod::Night, eve = g_.tod == Tod::Evening;
+        s.gradientV(0, 0, kScreenW, kScreenH, night ? hex(0x101838) : eve ? hex(0x7868A8) : hex(0x58A8E8), night ? hex(0x405890) : eve ? hex(0xF8B078) : hex(0xD0F0F8));
+        const int t = static_cast<int>(frame_);
+        if (night)
+            for (int i = 0; i < 30; ++i) s.pset((i * 53 + 17) % kScreenW, (i * 37 + 5) % 200, hex(0xF8F0C8));
+        const Color c0 = night ? hex(0x8898C0) : eve ? hex(0xFFE0D0) : hex(0xFFFFFF), c1 = night ? hex(0x6878A8) : eve ? hex(0xE8B0B0) : hex(0xC8E0F0);
+        auto cloud = [&](int x, int y, int w) {
+            s.roundRect(x, y, w, w / 4, c1, c1);
+            s.roundRect(x + w / 5, y - w / 7, w / 2, w / 3, c0, c0);
+            s.roundRect(x, y - 2, w, w / 4, c0, c0);
+        };
+        for (int i = 0; i < 4; ++i) cloud(280 - (t * 2 + i * 83) % 330, 48 + i * 52, 34 + i * 4);
+        for (int i = 0; i < 9; ++i) {  // かぜの すじ
+            const int x = 260 - (t * 9 + i * 71) % 320;
+            s.hline(x, 40 + (i * 47) % 200, 24, c0);
+        }
+        const int bx = kScreenW / 2 - 32, by = 118 + static_cast<int>(std::lround(7 * std::sin(t * 0.09)));
+        drawChibi(s, m->species, bx, by, 2, false, kClear, 1 << 20, m->kira);
+        drawPersonBig(s, Look::Hero, bx + 16, by - 26, 2, false);
+        for (int i = 0; i < 4; ++i) cloud(300 - (t * 5 + i * 97) % 400, 226 + i * 17, 64 + i * 12);
+        const std::string l = std::string(mapDef(flyTo_.map).name) + "へ！";
+        const int w = Screen::textWidth(l) + 28;
+        ui::window(s, (kScreenW - w) / 2, 14, w, 28);
+        s.text((kScreenW - w) / 2 + 14, 24, l, ui::kText, ui::kTextShadow);
     }
     void drawFly(Screen& s) const {
         s.gradientV(0, 0, kScreenW, kScreenH, hex(0x78B8E8), hex(0xC8E8F8));
@@ -2233,14 +2299,19 @@ private:
         const int n = static_cast<int>(v.size());
         // ひだり: いきさき
         ui::window(s, 4, 22, 104, 10 * 18 + 18);
-        for (int i = 0; i < n; ++i) {
-            const int y = 33 + i * 18;
+        constexpr int kRows = 10;
+        const int top = std::clamp(flySel_ - kRows / 2, 0, std::max(0, n - kRows));
+        for (int i = top; i < n && i < top + kRows; ++i) {
+            const int y = 33 + (i - top) * 18;
             if (i == flySel_) {
                 s.fillRect(10, y - 3, 92, 15, hex(0xF8E0B0));
                 ui::cursor(s, 13, y, frame_);
             }
-            s.text(24, y, mapDef(v[static_cast<size_t>(i)].map).name, ui::kText, kClear);
+            const FlySpot& f = v[static_cast<size_t>(i)];
+            s.text(24, y, mapDef(f.map).name, f.town ? ui::kText : hex(0x3C7848), kClear);
         }
+        if (top > 0) s.text(50, 23, "▲", ui::kAccent, kClear);
+        if (top + kRows < n) s.text(50, 210, "▼", ui::kAccent, kClear);
         // みぎ: ちず
         const int mx = 112, my = 22, mw = kScreenW - mx - 4, mh = 198;
         ui::window(s, mx, my, mw, mh);
@@ -2266,9 +2337,9 @@ private:
         for (int m = 0; m < static_cast<int>(MapId::Count); ++m) {
             const MapPos p = worldPos(static_cast<MapId>(m));
             if (p.x < 0 || mapDef(static_cast<MapId>(m)).indoor || !been(static_cast<MapId>(m))) continue;
-            const bool town = std::any_of(v.begin(), v.end(), [&](const FlySpot& f) { return static_cast<int>(f.map) == m; });
+            const bool town = std::any_of(v.begin(), v.end(), [&](const FlySpot& f) { return f.town && static_cast<int>(f.map) == m; });
             if (town) s.roundRect(px(p) - 3, py(p) - 3, 8, 8, hex(0xE86040), hex(0x803020));
-            else s.roundRect(px(p) - 1, py(p) - 1, 4, 4, hex(0x509858), hex(0x306838));
+            else s.roundRect(px(p) - 2, py(p) - 2, 6, 6, hex(0x58B868), hex(0x285830));
         }
         if (n > 0) {
             const MapPos p = worldPos(v[static_cast<size_t>(flySel_)].map);
@@ -2280,7 +2351,10 @@ private:
             s.text(px(p) - 3, py(p) - 14, "▼", hex(0x2860C0), kWhite);
         }
         ui::window(s, 4, 226, kScreenW - 8, 58);
-        s.text(16, 238, "くもに のって いった ことの ある\nさとへ ひとっとび！", ui::kText, kClear, 16);
+        if (const Chibi* m = rider()) {
+            drawChibi(s, m->species, 196, 238 + static_cast<int>(frame_ / 16 % 2), 1, false, kClear, 1 << 20, m->kira);
+            s.text(16, 238, std::string(m->name()) + "に のって\nそらを ひとっとび！", ui::kText, kClear, 16);
+        }
         s.text(16, 270, "A:とぶ  B:もどる", hex(0x808088), kClear);
     }
 
