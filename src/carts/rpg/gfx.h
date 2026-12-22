@@ -26,6 +26,7 @@ enum class Look : int {
     Miner,      // こうざんの ひと (きいろい かぶと)
     Kanbu,      // まがつしゅうの かんぶ (むらさきの はおり)
     Tengu,      // てんぐ (あかい かお・ときん)
+    Miko, // みこ (あかい はかま)
     Tsukuyomi, // つきよみ (こんの ころも)
     Yukionna, // ゆきおんな (しろい きもの)
     Count,

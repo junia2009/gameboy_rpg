@@ -310,6 +310,9 @@ Pal personPal(Look look) {
         case Look::Tsukuyomi:
             skin = hex(0xF0D8D0); skinS = hex(0xD0B0A8); hair = hex(0xC8C8E0); shirt = hex(0x283868); shirtS = hex(0x1C2850); pants = hex(0x484878); pantsS = hex(0x303058); shoes = hex(0x181828);
             break;
+        case Look::Miko:
+            skin = hex(0xF8D8C0); skinS = hex(0xD8B098); hair = hex(0x201818); shirt = hex(0xF8F8F8); shirtS = hex(0xD0D0D8); pants = hex(0xE03838); pantsS = hex(0xB02828); shoes = hex(0xF8F0E0);
+            break;
         case Look::Tengu:
             skin = hex(0xE05038); skinS = hex(0xB03828); hat = hex(0x202020); band = hex(0xF8F8F8);
             hair = hex(0xF8F8F8); shirt = hex(0xF0F0E8); shirtS = hex(0xC8C8C0); pants = hex(0x406848);

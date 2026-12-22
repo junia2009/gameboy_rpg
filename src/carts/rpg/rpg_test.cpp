@@ -758,7 +758,8 @@ void run(Context& ctx) {
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
         g.own(SpeciesId::Honoko);
-        g.party = {makeChibi(SpeciesId::Ukanobi, 65), makeChibi(SpeciesId::Narukami, 65)};
+        g.party = {makeChibi(SpeciesId::Mikaboshi, 65), makeChibi(SpeciesId::Ukanobi, 65), makeChibi(SpeciesId::Narukami, 65),
+                   makeChibi(SpeciesId::Mizuhame, 65), makeChibi(SpeciesId::Ootengu, 65), makeChibi(SpeciesId::Iwanagame, 65)};
         for (int i = 0; i <= kTrainerSoramaru; ++i) g.beaten.set(static_cast<size_t>(i));
         auto at = [&](MapId m, int x, int y, Dir d) {
             GameState t = g;
@@ -813,7 +814,8 @@ void run(Context& ctx) {
         g.name = "ウリ";
         g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
         g.own(SpeciesId::Honoko);
-        g.party = {makeChibi(SpeciesId::Ukanobi, 70), makeChibi(SpeciesId::Narukami, 70)};
+        g.party = {makeChibi(SpeciesId::Mikaboshi, 70), makeChibi(SpeciesId::Ukanobi, 70), makeChibi(SpeciesId::Narukami, 70),
+                   makeChibi(SpeciesId::Mizuhame, 70), makeChibi(SpeciesId::Ootengu, 70), makeChibi(SpeciesId::Iwanagame, 70)};
         for (int i = 0; i <= kTrainerShizuri; ++i) g.beaten.set(static_cast<size_t>(i));
         auto at = [&](MapId m, int x, int y, Dir d) {
             GameState t = g;
@@ -868,6 +870,64 @@ void run(Context& ctx) {
         at(MapId::Tsukimi, 7, 9, Dir::Up);
         ctx.play({{0, 0, 10, "t6_tsukimi_open"}});
         trial(MapId::NightTrial, "t7");
+    }
+
+    // --- だい7しょう: あさひの みや (ミナモ 4) → ひかりの しるし ---
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.own(SpeciesId::Honoko);
+        g.party = {makeChibi(SpeciesId::Mikaboshi, 80), makeChibi(SpeciesId::Ukanobi, 80), makeChibi(SpeciesId::Narukami, 80),
+                   makeChibi(SpeciesId::Mizuhame, 80), makeChibi(SpeciesId::Ootengu, 80), makeChibi(SpeciesId::Iwanagame, 80)};
+        for (int i = 0; i <= kTrainerYoi; ++i) g.beaten.set(static_cast<size_t>(i));
+        auto at = [&](MapId m, int x, int y, Dir d) {
+            GameState t = g;
+            t.map = m;
+            t.x = x;
+            t.y = y;
+            t.dir = d;
+            ctx.console.goTo(makeField(t, false), 1);
+            ctx.play({{0, 0, 40, nullptr}});
+        };
+        auto fight = [&](const char* name) {
+            for (int i = 0; i < 24 && !inBattle(ctx); ++i) ctx.play({{kA, 2, 50, nullptr}});
+            ctx.play({{0, 0, 120, nullptr}});
+            if (!inBattle(ctx)) {
+                ctx.fail(std::string(name) + ": battle did not start");
+                return;
+            }
+            for (int i = 0; i < 200 && inBattle(ctx); ++i) ctx.play({{static_cast<uint16_t>((i % 6 == 5) ? kB : kA), 2, 50, nullptr}});
+            if (inBattle(ctx)) ctx.fail(std::string(name) + ": battle did not end");
+            ctx.play({{0, 0, 60, nullptr}});
+        };
+        auto trial = [&](MapId m, const char* p) {
+            at(m, 4, 6, Dir::Up);
+            ctx.play({{0, 0, 10, (std::string(p) + "_trial").c_str()}, {kUp, 16, 40, nullptr}});
+            fight("trial1");
+            ctx.play(Context::spamA(3, 50, nullptr));
+            ctx.play({{kUp, 16, 10, nullptr}, {kUp, 16, 40, nullptr}});
+            fight("trial2");
+            ctx.play(Context::spamA(3, 50, nullptr));
+            ctx.play({{kUp, 2, 20, nullptr}, {kA, 2, 60, nullptr}});
+            fight("leader");
+            ctx.play({{0, 0, 60, (std::string(p) + "_leader_after").c_str()}});
+            for (int i = 0; i < 12; ++i) ctx.play({{kB, 2, 40, nullptr}});
+        };
+        (void)trial;
+        if (std::string_view(trainerDef(kTrainerAsahi).name) != "みこの アサヒ") ctx.fail("asahi id");
+        if (std::string_view(trainerDef(kTrainerMinamo4 + 2).name) != "ミナモ") ctx.fail("minamo4 id");
+        at(MapId::Tsukimi, 20, 12, Dir::Right);
+        ctx.play({{kRight, 80, 100, "u0_asahi"}});
+        at(MapId::Asahi, 1, 18, Dir::Right);
+        ctx.play({{kRight, 16, 30, nullptr}, {kRight, 16, 30, nullptr}});
+        fight("minamo4");
+        ctx.play(Context::spamA(6, 50, "u1_after_minamo4"));
+        at(MapId::Asahi, 12, 12, Dir::Up);
+        ctx.play({{0, 0, 10, "u2_asahi_mid"}});
+        trial(MapId::LightTrial, "u3");
+        at(MapId::Kawase, 10, 12, Dir::Down);
+        ctx.play({{0, 0, 10, "u4_kawase"}});
     }
 
     // --- ちびがみの おやしろ (3かしょ おなじ みため) ---

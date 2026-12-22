@@ -136,6 +136,8 @@ const MoveDef& moveDef(MoveId m) {
         {"つららおとし", Type::Snow, 75, 95, E::Damage},
         {"ふぶき", Type::Snow, 95, 85, E::Damage},
         {"ほしふり", Type::Night, 90, 85, E::Damage},
+        {"ごらいこう", Type::Light, 95, 85, E::Damage},
+        {"おおあめ", Type::Water, 70, 95, E::Damage},
     };
     static_assert(std::size(moves) == static_cast<size_t>(MoveId::Count));
     return moves[static_cast<int>(m)];
@@ -518,6 +520,45 @@ const SpeciesDef& speciesDef(SpeciesId s) {
          {{1, M::Tackle}, {1, M::Leer}, {10, M::Hyudoro}, {18, M::Roll}, {26, M::Onimen}, {36, M::Tatari}}},
         {"のっぺらん", Type::Spirit, 75, 70, 70, 75, 155, "かおが ないので いつも\\nほほえんで みえる。",
          {{1, M::Tackle}, {1, M::Bakebake}, {10, M::Hyudoro}, {18, M::Curl}, {26, M::Onimen}, {36, M::Tatari}}},
+
+        // ---- あさひの みや
+        {"あさひっこ", Type::Light, 50, 55, 50, 60, 58, "やまの あいだから\\nかおを だす。",
+         {{1, M::Tackle}, {1, M::Growl}, {7, M::Hotarubi}, {14, M::Ember}, {21, M::Tokinokoe}}, S::Goraikou, 32},
+        {"ごらいこう", Type::Light, 85, 95, 80, 90, 180, "やまの てっぺんで みる\\nあさひの ちから。",
+         {{1, M::Tackle}, {1, M::Growl}, {7, M::Hotarubi}, {14, M::Ember}, {21, M::Tokinokoe}, {33, M::Hikarinoya},
+          {42, M::Goraikou}}},
+        {"だいきち", Type::Light, 70, 70, 70, 90, 160, "ひくと だいたい\\nだいきちが でる。",
+         {{1, M::Tackle}, {1, M::Oideoide}, {10, M::Hotarubi}, {20, M::Tokinokoe}, {30, M::Hikarinoya}, {40, M::Hatsuhi}}},
+        // ---- かわせの さと (のこり)
+        {"しとしと", Type::Water, 35, 35, 40, 50, 48, "こまかい あまつぶの\\nあつまり。",
+         {{1, M::WaterGun}, {1, M::Growl}, {6, M::Gust}, {12, M::WaterPulse}}, S::Zanza, 20},
+        {"ざんざ", Type::Water, 55, 60, 55, 75, 120, "ごきげんが わるいと\\nどしゃぶりに なる。",
+         {{1, M::WaterGun}, {1, M::Growl}, {6, M::Gust}, {12, M::WaterPulse}, {20, M::Gorogoro}, {28, M::Ooame}},
+         S::Takaokami, 40},
+        {"たかおかみ", Type::Water, 85, 95, 80, 100, 230, "あまごいに こたえて\\nあめを ふらせる りゅう。",
+         {{1, M::WaterGun}, {1, M::Growl}, {6, M::Gust}, {12, M::WaterPulse}, {20, M::Gorogoro}, {28, M::Ooame},
+          {42, M::Mizubashira}}},
+        {"かめっこ", Type::Water, 50, 40, 65, 30, 52, "なみに のって\\nぷかぷか。",
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::WaterGun}, {13, M::Roll}, {20, M::WaterPulse}}, S::Shiotsuchi, 32},
+        {"しおつち", Type::Water, 90, 70, 100, 45, 170, "しおの みちひを しっている\\nうみの みちあんない。",
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::WaterGun}, {13, M::Roll}, {20, M::WaterPulse}, {33, M::Ooame},
+          {40, M::Takiotoshi}}},
+        {"つるべっこ", Type::Water, 45, 45, 50, 40, 50, "いどを のぞくと\\nこっちを みている。",
+         {{1, M::Tackle}, {1, M::Leer}, {7, M::WaterGun}, {13, M::Hyudoro}}, S::Idogami, 24},
+        {"いどがみ", Type::Water, 75, 65, 80, 50, 150, "いどの みずを\\nきれいに たもつ。",
+         {{1, M::Tackle}, {1, M::Leer}, {7, M::WaterGun}, {13, M::Hyudoro}, {24, M::WaterPulse}, {32, M::Takiotoshi}}},
+        // ---- ちびがみの もり (のこり)
+        {"まつぼっくん", Type::Grass, 40, 45, 55, 35, 50, "からからと おとを たてて\\nころがる。",
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::LeafCutter}, {12, M::Roll}}, S::Kadomatsu, 25},
+        {"かどまつ", Type::Grass, 70, 65, 85, 45, 150, "おしょうがつに かみさまを\\nまねきいれる めじるし。",
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::LeafCutter}, {12, M::Roll}, {25, M::VineWhip}, {33, M::Konohamai}}},
+        // ---- ささやきの こみち (のこり)
+        {"つちころ", Type::Earth, 40, 40, 45, 30, 45, "まるまって ころがる\\nつちの かたまり。",
+         {{1, M::Tackle}, {1, M::Curl}, {5, M::MudSlap}, {11, M::Roll}, {18, M::Tsubute}}},
+        {"みちばた", Type::Normal, 40, 35, 55, 30, 48, "まよった ひとに\\nみちを おしえる。",
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::Leer}, {12, M::Roll}, {18, M::Aun}}, S::Sainokami, 30},
+        {"さえのかみ", Type::Normal, 80, 65, 95, 45, 160, "むらの いりぐちで\\nわるい ものを ふせぐ。",
+         {{1, M::Tackle}, {1, M::Curl}, {6, M::Leer}, {12, M::Roll}, {18, M::Aun}, {30, M::Tsubute}, {38, M::Shishimai}}},
     };
     static_assert(std::size(defs) == static_cast<size_t>(SpeciesId::Count));
     return defs[static_cast<int>(s)];
@@ -568,7 +609,8 @@ int zukanNo(SpeciesId s) {
                              105, 106, 107, 108, 109, 114, 115, 118, 52,  53,  62,  63,  143, 144, 112, 113, 110, 111,
                              173, 174, 164, 165, 70,  71,  72,  77,  78,  79,  80,  40,  41,  42,  43,  44,  125, 126,
                              93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 30, 31, 129, 130, 131,
-                             133, 134, 139, 145, 146, 14, 15, 140, 141, 142, 150, 151, 153, 154, 152, 155};
+                             133, 134, 139, 145, 146, 14, 15, 140, 141, 142, 150, 151, 153, 154, 152, 155,
+                             123, 124, 132, 25, 26, 27, 28, 29, 32, 33, 47, 48, 64, 166, 167};
     static_assert(std::size(no) == static_cast<size_t>(SpeciesId::Count));
     return no[static_cast<int>(s)];
 }

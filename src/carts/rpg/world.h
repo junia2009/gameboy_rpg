@@ -73,6 +73,8 @@ constexpr int kTrainerSoramaru = 44; // てんぐの ソラマル (かぜの し
 constexpr int kTrainerShizuri = 52;  // ゆきおんなの シズリ (ゆきの しるし)
 constexpr int kTrainerYodomi = 57;   // まがつしゅう かんぶの ヨドミ (やさかにの まがたま)
 constexpr int kTrainerYoi = 62;      // つきよみの ヨイ (よるの しるし)
+constexpr int kTrainerMinamo4 = 65;  // あさひの みやの ミナモ (65〜67)
+constexpr int kTrainerAsahi = 70;    // みこの アサヒ (ひかりの しるし)
 constexpr int kTrainerMinamo2 = 21;  // かみなり とうげの ミナモ (21〜23: あいての さいしょの ちびがみ べつ)
 
 // しるし (てちょうに ならぶ じゅん)
