@@ -68,6 +68,8 @@ constexpr int kTrainerHidane = 14;   // ひだねを ぬすんだ まがつし�
 constexpr int kTrainerRaizou = 26;   // いかずちの やしろの たいこうち (いかずちの しるし)
 constexpr int kTrainerMukuro = 31;   // まがつしゅうの かんぶ ムクロ (やたの かがみ)
 constexpr int kTrainerKanae = 34;    // たたらしの カナエ (かねの しるし)
+constexpr int kTrainerMinamo3 = 39;  // つむじの さとの ミナモ (39〜41)
+constexpr int kTrainerSoramaru = 44; // てんぐの ソラマル (かぜの しるし)
 constexpr int kTrainerMinamo2 = 21;  // かみなり とうげの ミナモ (21〜23: あいての さいしょの ちびがみ べつ)
 
 // しるし (てちょうに ならぶ じゅん)

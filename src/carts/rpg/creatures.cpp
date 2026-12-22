@@ -129,6 +129,8 @@ const MoveDef& moveDef(MoveId m) {
         {"たまはがね", Type::Metal, 85, 90, E::Damage},
         {"たちかぜ", Type::Metal, 70, 95, E::Damage},
         {"かがみがえし", Type::Metal, 0, 100, E::RaiseDef},
+        {"はなふぶき", Type::Grass, 80, 95, E::Damage},
+        {"かぐらまい", Type::Light, 80, 95, E::Damage},
     };
     static_assert(std::size(moves) == static_cast<size_t>(MoveId::Count));
     return moves[static_cast<int>(m)];
@@ -392,6 +394,41 @@ const SpeciesDef& speciesDef(SpeciesId s) {
          {{1, M::Tackle}, {1, M::Leer}, {7, M::Curl}, {14, M::Hyudoro}}, S::Zashikiwarashi, 28},
         {"ざしきわらし", Type::Normal, 75, 70, 65, 90, 160, "すみついた いえは\nさかえる という。",
          {{1, M::Tackle}, {1, M::Leer}, {7, M::Curl}, {14, M::Hyudoro}, {28, M::Mochitsuki}, {36, M::Tatari}}},
+
+        // ---- かざはやの はら
+        {"そよりん", Type::Wind, 40, 40, 40, 65, 50, "ほっぺを なでて いく\nやさしい かぜ。",
+         {{1, M::Tackle}, {1, M::Gust}, {7, M::Growl}, {13, M::Habataki}}, S::Tsumuji, 20},
+        {"つむじ", Type::Wind, 60, 65, 55, 90, 125, "くるくる まわって\nおちばを まきあげる。",
+         {{1, M::Tackle}, {1, M::Gust}, {7, M::Growl}, {13, M::Habataki}, {24, M::Kazakiri}}, S::Shinatobe, 40},
+        {"しなとべ", Type::Wind, 85, 90, 75, 115, 230, "あさの きりを ふきはらう\nかぜの めがみ。",
+         {{1, M::Tackle}, {1, M::Gust}, {7, M::Growl}, {13, M::Habataki}, {24, M::Kazakiri}, {42, M::Tengukaze}}},
+        {"くるりん", Type::Wind, 40, 45, 45, 60, 52, "かぜを うけると\nくるくる まわる。",
+         {{1, M::Tackle}, {1, M::Gust}, {8, M::Roll}, {14, M::Habataki}}, S::Kazaguruma, 22},
+        {"かざぐるま", Type::Wind, 70, 75, 75, 80, 150, "まわると まわりの かぜを\nあやつる おおきな ふうしゃ。",
+         {{1, M::Tackle}, {1, M::Gust}, {8, M::Roll}, {14, M::Habataki}, {26, M::Kazakiri}, {38, M::Tengukaze}}},
+        {"つるっこ", Type::Wind, 45, 45, 40, 55, 54, "ほそい あしで\nちょこちょこ あるく。",
+         {{1, M::Peck}, {1, M::Growl}, {8, M::Gust}, {15, M::Habataki}, {22, M::Tokinokoe}}, S::Sennezuru, 34},
+        {"せんねづる", Type::Wind, 85, 85, 75, 95, 175, "せんねん いきると いわれる\nめでたい つる。",
+         {{1, M::Peck}, {1, M::Growl}, {8, M::Gust}, {15, M::Habataki}, {22, M::Tokinokoe}, {35, M::Kazakiri},
+          {42, M::Tengukaze}}},
+        {"つぼみん", Type::Grass, 45, 40, 45, 45, 50, "あたたかく なるのを\nまっている さくらの つぼみ。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::LeafCutter}, {12, M::VineWhip}}, S::Hanabira, 18},
+        {"はなびら", Type::Grass, 60, 60, 55, 75, 120, "ひらひら まいながら\nたたかう。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::LeafCutter}, {12, M::VineWhip}, {20, M::Konohamai}, {30, M::Hanafubuki}},
+         S::Sakuyahime, 38},
+        {"さくやひめ", Type::Grass, 85, 90, 80, 100, 230, "ひと まいで やまじゅうに\nさくらを さかせる めがみ。",
+         {{1, M::Tackle}, {1, M::Growl}, {6, M::LeafCutter}, {12, M::VineWhip}, {20, M::Konohamai}, {30, M::Hanafubuki},
+          {44, M::MoriNoIbuki}}},
+        {"たけのっこ", Type::Grass, 50, 55, 60, 40, 54, "ひとばんで ぐんぐん\nのびる。",
+         {{1, M::Tackle}, {1, M::Curl}, {7, M::LeafCutter}, {14, M::Roll}, {20, M::VineWhip}}, S::Takemiko, 30},
+        {"たけみこ", Type::Grass, 75, 80, 80, 75, 160, "たけの なかで ひかって いた\nふしぎな こ。",
+         {{1, M::Tackle}, {1, M::Curl}, {7, M::LeafCutter}, {14, M::Roll}, {20, M::VineWhip}, {31, M::Hotarubi},
+          {38, M::Hanafubuki}}},
+        {"おどりっこ", Type::Light, 50, 50, 45, 65, 56, "たのしいと\nおどりだす。",
+         {{1, M::Tackle}, {1, M::Growl}, {7, M::Hotarubi}, {14, M::Roll}, {21, M::Tokinokoe}}, S::Uzume, 30},
+        {"うずめ", Type::Light, 85, 85, 75, 100, 190, "おどりで みんなを わらわせ\nひかりを とりもどす めがみ。",
+         {{1, M::Tackle}, {1, M::Growl}, {7, M::Hotarubi}, {14, M::Roll}, {21, M::Tokinokoe}, {32, M::Kaguramai},
+          {42, M::Hatsuhi}}},
     };
     static_assert(std::size(defs) == static_cast<size_t>(SpeciesId::Count));
     return defs[static_cast<int>(s)];
@@ -440,7 +477,7 @@ int zukanNo(SpeciesId s) {
                              19,  20,  21,  16,  17,  18,  54,  55,  56,  22,  116, 117, 88,  89,  90,  84,  85,  91,  92,
                              86,  87,  73,  74,  175, 176, 171, 172,
                              105, 106, 107, 108, 109, 114, 115, 118, 52,  53,  62,  63,  143, 144, 112, 113, 110, 111,
-                             173, 174, 164, 165};
+                             173, 174, 164, 165, 70,  71,  72,  77,  78,  79,  80,  40,  41,  42,  43,  44,  125, 126};
     static_assert(std::size(no) == static_cast<size_t>(SpeciesId::Count));
     return no[static_cast<int>(s)];
 }

@@ -1421,18 +1421,25 @@ private:
         s.text(x + 80, y + 92, std::to_string(g_.party.size()) + "ひき", ui::kText, ui::kTextShadow);
         s.text(x + 16, y + 110, "しるし", ui::kText, ui::kTextShadow);
         {
-            int bx = x + 72;
+            // 8つ そろっても はみでないよう、はばが たりなければ つぎの だんへ
+            int bx = x + 72, by = y + 107;
+            bool any = false;
             for (const auto& b : badges()) {
                 if (!g_.beat(b.trainer)) continue;
                 const int bw = Screen::textWidth(b.name) + 12;
-                s.roundRect(bx, y + 107, bw, 14, typeColor(b.type), mix(typeColor(b.type), 0, 6));
-                s.text(bx + 6, y + 110, b.name, kWhite, kClear);
+                if (bx + bw > x + w - 10) {
+                    bx = x + 72;
+                    by += 17;
+                }
+                s.roundRect(bx, by, bw, 14, typeColor(b.type), mix(typeColor(b.type), 0, 6));
+                s.text(bx + 6, by + 3, b.name, kWhite, kClear);
                 bx += bw + 3;
+                any = true;
             }
-            if (bx == x + 72) s.text(x + 72, y + 110, "まだ ない", hex(0x908880), kClear);
+            if (!any) s.text(x + 72, y + 110, "まだ ない", hex(0x908880), kClear);
         }
-        s.hline(x + 12, y + 124, w - 24, hex(0xD8C8B0));
-        s.text(x + 16, y + 136, "B:もどる", hex(0x808088), kClear);
+        s.hline(x + 12, y + 142, w - 24, hex(0xD8C8B0));
+        s.text(x + 16, y + 150, "B:もどる", hex(0x808088), kClear);
     }
 
     // ------------------------------------------------------------ ばしょ移動

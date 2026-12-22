@@ -304,6 +304,11 @@ Pal personPal(Look look) {
             hair = hex(0x302820); shirt = hex(0x6878A0); shirtS = hex(0x505C80); pants = hex(0x584838);
             pantsS = hex(0x403428); shoes = hex(0x302018);
             break;
+        case Look::Tengu:
+            skin = hex(0xE05038); skinS = hex(0xB03828); hat = hex(0x202020); band = hex(0xF8F8F8);
+            hair = hex(0xF8F8F8); shirt = hex(0xF0F0E8); shirtS = hex(0xC8C8C0); pants = hex(0x406848);
+            pantsS = hex(0x2C4C34); shoes = hex(0x5A3A20);
+            break;
         case Look::Kanbu:
             skin = hex(0xE8C0A0); skinS = hex(0xC09878); hat = hex(0x201828); band = hex(0xE0B030);
             hair = hex(0xD8D8E0); shirt = hex(0x683878); shirtS = hex(0x482858); pants = hex(0x281828);
@@ -325,7 +330,8 @@ const std::array<std::array<Sprite, 6>, static_cast<size_t>(Look::Count)>& perso
             const Rows* up = &kHairUp;
             const Rows* side = &kHairSide;
             if (look == Look::Hero || look == Look::Merchant || look == Look::Hiker || look == Look::Magatsu ||
-                look == Look::Smith || look == Look::Miner || look == Look::Kanbu) {
+                look == Look::Smith || look == Look::Miner || look == Look::Kanbu ||
+                look == Look::Tengu) {
                 down = &kHatDown; up = &kHatUp; side = &kHatSide;
             }
             if (look == Look::Obaba) { down = &kBunDown; up = &kBunUp; side = &kBunSide; }
@@ -636,6 +642,25 @@ Sprite tileLava(int f) {
     return c.sp;
 }
 
+// --- かざぐるま
+Sprite tileWindmill(int f) {
+    Canvas c(col::G0);
+    grassBase(c, 0);
+    c.rect(7, 7, 2, 9, hex(0x8A5A38));
+    c.rect(6, 15, 4, 1, hex(0x5A3A20));
+    const Color blade[4] = {hex(0xE84040), hex(0xF8C040), hex(0x4088D8), hex(0x48B058)};
+    for (int k = 0; k < 4; ++k) {
+        const float a = (k * 1.5707963f) + f * 0.785398f;
+        for (int r = 1; r <= 6; ++r)
+            for (int w = 0; w <= r / 2; ++w) {
+                const float aa = a + w * 0.18f;
+                c.p(8 + static_cast<int>(std::lround(r * std::cos(aa))), 6 + static_cast<int>(std::lround(r * std::sin(aa))), blade[k]);
+            }
+    }
+    c.rect(7, 5, 2, 2, hex(0xF8F0E0));
+    return c.sp;
+}
+
 // --- こうざん
 Sprite tileMineFloor() {
     Canvas c(hex(0x4A4048));
@@ -909,7 +934,7 @@ Sprite tileHearth() {
 struct TileSet {
     Sprite grass[2], tallGrass, path, flowers[2], tree, water[4], paddy[2], fence, ledge, rock, bridge;
     Sprite wall, wallWindow, floor, tatami, mat, table, chest, plant, futon, hearth;
-    Sprite ash, cinder, cliff, lava[4], mine, ore, rail, railV, crystal;
+    Sprite ash, cinder, cliff, lava[4], mine, ore, rail, railV, crystal, windmill[2];
 };
 
 const TileSet& tiles() {
@@ -938,6 +963,8 @@ const TileSet& tiles() {
         s.rail = tileRail(false);
         s.railV = tileRail(true);
         s.crystal = tileCrystal();
+        s.windmill[0] = tileWindmill(0);
+        s.windmill[1] = tileWindmill(1);
         s.wall = tileWall(false);
         s.wallWindow = tileWall(true);
         s.floor = tileFloor();
@@ -997,7 +1024,7 @@ bool tileSolid(char t) {
     switch (t) {
         case 'T': case '~': case '=': case '#': case 'o': case 'O': case '_':
         case 'w': case 'W': case 'k': case 'b': case 'p': case 'h': case 'u': case 'x': case ' ':
-        case 'R': case 'L': case 'U':
+        case 'R': case 'L': case 'U': case 'Z':
             return true;
         default:
             return false;
@@ -1031,6 +1058,7 @@ void drawTile(Screen& s, char t, int x, int y, uint32_t frame) {
         case 'Y': sp = &ts.rail; break;
         case 'V': sp = &ts.railV; break;
         case 'U': sp = &ts.crystal; break;
+        case 'Z': sp = &ts.windmill[(frame / 12) & 1]; break;
         case 'w': sp = &ts.wall; break;
         case 'W': sp = &ts.wallWindow; break;
         case 'f': sp = &ts.floor; break;
