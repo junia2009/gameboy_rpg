@@ -26,7 +26,7 @@ enum Flag : uint32_t {
     kFlagBeatRival = 1u << 6,    // さいしょの しょうぶで ミナモに かった
 };
 
-enum class MapId : int { Town = 0, Home, Neighbor, Shrine, Route1, Forest, Kawase, Trial, Count };
+enum class MapId : int { Town = 0, Home, Neighbor, Shrine, Route1, Forest, Kawase, Trial, Inaho, Hinomoto, FireTrial, Count };
 
 // どうぐ
 enum class ItemId : int { Dango = 0, Yakusou, Count };
@@ -53,9 +53,9 @@ struct GameState {
     std::vector<Chibi> box;   // おやしろに あずけた ちびがみ (さいだい kBoxMax)
     int items[kItemCount] = {}; // どうぐの かず
     int money = 300;          // おこづかい (もん)
-    uint32_t beaten = 0;      // うでくらべで かった ひと (trainerDef の ばんごうの ビット)
+    std::bitset<256> beaten;  // うでくらべで かった ひと (trainerDef の ばんごうの ビット)
 
-    bool beat(int trainer) const { return (beaten & (1u << trainer)) != 0; }
+    bool beat(int trainer) const { return beaten.test(static_cast<size_t>(trainer)); }
 
     // ずかん (SpeciesId の ばんごうの ビット)
     std::bitset<256> seen;    // みつけた

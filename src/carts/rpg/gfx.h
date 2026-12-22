@@ -21,6 +21,8 @@ enum class Look : int {
     Merchant,   // だんごやの おじさん (てぬぐい)
     Lass,       // はなつみの おんなのこ
     Hiker,      // やまがえりの おじさん (かさ)
+    Magatsu,    // まがつしゅう (くろい はおりと かさ)
+    Smith,      // かじや (はちまき)
     Count,
 };
 

@@ -45,7 +45,7 @@ std::string GameState::serialize() const {
     std::string it;
     for (int i = 0; i < kItemCount; ++i) it += (i ? "." : "") + std::to_string(items[i]);
     return std::string(buf) + ";p=" + serializeParty(party) + ";i=" + it + ";c=" + std::to_string(money) +
-           ";b=" + std::to_string(beaten) + ";k=" + serializeParty(box) + ";z=" + bitsToHex(seen) + "." + bitsToHex(caught) + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
+           ";w=" + bitsToHex(beaten) + ";k=" + serializeParty(box) + ";z=" + bitsToHex(seen) + "." + bitsToHex(caught) + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
 }
 
 bool GameState::deserialize(const std::string& s) {
@@ -77,7 +77,8 @@ bool GameState::deserialize(const std::string& s) {
     party = deserializeParty(kv["p"]);
     box = deserializeParty(kv["k"], kBoxMax);
     if (kv.count("c")) money = std::clamp(std::atoi(kv["c"].c_str()), 0, kMoneyMax);
-    beaten = static_cast<uint32_t>(std::strtoul(kv["b"].c_str(), nullptr, 10));
+    if (kv.count("w")) beaten = hexToBits(kv["w"]);
+    else beaten = std::bitset<256>(std::strtoull(kv["b"].c_str(), nullptr, 10));  // ふるい セーブ
     {
         const std::string& z = kv["z"];  // "みつけた.なかまにした" (ふるい セーブには ない)
         const size_t dot = z.find('.');

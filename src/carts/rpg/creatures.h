@@ -26,6 +26,7 @@ enum class MoveId : int {
     Hatsuhi,
     Hotarubi, Hikarinoya, Tsukikage, Yamiuchi, Hyudoro, Tatari, Kazakiri, Tengukaze, Moushin, Bakebake,
     Gorogoro, Inabikari, Raimei,
+    Tokinokoe, Doronage, Onimen, Aun, Shishimai, Oideoide,
     Count
 };
 enum class MoveEffect : int { Damage, LowerAtk, LowerDef, RaiseDef };
@@ -47,6 +48,9 @@ enum class SpeciesId : int {
     Uribo, Inoshin, Gooujishi, Hotarukko, Hikaribotaru, Houhou, Fukurouji, Ponpoko, Haratsuzumi,
     Karasukko, Karasuten, Ootengu, Hitodama, Onibi, Mitama,
     Kawappa, Kawanonushi, Shijimin, Hamagurime, Gorosuke, Raiko, Narukami,
+    Inahokko, Kuebiko, Doronko, Dorotabou, Tsururin, Kazurahime, Kuruppo, Yahatabato, Hiyokko, Nagonaki,
+    Teruteru, Teruterusama, Kamadon, Hettsui, Chouchibi, Matsuribi, Omenko, Hyottoko, Hannyamen,
+    Manekikko, Manekineko, Komakko, Komainu, Aunjishi,
     Count
 };
 struct LearnEntry {

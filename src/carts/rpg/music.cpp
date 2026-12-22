@@ -159,6 +159,9 @@ const Song& forMap(MapId id) {
         case MapId::Forest: return forest();
         case MapId::Kawase: return village();
         case MapId::Trial: return shrine();
+        case MapId::Inaho: return route();
+        case MapId::Hinomoto: return village();
+        case MapId::FireTrial: return shrine();
         case MapId::Count: break;
     }
     return village();

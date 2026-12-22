@@ -288,6 +288,7 @@ private:
         if (tileSolid(tile(x, y))) return true;
         if (const BuildingDef* b = buildingAt(x, y)) {
             if (!isDoor(*b, x, y)) return true;
+            if (b->to == MapId::Count) return true;  // かぎの かかった いえ
             if (self != &player_) return true;  // NPC は 家に はいらない
         }
         for (const auto& t : map_->toriis)
@@ -1417,11 +1418,16 @@ private:
         s.text(x + 16, y + 92, "ちびがみ", ui::kText, ui::kTextShadow);
         s.text(x + 80, y + 92, std::to_string(g_.party.size()) + "ひき", ui::kText, ui::kTextShadow);
         s.text(x + 16, y + 110, "しるし", ui::kText, ui::kTextShadow);
-        if (g_.beat(kTrainerMizuki)) {
-            s.roundRect(x + 72, y + 107, 50, 14, typeColor(Type::Water), mix(typeColor(Type::Water), 0, 6));
-            s.text(x + 81, y + 110, "みず", kWhite, kClear);
-        } else {
-            s.text(x + 72, y + 110, "まだ ない", hex(0x908880), kClear);
+        {
+            int bx = x + 72;
+            for (const auto& b : badges()) {
+                if (!g_.beat(b.trainer)) continue;
+                const int bw = Screen::textWidth(b.name) + 12;
+                s.roundRect(bx, y + 107, bw, 14, typeColor(b.type), mix(typeColor(b.type), 0, 6));
+                s.text(bx + 6, y + 110, b.name, kWhite, kClear);
+                bx += bw + 3;
+            }
+            if (bx == x + 72) s.text(x + 72, y + 110, "まだ ない", hex(0x908880), kClear);
         }
         s.hline(x + 12, y + 124, w - 24, hex(0xD8C8B0));
         s.text(x + 16, y + 136, "B:もどる", hex(0x808088), kClear);

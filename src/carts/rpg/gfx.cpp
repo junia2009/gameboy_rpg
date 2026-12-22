@@ -288,6 +288,16 @@ Pal personPal(Look look) {
             hair = hex(0x303030); shirt = hex(0x90A050); shirtS = hex(0x708038); pants = hex(0x705838);
             pantsS = hex(0x584428); shoes = hex(0x403020);
             break;
+        case Look::Magatsu:
+            skin = hex(0xE8C0A0); skinS = hex(0xC09878); hat = hex(0x302838); band = hex(0xC02838);
+            hair = hex(0x202028); shirt = hex(0x383040); shirtS = hex(0x282030); pants = hex(0x502838);
+            pantsS = hex(0x381828); shoes = hex(0x201818);
+            break;
+        case Look::Smith:
+            skin = hex(0xE0A878); skinS = hex(0xB88050); hat = hex(0xF8F8F8); band = hex(0xE04030);
+            hair = hex(0x282020); shirt = hex(0xE07038); shirtS = hex(0xB85020); pants = hex(0x5A4030);
+            pantsS = hex(0x403020); shoes = hex(0x302018);
+            break;
         case Look::Count: break;
     }
     return {kClear, out, skin, skinS, hair, hat, band, shirt, shirtS, pants, pantsS, kClear, shoes, kClear, kClear, kClear};
@@ -303,7 +313,8 @@ const std::array<std::array<Sprite, 6>, static_cast<size_t>(Look::Count)>& perso
             const Rows* down = &kHairDown;
             const Rows* up = &kHairUp;
             const Rows* side = &kHairSide;
-            if (look == Look::Hero || look == Look::Merchant || look == Look::Hiker) {
+            if (look == Look::Hero || look == Look::Merchant || look == Look::Hiker || look == Look::Magatsu ||
+                look == Look::Smith) {
                 down = &kHatDown; up = &kHatUp; side = &kHatSide;
             }
             if (look == Look::Obaba) { down = &kBunDown; up = &kBunUp; side = &kBunSide; }

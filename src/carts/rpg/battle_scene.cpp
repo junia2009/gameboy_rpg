@@ -783,7 +783,7 @@ private:
                 call([this] { sfxQueue_ = &bsfx::levelUp(); });
                 msg(setup_.prizeLine);
             }
-            if (setup_.trainerId >= 0) g_.beaten |= 1u << setup_.trainerId;
+            if (setup_.trainerId >= 0) g_.beaten.set(static_cast<size_t>(setup_.trainerId));
         }
         push(Ev::End, 0);
     }

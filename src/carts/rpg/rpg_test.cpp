@@ -6,6 +6,7 @@
 #include "music.h"
 #include "battle.h"
 #include "scenes.h"
+#include "world.h"
 
 namespace uri::rpg {
 namespace {
@@ -499,6 +500,75 @@ void run(Context& ctx) {
         ctx.play({{kStart, 2, 20, nullptr}, {kA, 2, 30, nullptr}, {kDown, 2, 10, nullptr}, {kA, 2, 20, "g9_party_pop"},
                   {kDown, 2, 10, nullptr}, {kA, 2, 20, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, "h0_swap_pick"},
                   {kA, 2, 30, "h1_swapped"}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
+    }
+
+    // --- だい1しょう: いなほの あぜみち → ひのもと まち → ひの しるし ---------------------------
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.party = {makeChibi(SpeciesId::Mizuhame, 40), makeChibi(SpeciesId::Narukami, 40)};
+        g.beaten = 0x1FF;  // みずの しるし まで
+        auto at = [&](MapId m, int x, int y, Dir d) {
+            GameState t = g;
+            t.map = m;
+            t.x = x;
+            t.y = y;
+            t.dir = d;
+            ctx.console.goTo(makeField(t, false), 1);
+            ctx.play({{0, 0, 40, nullptr}});
+        };
+        auto fight = [&](const char* name) {
+            for (int i = 0; i < 12 && !inBattle(ctx); ++i) ctx.play({{kA, 2, 50, nullptr}});
+            ctx.play({{0, 0, 120, nullptr}});
+            if (!inBattle(ctx)) {
+                ctx.fail(std::string(name) + ": battle did not start");
+                return;
+            }
+            for (int i = 0; i < 120 && inBattle(ctx); ++i) ctx.play({{static_cast<uint16_t>((i % 6 == 5) ? kB : kA), 2, 50, nullptr}});
+            if (inBattle(ctx)) ctx.fail(std::string(name) + ": battle did not end");
+            ctx.play({{0, 0, 60, nullptr}});
+        };
+        at(MapId::Kawase, 12, 18, Dir::Down);
+        ctx.play({{kDown, 60, 100, "i0_inaho_top"}});
+        at(MapId::Inaho, 12, 10, Dir::Down);
+        ctx.play({{0, 0, 10, "i1_inaho_mid"}});
+        at(MapId::Inaho, 12, 25, Dir::Down);
+        ctx.play({{0, 0, 10, "i2_inaho_low"}});
+        // したっぱ (はしの まえ)
+        at(MapId::Inaho, 17, 12, Dir::Down);
+        ctx.play({{kDown, 16, 20, nullptr}, {kDown, 16, 20, nullptr}, {kDown, 16, 20, nullptr}, {kDown, 16, 30, "i3_grunt"}});
+        ctx.play({{kA, 2, 60, "i4_grunt_talk"}});
+        fight("grunt1");
+        ctx.play({{0, 0, 20, "i5_after_grunt"}});
+        g.beaten.set(11);
+        // ひのもと まち
+        at(MapId::Inaho, 11, 31, Dir::Down);
+        ctx.play({{kDown, 40, 100, "j0_hinomoto"}});
+        at(MapId::Hinomoto, 13, 11, Dir::Down);
+        ctx.play({{0, 0, 10, "j1_hinomoto_mid"}});
+        at(MapId::Hinomoto, 13, 20, Dir::Down);
+        ctx.play({{0, 0, 10, "j2_hinomoto_low"}});
+        at(MapId::Hinomoto, 7, 9, Dir::Up);
+        ctx.play({{kA, 2, 60, "j3_apprentice"}});
+        ctx.play(Context::spamA(3, 50, nullptr));
+        // ひだねを とりもどす
+        at(MapId::Hinomoto, 18, 22, Dir::Right);
+        ctx.play({{kRight, 16, 20, nullptr}, {kRight, 16, 20, nullptr}, {kRight, 16, 40, "j4_grunt2"}});
+        fight("grunt2");
+        g.beaten.set(kTrainerHidane);
+        at(MapId::Hinomoto, 7, 9, Dir::Up);
+        ctx.play({{0, 0, 10, "j5_door_open"}, {kUp, 50, 100, "j6_fire_trial"}});
+        ctx.play({{kUp, 16, 10, nullptr}, {kUp, 16, 40, "j7_spotted"}});
+        fight("kaen");
+        ctx.play(Context::spamA(3, 50, nullptr));
+        ctx.play({{kUp, 16, 10, nullptr}, {kUp, 16, 20, "j8_homura"}});
+        ctx.play({{kA, 2, 60, nullptr}});
+        fight("homura");
+        ctx.play({{0, 0, 60, "j9_homura_after"}});
+        for (int i = 0; i < 8; ++i) ctx.play({{kB, 2, 40, nullptr}});
+        ctx.play({{kStart, 2, 20, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, nullptr},
+                  {kA, 2, 30, "j9b_card"}, {kB, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
     }
 
     if (!ctx.storage.count(kSaveKey)) ctx.fail("no save written");

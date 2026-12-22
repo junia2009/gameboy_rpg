@@ -63,6 +63,17 @@ struct TrainerDef {
 };
 const TrainerDef& trainerDef(int id);
 constexpr int kTrainerMizuki = 8;  // みずの やしろの かんぬし (かつと みずの しるし)
+constexpr int kTrainerHomura = 13;   // ひの やしろの かじや (ひの しるし)
+constexpr int kTrainerHidane = 14;   // ひだねを ぬすんだ まがつしゅう
+
+// しるし (てちょうに ならぶ じゅん)
+struct BadgeDef {
+    int trainer;      // この ひとに かつと もらえる
+    const char* name; // みじかい なまえ (てちょう)
+    Type type;
+};
+const std::vector<BadgeDef>& badges();
+int badgeCount(const GameState& g);
 
 enum class PropKind { Sign, Mailbox, Hidden, Stall };  // Hidden = 絵はなく しらべられるだけ
 struct PropDef {
