@@ -1,0 +1,110 @@
+#include "../../core/cart_registry.h"
+#include "../../core/console.h"
+#include "art.h"
+#include <sstream>
+namespace uri::sky {
+namespace {
+const Song track{156,true,{
+    "@1 v5 q5 o5 l8 e g b r e g a b | >c4 <b a g e d4 | a c e g a4 g e | d b a g f+ d b4",
+    "@5 v8 q6 o2 l8 [e e b e]2 [c c g c]2 [a a e a]2 [b b f+ b]2",
+    "v5 l8 [k h s h k k s h]4"}};
+constexpr auto key="sky.best";
+class Play final:public Scene {
+    Flight g;
+    bool title=true,paused=false;
+    int t=0,best=0,wait=0;
+    void enter(Console& c) override {
+        std::istringstream file(c.loadData(key));
+        if(!(file>>best) || best<0) best=0;
+        c.audio().playMusic(&track);
+    }
+    void update(Console& c) override {
+        auto& in=c.input(); auto& a=c.audio();
+        if(!paused) ++t;
+        if(title) {
+            if(in.pressed(kA|kStart)) { title=false; g={}; a.play(sfx::confirm()); }
+            return;
+        }
+        if(g.phase!=Flying) {
+            if(wait) {
+                --wait;
+                for(auto& p:g.sparks) { p.x+=p.u; p.y+=p.v; --p.life; }
+                std::erase_if(g.sparks,[](auto& p){return !p.life;});
+                return;
+            }
+            if(in.pressed(kA|kStart)) {
+                if(g.phase==Victory) g.next(); else g={};
+                a.playMusic(&track);
+            } else if(in.pressed(kB)) { title=true; a.playMusic(&track); }
+            return;
+        }
+        if(in.pressed(kStart)) {
+            paused=!paused;
+            if(paused) a.stopMusic(); else a.playMusic(&track);
+            return;
+        }
+        if(paused) {
+            if(in.pressed(kB)) { paused=false; title=true; a.playMusic(&track); }
+            return;
+        }
+        g.step(in);
+        if(g.fired) a.play({{0,{0,890,235,.055f,.075f,Wave::Pulse12}}});
+        if(g.destroyed || g.hit || g.blast==34)
+            a.play({{0,{2,2500,88,g.hit||g.blast==34?.45f:.16f,.34f,Wave::Noise}}});
+        if(g.near) a.play({{0,{1,870,1550,.08f,.19f,Wave::Pulse25}}});
+        if(g.tick==Flight::alarm) a.play({{0,{1,230,660,.5f,.25f}},{33,{1,230,660,.5f,.25f}}});
+        if(g.phase!=Flying) {
+            wait=40; a.stopMusic();
+            if(g.phase==Lost) a.play(sfx::buzz());
+            else a.play({{0,{1,523}},{6,{1,659}},{6,{1,784}},{6,{1,1046,0,.45f}}});
+            if(g.score>best) { best=g.score; c.saveData(key,std::to_string(best)); }
+        }
+    }
+    void draw(Console&,Screen& s) override {
+        skyfield(s,t,title?2:g.stage);
+        if(title) {
+            mid(s,21,"- ORBITAL DEFENSE -",ice);
+            mid(s,44,"SKY",white,4);
+            mid(s,80,"BREAKER",gold,3);
+            fighter(s,120,145+int(4*std::sin(t*.08f)),t,4);
+            for(int d:{-1,1}) {
+                fighter(s,120+d*75,167,t,2);
+                s.vline(120+d*75,110+t%15,30,ice);
+            }
+            s.roundRect(13,202,214,76,ink,blue);
+            mid(s,211,"A  スタート",t%64<48?gold:white,2);
+            mid(s,236,"オートれんしゃ  A ながおし しゅうちゅう",white);
+            mid(s,249,"B  ブレイク   かすめてチャージ",ice);
+            mid(s,263,"BEST  "+std::to_string(best),gold);
+            return;
+        }
+        render(s,g,t);
+        if(paused || (g.phase!=Flying && wait<23)) {
+            s.roundRect(17,94,206,100,ink,ice);
+            mid(s,106,paused?"PAUSE":g.phase==Lost?"GAME OVER":g.phase==Complete?"ALL CLEAR":"STAGE CLEAR",gold,2);
+            mid(s,136,"SCORE  "+std::to_string(g.score),white);
+            if(!wait) mid(s,157,paused?"START つづける":g.phase==Victory?"A つぎへ":"A リトライ",ice);
+            mid(s,174,"B タイトル",white);
+        }
+    }
+};
+class Cart final:public Cartridge {
+    std::string_view title() const override { return "SKY BREAKER"; }
+    std::string_view description() const override { return "たてシューティング\nA:きどう"; }
+    const Sprite& label() const override {
+        static const Sprite art=[]{
+            Sprite img{26,13,std::vector<Color>(26*13,ink)};
+            for(int y=0;y<13;y++) for(int x=0;x<26;x++) {
+                auto c=x>=3&&x<24?jet.at(x-3,y+1):kClear;
+                img.px[y*26+x]=c!=kClear?c:(x+2*y)%13==0?gold:y>9?purple:ink;
+            }
+            return img;
+        }();
+        return art;
+    }
+    std::unique_ptr<Scene> boot() override { return std::make_unique<Play>(); }
+};
+std::unique_ptr<Cartridge> make(){return std::make_unique<Cart>();}
+URI_REGISTER_CARTRIDGE(50,"sky",make);
+}
+}
