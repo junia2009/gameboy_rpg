@@ -23,6 +23,7 @@ enum class Action : int {
     Supply,         // おばば: やすませて、おだんごと やくそうを わけてくれる
     Shop,           // だんごや: かいものを する
     Box,            // おやしろ: ちびがみを あずける / つれていく / にがす
+    Ending,         // エンディングへ
 };
 
 struct Talk {
@@ -75,6 +76,10 @@ constexpr int kTrainerYodomi = 57;   // まがつしゅう かんぶの ヨド�
 constexpr int kTrainerYoi = 62;      // つきよみの ヨイ (よるの しるし)
 constexpr int kTrainerMinamo4 = 65;  // あさひの みやの ミナモ (65〜67)
 constexpr int kTrainerAsahi = 70;    // みこの アサヒ (ひかりの しるし)
+constexpr int kTrainerYasomaga = 75; // まがつしゅうの かしら ヤソマガ
+constexpr int kTrainerMinamo5 = 76;  // たかまがはらの ミナモ (76〜78)
+constexpr int kLegendBit = 200;      // でんせつ: kLegendBit + (かぐつち 0 … おおくに 11)
+constexpr int kLegendAmateru = kLegendBit + 8;
 constexpr int kTrainerMinamo2 = 21;  // かみなり とうげの ミナモ (21〜23: あいての さいしょの ちびがみ べつ)
 
 // しるし (てちょうに ならぶ じゅん)
@@ -92,6 +97,17 @@ struct PropDef {
     PropKind kind;
     TalkFn read;
 };
+
+// その ばに いる でんせつの ちびがみ (はなしかけると しょうぶ。かつか なかまに すると beaten[bit])
+struct LegendDef {
+    int x, y;
+    SpeciesId species;
+    int level;
+    int bit;          // 200〜
+    TalkFn talk;      // しょうぶの まえの ことば
+    ShowFn show = nullptr;
+};
+constexpr int kClearBit = 199;  // エンディングを みた
 
 struct BuildingDef {
     int x, y, w, h;
@@ -146,6 +162,7 @@ struct MapDef {
     std::vector<WarpDef> warps;
     std::vector<TriggerDef> triggers;
     std::vector<Encounter> encounters;
+    std::vector<LegendDef> legends;
 
     int w() const { return static_cast<int>(rows.empty() ? 0 : rows[0].size()); }
     int h() const { return static_cast<int>(rows.size()); }

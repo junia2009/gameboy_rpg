@@ -559,6 +559,32 @@ const SpeciesDef& speciesDef(SpeciesId s) {
          {{1, M::Tackle}, {1, M::Curl}, {6, M::Leer}, {12, M::Roll}, {18, M::Aun}}, S::Sainokami, 30},
         {"さえのかみ", Type::Normal, 80, 65, 95, 45, 160, "むらの いりぐちで\\nわるい ものを ふせぐ。",
          {{1, M::Tackle}, {1, M::Curl}, {6, M::Leer}, {12, M::Roll}, {18, M::Aun}, {30, M::Tsubute}, {38, M::Shishimai}}},
+
+        // ---- でんせつの かみさま
+        {"かぐつち", Type::Fire, 105, 120, 90, 100, 320, "すべての ひの はじまり。\\nふれる ものを みな もやす。",
+         {{1, M::Ember}, {1, M::Leer}, {20, M::Fireball}, {40, M::Kitsunebi}, {55, M::Homura}, {65, M::Tatari}}},
+        {"わたつみ", Type::Water, 115, 95, 110, 90, 320, "うみの すべてを おさめる。\\nしずかな めで しおを よむ。",
+         {{1, M::WaterGun}, {1, M::Curl}, {20, M::WaterPulse}, {40, M::Ooame}, {55, M::Mizubashira}, {65, M::Takiotoshi}}},
+        {"くくのち", Type::Grass, 120, 95, 115, 80, 320, "すべての きの おや。\\nいきが もりを そだてる。",
+         {{1, M::LeafCutter}, {1, M::Growl}, {20, M::VineWhip}, {40, M::Konohamai}, {55, M::MoriNoIbuki}, {65, M::Hanafubuki}}},
+        {"おおやまつ", Type::Earth, 130, 110, 120, 60, 330, "やま そのもの。\\nねがえりで ちずが かわる。",
+         {{1, M::MudSlap}, {1, M::Curl}, {20, M::Tsubute}, {40, M::Roll}, {55, M::Jinari}, {65, M::Shishimai}}},
+        {"ふうじ", Type::Wind, 95, 110, 85, 125, 320, "かたの ふくろから\\nおおかぜを だす。",
+         {{1, M::Gust}, {1, M::Leer}, {20, M::Habataki}, {40, M::Kazakiri}, {55, M::Tengukaze}, {65, M::Moushin}}},
+        {"らいじ", Type::Thunder, 95, 120, 85, 115, 320, "たいこを たたいて\\nかみなりを よぶ。",
+         {{1, M::Gorogoro}, {1, M::Leer}, {20, M::Inabikari}, {40, M::Habataki}, {55, M::Raimei}, {65, M::Moushin}}},
+        {"しらひめ", Type::Snow, 105, 100, 100, 105, 320, "ふゆを つれてくる。\\nこころは あたたかい。",
+         {{1, M::Yukidama}, {1, M::Growl}, {20, M::Arare}, {40, M::Tsurara}, {55, M::Fubuki}, {65, M::Kaguramai}}},
+        {"かなやま", Type::Metal, 110, 115, 125, 65, 320, "ちの そこの てつや きんを\\nそだてる。",
+         {{1, M::Kanazuchi}, {1, M::Curl}, {20, M::Tachikaze}, {40, M::Kagamigaeshi}, {55, M::Tamahagane}, {65, M::Jinari}}},
+        {"あまてる", Type::Light, 115, 120, 105, 110, 360, "おひさまの かみ。\\nかくれると せかいが よるに。",
+         {{1, M::Hotarubi}, {1, M::Growl}, {20, M::Hikarinoya}, {40, M::Hatsuhi}, {55, M::Kaguramai}, {65, M::Goraikou}}},
+        {"つくよ", Type::Night, 105, 115, 95, 120, 340, "よると こよみを\\nつかさどる。",
+         {{1, M::Tsukikage}, {1, M::Leer}, {20, M::Yamiuchi}, {40, M::Mochitsuki}, {55, M::Hoshifuri}, {65, M::Tatari}}},
+        {"よもつ", Type::Spirit, 110, 120, 100, 100, 340, "あのよと このよの\\nさかいを まもる。",
+         {{1, M::Hyudoro}, {1, M::Leer}, {20, M::Onimen}, {40, M::Bakebake}, {55, M::Tatari}, {65, M::Yamiuchi}}},
+        {"おおくに", Type::Normal, 125, 110, 110, 100, 360, "ひとと ちびがみの えんを\\nむすぶ。 うさぎに やさしい。",
+         {{1, M::Tackle}, {1, M::Oideoide}, {20, M::Aun}, {40, M::Mochitsuki}, {55, M::Shishimai}, {65, M::Hatsuhi}}},
     };
     static_assert(std::size(defs) == static_cast<size_t>(SpeciesId::Count));
     return defs[static_cast<int>(s)];
@@ -610,7 +636,8 @@ int zukanNo(SpeciesId s) {
                              173, 174, 164, 165, 70,  71,  72,  77,  78,  79,  80,  40,  41,  42,  43,  44,  125, 126,
                              93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 30, 31, 129, 130, 131,
                              133, 134, 139, 145, 146, 14, 15, 140, 141, 142, 150, 151, 153, 154, 152, 155,
-                             123, 124, 132, 25, 26, 27, 28, 29, 32, 33, 47, 48, 64, 166, 167};
+                             123, 124, 132, 25, 26, 27, 28, 29, 32, 33, 47, 48, 64, 166, 167,
+                             177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188};
     static_assert(std::size(no) == static_cast<size_t>(SpeciesId::Count));
     return no[static_cast<int>(s)];
 }

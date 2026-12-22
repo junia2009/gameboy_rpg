@@ -61,7 +61,8 @@ struct Actor {
 
 enum class Mode { Walk, Talk, Menu, Card, Party, Zukan, Box, Bag, Shop, Warp, Exclaim, Spotted, Choose, Sleep, Encounter };
 enum class After {
-    None, PushBack, AskReport, AskQuit, Quit, DoAction, ConfirmStarter, StartRival, AfterRival, StartTrainer
+    None, PushBack, AskReport, AskQuit, Quit, DoAction, ConfirmStarter, StartRival, AfterRival, StartTrainer,
+    StartLegend
 };
 
 const char* const kMenuItems[] = {"なかま", "バッグ", "ずかん", "{N}", "レポート", "おわる", "とじる"};
@@ -175,6 +176,8 @@ public:
             if (map_->props[i].kind != PropKind::Hidden)
                 items.push_back({map_->props[i].y * kTile, 0, 1, static_cast<int>(i)});
         for (size_t i = 0; i < npcs_.size(); ++i) items.push_back({npcs_[i].py(), 1, 2, static_cast<int>(i)});
+        for (size_t i = 0; i < map_->legends.size(); ++i)
+            if (legendHere(map_->legends[i])) items.push_back({map_->legends[i].y * kTile, 1, 4, static_cast<int>(i)});
         items.push_back({player_.py(), 2, 3, 0});
         std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
             return a.baseY != b.baseY ? a.baseY < b.baseY : a.order < b.order;
@@ -195,6 +198,19 @@ public:
                     break;
                 }
                 case 2: drawActor(s, npcs_[static_cast<size_t>(it.index)], camX, camY); break;
+                case 4: {
+                    const auto& L = map_->legends[static_cast<size_t>(it.index)];
+                    const int bob = static_cast<int>(std::lround(2 * std::sin(frame_ * 0.06)));
+                    const int lx = L.x * kTile - camX - 8, ly = L.y * kTile - camY - 16 + bob;
+                    // ひかりの わ
+                    for (int k = 0; k < 8; ++k) {
+                        const double a = frame_ * 0.04 + k * 0.785;
+                        s.fillRect(lx + 16 + static_cast<int>(18 * std::cos(a)), ly + 18 + static_cast<int>(8 * std::sin(a)), 2, 2,
+                                   hex(0xFFF0A0));
+                    }
+                    drawChibi(s, L.species, lx, ly, 1);
+                    break;
+                }
                 case 3:
                     drawActor(s, player_, camX, camY);
                     // くさむらに いると 足もとが かくれる
@@ -294,6 +310,8 @@ private:
         }
         for (const auto& t : map_->toriis)
             if (y == t.y + 2 && (x == t.x || x == t.x + 2)) return true;
+        for (const auto& L : map_->legends)
+            if (L.x == x && L.y == y && legendHere(L)) return true;
         for (const auto& p : map_->props)
             if (p.x == x && p.y == y) return true;
         auto occupies = [&](const Actor& a) {
@@ -552,6 +570,18 @@ private:
                 return true;
             }
         }
+        for (size_t i = 0; i < map_->legends.size(); ++i) {
+            const auto& L = map_->legends[i];
+            if (L.x == fx && L.y == fy && legendHere(L)) {
+                if (!g_.partyAlive()) { openTalk({"…いまは ちかづかない ほうが\nよさそうだ。"}); return true; }
+                c.audio().play(cry(L.species));
+                Talk t = L.talk(g_);
+                openTalk(t.lines);
+                pendingLegend_ = static_cast<int>(i);
+                after_ = After::StartLegend;
+                return true;
+            }
+        }
         for (const auto& pr : map_->props) {
             if (pr.x == fx && pr.y == fy) {
                 // かんばんは 下から (正面から) しか よめない
@@ -661,6 +691,14 @@ private:
                 break;
             }
             case After::AfterRival: break;
+            case After::StartLegend: {
+                const auto& L = map_->legends[static_cast<size_t>(pendingLegend_)];
+                BattleSetup b;
+                b.enemies = {makeChibi(L.species, L.level)};
+                b.legendBit = L.bit;
+                startBattle(c, b);
+                break;
+            }
             case After::StartTrainer: {
                 const TrainerDef& t = trainerDef(pendingTrainer_);
                 BattleSetup b;
@@ -715,6 +753,10 @@ private:
             case Action::ChooseStarter:
                 mode_ = Mode::Choose;
                 chooseSel_ = 0;
+                break;
+            case Action::Ending:
+                c.audio().stopMusic();
+                c.goTo(makeEnding(g_), 3);
                 break;
         }
     }
@@ -1499,6 +1541,10 @@ private:
     bool showBanner_;
     FieldEvent event_ = FieldEvent::None;
     Action pendingAction_ = Action::None;
+    int pendingLegend_ = -1;
+    bool legendHere(const LegendDef& L) const {
+        return !g_.beat(L.bit) && (!L.show || L.show(g_));
+    }
     bool askedLast_ = false;
     BattleSetup pendingBattle_;
     int spotT_ = 0, pendingTrainer_ = 0;

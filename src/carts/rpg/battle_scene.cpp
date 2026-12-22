@@ -872,6 +872,8 @@ private:
             g.dir = Dir::Up;
             ev = FieldEvent::Blackout;
         }
+        if (setup_.legendBit >= 0 && (result_ == Result::Won || result_ == Result::Caught))
+            g.beaten.set(static_cast<size_t>(setup_.legendBit));
         // レベルが あがって しんかできる ちびがみ (まけて やしろに もどる ときは しない)
         std::vector<int> evo;
         if (ev != FieldEvent::Blackout)

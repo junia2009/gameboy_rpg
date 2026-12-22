@@ -66,6 +66,7 @@ enum class SpeciesId : int {
     Yukinko, Yukiwarashi, Shirayuki, Tsuraran, Hyouka, Yukidarukko, Kamakura, Yukiusa, Shirousagi, Hakutogami, Shimobashira, Yukimushi, Chibimizuchi, Mizuchi, Pokapo, Hinatan, Ohisamaru,
     Tsukiusa, Tsukinousagi, Tsukimidan, Bakukko, Yumekui, Mukaebi, Okuribi, Hoshikuzu, Kiraboshi, Mikaboshi, Karakasakko, Karakasamaru, Hirahira, Ittanmomen, Bakezouri, Nopperan,
     Asahikko, Goraikou, Daikichi, Shitoshito, Zanza, Takaokami, Kamekko, Shiotsuchi, Tsurubekko, Idogami, Matsubokkun, Kadomatsu, Tsuchikoro, Michibata, Sainokami,
+    Kagutsuchi, Watatsumi, Kukunochi, Ooyamatsu, Fuuji, Raiji, Shirahime, Kanayama, Amateru, Tsukuyo, Yomotsu, Ookuni,
     Count
 };
 struct LearnEntry {

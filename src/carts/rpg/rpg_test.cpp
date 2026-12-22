@@ -930,6 +930,81 @@ void run(Context& ctx) {
         ctx.play({{0, 0, 10, "u4_kawase"}});
     }
 
+    // --- だい8しょう: たかまの かけはし → いわやどの ヤソマガ → あまてる → ミナモ さいご → エンディング ---
+    {
+        GameState g;
+        g.name = "ウリ";
+        g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+        g.own(SpeciesId::Honoko);
+        g.party = {makeChibi(SpeciesId::Mikaboshi, 80), makeChibi(SpeciesId::Ukanobi, 80), makeChibi(SpeciesId::Narukami, 80),
+                   makeChibi(SpeciesId::Mizuhame, 80), makeChibi(SpeciesId::Ootengu, 80), makeChibi(SpeciesId::Iwanagame, 80)};
+        for (int i = 0; i <= kTrainerAsahi; ++i) g.beaten.set(static_cast<size_t>(i));
+        auto at = [&](MapId m, int x, int y, Dir d) {
+            GameState t = g;
+            t.map = m;
+            t.x = x;
+            t.y = y;
+            t.dir = d;
+            ctx.console.goTo(makeField(t, false), 1);
+            ctx.play({{0, 0, 40, nullptr}});
+        };
+        auto fight = [&](const char* name) {
+            for (int i = 0; i < 24 && !inBattle(ctx); ++i) ctx.play({{kA, 2, 50, nullptr}});
+            ctx.play({{0, 0, 120, nullptr}});
+            if (!inBattle(ctx)) {
+                ctx.fail(std::string(name) + ": battle did not start");
+                return;
+            }
+            for (int i = 0; i < 200 && inBattle(ctx); ++i) ctx.play({{static_cast<uint16_t>((i % 6 == 5) ? kB : kA), 2, 50, nullptr}});
+            if (inBattle(ctx)) ctx.fail(std::string(name) + ": battle did not end");
+            ctx.play({{0, 0, 60, nullptr}});
+        };
+        auto trial = [&](MapId m, const char* p) {
+            at(m, 4, 6, Dir::Up);
+            ctx.play({{0, 0, 10, (std::string(p) + "_trial").c_str()}, {kUp, 16, 40, nullptr}});
+            fight("trial1");
+            ctx.play(Context::spamA(3, 50, nullptr));
+            ctx.play({{kUp, 16, 10, nullptr}, {kUp, 16, 40, nullptr}});
+            fight("trial2");
+            ctx.play(Context::spamA(3, 50, nullptr));
+            ctx.play({{kUp, 2, 20, nullptr}, {kA, 2, 60, nullptr}});
+            fight("leader");
+            ctx.play({{0, 0, 60, (std::string(p) + "_leader_after").c_str()}});
+            for (int i = 0; i < 12; ++i) ctx.play({{kB, 2, 40, nullptr}});
+        };
+        (void)trial;
+        if (std::string_view(trainerDef(kTrainerYasomaga).name) != "まがつしゅうの かしら ヤソマガ") ctx.fail("yasomaga id");
+        if (std::string_view(trainerDef(kTrainerMinamo5 + 2).name) != "ミナモ") ctx.fail("minamo5 id");
+        if (badgeCount(g) != 8) ctx.fail("badges != 8");
+        at(MapId::Asahi, 12, 4, Dir::Up);
+        ctx.play({{kUp, 64, 100, "v0_kakehashi"}});
+        at(MapId::Kakehashi, 9, 15, Dir::Up);
+        ctx.play({{0, 0, 10, "v1_kakehashi_mid"}});
+        for (int i = 71; i <= 74; ++i) g.beaten.set(static_cast<size_t>(i));
+        at(MapId::Iwayado, 10, 6, Dir::Up);
+        ctx.play({{0, 0, 10, "v2_iwayado"}, {kUp, 16, 40, nullptr}});
+        fight("yasomaga");
+        ctx.play(Context::spamA(6, 50, "v3_after_yasomaga"));
+        g.beaten.set(static_cast<size_t>(kTrainerYasomaga));
+        at(MapId::Iwayado, 10, 4, Dir::Up);
+        ctx.play({{0, 0, 30, "v4_amateru"}});
+        fight("amateru");
+        ctx.play({{0, 0, 30, "v5_after_amateru"}});
+        g.beaten.set(static_cast<size_t>(kLegendAmateru));
+        at(MapId::Iwayado, 10, 2, Dir::Up);
+        ctx.play({{kUp, 32, 100, "v6_takama"}});
+        at(MapId::Takama, 12, 17, Dir::Up);
+        ctx.play({{kUp, 16, 40, nullptr}});
+        fight("minamo5");
+        ctx.play(Context::spamA(6, 50, "v7_after_minamo5"));
+        ctx.play({{kUp, 64, 60, nullptr}, {kUp, 64, 60, nullptr}});
+        ctx.play({{kUp, 64, 60, nullptr}, {kUp, 64, 60, nullptr}, {kUp, 2, 30, "v8_sakaki"}});
+        ctx.play(Context::spamA(4, 60, nullptr));
+        ctx.play({{0, 0, 200, "v9_ending"}});
+        ctx.play(Context::spamA(8, 60, nullptr));
+        ctx.play({{kA, 400, 10, "va_credits"}, {kA, 400, 10, nullptr}, {0, 0, 200, "vb_owari"}, {kA, 2, 200, "vc_home"}});
+    }
+
     // --- ちびがみの おやしろ (3かしょ おなじ みため) ---
     {
         GameState g;

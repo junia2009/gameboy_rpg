@@ -2883,6 +2883,193 @@ def sainokami():
     cv.rect(9, 25, 10, 29, "c"), cv.rect(21, 25, 22, 29, "c")
     return entry("sainokami", PINE, "c=f a=e 7=e b=e", cv)
 
+
+# ================================================================ でんせつの かみさま (177〜188)
+LEG = {"1": "281828", "2": "F06030", "3": "C03820", "4": "FFB060", "5": "F8E060", "6": "FFFFF0", "7": "281828",
+       "8": "FFFFFF", "9": "F8A0B8", "a": "4880D0", "b": "2850A0", "c": "90C8F8", "d": "48A048", "e": "2C7030",
+       "f": "A0D870"}
+LEG2 = {"1": "281828", "2": "B08048", "3": "7A5530", "4": "D8B080", "5": "E8E8F0", "6": "B8B8C8", "7": "281828",
+        "8": "FFFFFF", "9": "F8A0B8", "a": "60C0A0", "b": "E0C040", "c": "8858C8", "d": "5838A0", "e": "C8A0F0",
+        "f": "E03838"}
+
+
+def kagutsuchi():
+    cv = Canvas()
+    for k, (x, y) in enumerate(((6, 6), (12, 1), (20, 0), (26, 5), (3, 14), (29, 13))):
+        cv.poly([(x - 3, y + 10), (x, y), (x + 3, y + 10)], "2" if k % 2 else "5")
+    cv.ell(16, 18, 12, 11, "2", shade="3", light="4")
+    cv.poly([(4, 31), (16, 22), (28, 31)], "3")
+    cv.outline()
+    cv.ell(16, 18, 6, 5, "5")
+    cv.line(9, 13, 13, 15, "1"), cv.line(23, 13, 19, 15, "1")
+    cv.rect(11, 15, 13, 16, "7"), cv.rect(19, 15, 21, 16, "7")
+    cv.rect(14, 21, 18, 22, "3")
+    return entry("kagutsuchi", LEG, "7=2 5=2", cv)
+
+
+def watatsumi():
+    cv = Canvas()
+    cv.ell(16, 30, 16, 3, "c")
+    for x, y in ((25, 25), (28, 18), (26, 11)):
+        cv.ell(x, y, 4, 4, "a", shade="b")
+    cv.ell(14, 20, 10, 9, "a", shade="b", light="c")
+    cv.ell(14, 9, 8, 7, "a", shade="b", light="c")
+    cv.poly([(6, 4), (3, 0), (9, 3)], "5"), cv.poly([(22, 4), (25, 0), (19, 3)], "5")
+    cv.outline()
+    cv.ell(14, 22, 5, 5, "6")
+    cv.line(4, 12, 0, 16, "6"), cv.line(24, 12, 28, 16, "6")
+    cv.rect(10, 8, 11, 9, "7"), cv.rect(17, 8, 18, 9, "7")
+    return entry("watatsumi", LEG, "7=a", cv)
+
+
+def kukunochi():
+    cv = Canvas()
+    cv.rect(13, 18, 19, 31, "3")
+    cv.poly([(13, 31), (8, 31), (13, 26)], "3"), cv.poly([(19, 31), (24, 31), (19, 26)], "3")
+    for x, y, r in ((16, 9, 10), (6, 14, 6), (26, 14, 6), (16, 3, 6)):
+        cv.ell(x, y, r, r * 0.85, "d", shade="e", light="f")
+    cv.outline()
+    cv.ell(16, 22, 4, 3, "4")
+    cv.rect(14, 21, 14, 22, "7"), cv.rect(18, 21, 18, 22, "7")
+    for x, y in ((9, 8), (22, 6), (14, 13)):
+        cv.ell(x, y, 1.5, 1.5, "9")
+    return entry("kukunochi", LEG, "7=3 4=3 9=d", cv)
+
+
+def ooyamatsu():
+    cv = Canvas()
+    cv.poly([(0, 31), (11, 6), (16, 10), (21, 3), (31, 31)], "3")
+    cv.poly([(21, 3), (31, 31), (21, 31)], "1")
+    cv.poly([(8, 13), (11, 6), (14, 9), (16, 10), (19, 6), (21, 3), (24, 11), (19, 13), (13, 13)], "6")
+    cv.outline()
+    cv.face(11, 20, 0, blush=False)
+    cv.line(9, 17, 13, 18, "7"), cv.line(22, 17, 18, 18, "7")
+    cv.ell(6, 28, 3, 2, "d"), cv.ell(26, 27, 3, 2, "d")
+    return entry("ooyamatsu", LEG, "7=3 8=3", cv)
+
+
+def fuuji():
+    cv = Canvas()
+    cv.ell(16, 6, 15, 5, "6", shade="c")                                   # かぜの ふくろ
+    cv.ell(16, 20, 9, 9, "a", shade="b", light="c")
+    cv.poly([(10, 11), (8, 5), (13, 10)], "6")
+    cv.ell(16, 30, 12, 3, "6")
+    cv.outline()
+    cv.line(24, 18, 31, 15, "c"), cv.line(25, 21, 31, 21, "c"), cv.line(24, 24, 30, 27, "c")
+    cv.line(11, 15, 14, 17, "1"), cv.line(21, 15, 18, 17, "1")
+    cv.rect(12, 17, 13, 18, "7"), cv.rect(19, 17, 20, 18, "7")
+    cv.rect(14, 23, 18, 23, "1")
+    return entry("fuuji", LEG, "7=a 6=a:0-12", cv)
+
+
+def raiji():
+    cv = Canvas()
+    for k in range(6):
+        a = math.pi + k * math.pi / 5
+        cv.ell(16 + 14 * math.cos(a), 14 + 12 * math.sin(a), 3, 3, "3", shade="1", light="2")   # たいこの わ
+    cv.ell(16, 20, 9, 9, "5", shade="b", light="6")
+    cv.poly([(10, 11), (8, 5), (13, 10)], "6"), cv.poly([(22, 11), (24, 5), (19, 10)], "6")
+    cv.ell(16, 30, 12, 3, "6")
+    cv.outline()
+    cv.line(11, 15, 14, 17, "1"), cv.line(21, 15, 18, 17, "1")
+    cv.rect(12, 17, 13, 18, "7"), cv.rect(19, 17, 20, 18, "7")
+    cv.rect(13, 22, 19, 24, "1"), cv.rect(14, 22, 18, 22, "8")
+    return entry("raiji", LEG, "7=5 2=5 3=5", cv)
+
+
+def shirahime():
+    cv = Canvas()
+    cv.poly([(6, 31), (12, 14), (20, 14), (26, 31)], "6")
+    cv.poly([(16, 14), (20, 14), (26, 31), (16, 31)], "c")
+    cv.ell(16, 10, 6, 6, "6")
+    cv.ell(16, 7, 8, 5, "c")
+    cv.rect(8, 7, 9, 22, "c"), cv.rect(22, 7, 23, 22, "c")
+    cv.outline()
+    cv.ell(16, 11, 4.5, 4.5, "8")
+    cv.rect(13, 10, 14, 11, "7"), cv.rect(18, 10, 19, 11, "7")
+    cv.ell(12, 13, 1, 0.6, "9"), cv.ell(20, 13, 1, 0.6, "9")
+    for x, y in ((3, 6), (28, 4), (2, 20), (29, 24)):
+        cv.set(x, y, "6"), cv.set(x - 1, y, "c"), cv.set(x + 1, y, "c"), cv.set(x, y - 1, "c"), cv.set(x, y + 1, "c")
+    return entry("shirahime", LEG, "7=6 8=6 9=6", cv)
+
+
+def kanayama():
+    cv = Canvas()
+    cv.poly([(4, 31), (6, 14), (16, 8), (26, 14), (28, 31)], "6")
+    cv.poly([(16, 8), (26, 14), (28, 31), (16, 31)], "5")
+    cv.poly([(9, 8), (16, 0), (23, 8)], "b")
+    cv.outline()
+    for x, y in ((8, 24), (24, 26), (12, 28)):
+        cv.ell(x, y, 2, 1.5, "b")
+    cv.ell(16, 16, 6, 4, "1")
+    cv.rect(13, 15, 14, 16, "b"), cv.rect(18, 15, 19, 16, "b")
+    return entry("kanayama", LEG2, "6=5 b=5", cv)
+
+
+def amateru():
+    cv = Canvas()
+    for k in range(16):
+        a = k * math.pi / 8
+        r = 15 if k % 2 == 0 else 12
+        cv.poly([(16, 13), (16 + r * math.cos(a - 0.15), 13 + r * math.sin(a - 0.15)), (16 + r * math.cos(a + 0.15), 13 + r * math.sin(a + 0.15))], "5")
+    cv.poly([(7, 31), (11, 18), (21, 18), (25, 31)], "6")                  # ころも
+    cv.poly([(16, 18), (21, 18), (25, 31), (16, 31)], "4")
+    cv.ell(16, 12, 6.5, 6.5, "6")
+    cv.ell(16, 8, 7.5, 4, "1")                                              # かみ
+    cv.rect(9, 8, 10, 20, "1"), cv.rect(22, 8, 23, 20, "1")
+    cv.outline()
+    cv.ell(16, 3, 2, 2, "2")                                               # たま
+    cv.rect(13, 12, 14, 13, "7"), cv.rect(18, 12, 19, 13, "7")
+    cv.ell(12, 15, 1, 0.6, "9"), cv.ell(20, 15, 1, 0.6, "9")
+    cv.rect(15, 16, 17, 16, "3")
+    cv.rect(10, 23, 22, 24, "2")
+    return entry("amateru", LEG, "7=6 5=6 9=6", cv)
+
+
+def tsukuyo():
+    cv = Canvas()
+    cv.ell(16, 13, 15, 13, "5")
+    cv.ell(22, 9, 13, 12, ".")                                               # みかづき
+    cv.poly([(8, 31), (12, 19), (20, 19), (24, 31)], "d")
+    cv.poly([(16, 19), (20, 19), (24, 31), (16, 31)], "c")
+    cv.ell(16, 13, 6, 6, "5", shade="6")
+    cv.ell(16, 9, 7, 4, "e")
+    cv.rect(10, 9, 11, 20, "e"), cv.rect(21, 9, 22, 20, "e")
+    cv.outline()
+    cv.rect(13, 13, 14, 13, "7"), cv.rect(18, 13, 19, 13, "7")              # ねむそうな め
+    cv.rect(15, 17, 17, 17, "d")
+    return entry("tsukuyo", LEG2, "7=5 5=5", cv)
+
+
+def yomotsu():
+    cv = Canvas()
+    cv.poly([(3, 31), (8, 8), (16, 2), (24, 8), (29, 31)], "d")
+    cv.poly([(16, 2), (24, 8), (29, 31), (16, 31)], "1")
+    cv.ell(16, 14, 6, 7, "5", shade="6")
+    cv.outline()
+    cv.rect(12, 13, 14, 14, "f"), cv.rect(18, 13, 20, 14, "f")
+    cv.line(13, 19, 19, 19, "6")
+    for x, y in ((5, 26), (27, 24), (8, 18), (25, 15)):
+        cv.ell(x, y, 2, 2.5, "e")
+    return entry("yomotsu", LEG2, "7=d 5=d f=d", cv)
+
+
+def ookuni():
+    cv = Canvas()
+    cv.ell(6, 26, 4, 4, "5", shade="6")                                   # しろうさぎ
+    cv.ell(4, 20, 1.2, 3.5, "5"), cv.ell(7, 20, 1.2, 3.5, "5")
+    cv.poly([(10, 31), (13, 16), (21, 16), (26, 31)], "2")
+    cv.ell(18, 26, 10, 5, "4")                                             # おおきな ふくろ
+    cv.ell(18, 11, 6, 6, "4")
+    cv.ell(18, 6, 7, 3, "1")
+    cv.ell(12, 11, 2, 3, "1"), cv.ell(24, 11, 2, 3, "1")
+    cv.outline()
+    cv.rect(15, 11, 16, 12, "7"), cv.rect(20, 11, 21, 12, "7")
+    cv.ell(14, 14, 1, 0.6, "9"), cv.ell(22, 14, 1, 0.6, "9")
+    cv.rect(17, 15, 19, 15, "3")
+    cv.set(5, 25, "7"), cv.set(8, 25, "7")
+    return entry("ookuni", LEG2, "7=4 9=4", cv)
+
 # じゅんばんが SpeciesId の じゅんばん (assets/chibigami.txt の あと)
 ALL = [homurako, ukanobi, mikumaru, mizuhame, kodamaru, himorogi, kagamimochi, toshigami, fukurasuzu, kashiwamori,
        moguradon, haniyasu,
@@ -2905,7 +3092,9 @@ ALL = [homurako, ukanobi, mikumaru, mizuhame, kodamaru, himorogi, kagamimochi, t
        tsukiusa, tsukinousagi, tsukimidan, bakukko, yumekui, mukaebi, okuribi, hoshikuzu, kiraboshi, mikaboshi,
        karakasakko, karakasamaru, hirahira, ittanmomen, bakezouri, nopperan,
        asahikko, goraikou, daikichi, shitoshito, zanza, takaokami, kamekko, shiotsuchi, tsurubekko, idogami,
-       matsubokkun, kadomatsu, tsuchikoro, michibata, sainokami]
+       matsubokkun, kadomatsu, tsuchikoro, michibata, sainokami,
+       kagutsuchi, watatsumi, kukunochi, ooyamatsu, fuuji, raiji, shirahime, kanayama, amateru, tsukuyo, yomotsu,
+       ookuni]
 
 if __name__ == "__main__":
     head = "# shape_chibigami.py が つくった ファイル。手で なおしても いいが、つくりなおすと きえる。\n"

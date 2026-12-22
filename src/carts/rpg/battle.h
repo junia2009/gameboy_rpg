@@ -24,6 +24,7 @@ struct BattleSetup {
     std::string loseLine;             // あいてが まけたときの ひとこと
     int reward = 0;                   // かったら もらえる もん
     std::string prizeLine;            // かったら でる「○○を もらった！」 (しるし)
+    int legendBit = -1;               // でんせつの ちびがみ (かつか なかまに すると beaten に きろく)
 };
 
 std::unique_ptr<Scene> makeBattle(const GameState& g, BattleSetup setup);

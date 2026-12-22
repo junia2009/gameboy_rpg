@@ -1493,6 +1493,11 @@ Talk talkAsahiPriest(GameState& g) {
 Talk talkAsahiKid(GameState&) {
     return {"アサヒさまの ひかりの ちびがみは\nよると たまの わざが にがて だよ。", "おみくじ ひいたら だいきち だった！"};
 }
+Talk talkBridgeGuard(GameState& g) {
+    return {"たかまの かけはしは しるしを\n8つ もつ ものだけが わたれます。",
+            "いまの あなたの しるしは " + std::to_string(badgeCount(g)) + "つ…\nまだ おとおし できません。"};
+}
+bool showBridgeGuard(const GameState& g) { return badgeCount(g) < 8; }
 Talk readOmikuji(GameState&) { return {"おみくじが むすんで ある。", "…だいきち！ いい ことが ありそうだ。"}; }
 
 MapDef makeAsahi() {
@@ -1501,7 +1506,7 @@ MapDef makeAsahi() {
     m.indoor = false;
     m.border = 'T';
     m.rows = {
-        "TTTTTTTTTTTTTTTTTTTTTTTTTT",
+        "TTTTTTTTTTTT::TTTTTTTTTTTT",
         "TT..........::..........TT",
         "TT..........::..........TT",
         "TT.*........::........*.TT",
@@ -1543,6 +1548,8 @@ MapDef makeAsahi() {
         {16, 19, Dir::Down, Look::Merchant, false, talkMerchant},
         {20, 16, Dir::Left, Look::Farmer, false, talkAsahiPriest},
         {6, 24, Dir::Down, Look::Kid, true, talkAsahiKid},
+        {12, 1, Dir::Down, Look::Miko, false, talkBridgeGuard, showBridgeGuard},
+        {13, 1, Dir::Down, Look::Miko, false, talkBridgeGuard, showBridgeGuard},
     };
     m.props = {
         {11, 16, PropKind::Sign, readAsahiSign},
@@ -1556,6 +1563,8 @@ MapDef makeAsahi() {
     m.warps = {
         {0, 17, MapId::Tsukimi, 24, 11, Dir::Left},
         {0, 18, MapId::Tsukimi, 24, 12, Dir::Left},
+        {12, 0, MapId::Kakehashi, 9, 32, Dir::Up},
+        {13, 0, MapId::Kakehashi, 10, 32, Dir::Up},
     };
     m.encounters = {
         {SpeciesId::Asahikko, 50, 52, 35}, {SpeciesId::Daikichi, 50, 52, 20}, {SpeciesId::Hiyokko, 50, 52, 20},
@@ -1588,6 +1597,194 @@ MapDef makeLightTrial() {
     };
     m.props = {{3, 1, PropKind::Hidden, readSunMirror}, {4, 1, PropKind::Hidden, readSunMirror}, {5, 1, PropKind::Hidden, readSunMirror}};
     m.exits = {{4, 7, MapId::Asahi, 7, 7}};
+    return m;
+}
+
+// ---------------------------------------------------------------- だい8しょう: たかまの かけはし・あまの いわやど・たかまがはら
+Talk readKakehashiSign(GameState&) { return {"たかまの かけはし", "くもの うえの みち。\nおちないように きを つけて。"}; }
+
+MapDef makeKakehashi() {
+    MapDef m;
+    m.name = "たかまの かけはし";
+    m.indoor = false;
+    m.border = 'C';
+    m.rows = {
+        "CCCCCCCCCNNCCCCCCCCC",
+        "CCCCCNNNNNNNNNNCCCCC",
+        "CCCCCNNNNNNNNNNCCCCC",
+        "CCCCCNNNNNNNNNNCCCCC",
+        "CCCCCNNNNNNNNNNCCCCC",
+        "CCCCCCCCCAACCCCCCCCC",
+        "CCCCCCCCCAACCCCCCCCC",
+        "CCCCCCCCCAACCCCCCCCC",
+        "CCCCCCCNNNNNNNNNNCCC",
+        "CCCCCCCNNNNNNNNNNCCC",
+        "CCCCCCCNNNNNNNNNNCCC",
+        "CCCCCCCNNNNNNNNNNCCC",
+        "CCCCCCCNNNNNNNNNNCCC",
+        "CCCCCCCCCAACCCCCCCCC",
+        "CCCCCCCCCAACCCCCCCCC",
+        "CCCCCCCCCAACCCCCCCCC",
+        "CCCCCCCCCAACCCCCCCCC",
+        "CCCNNNNNNNNNNCCCCCCC",
+        "CCCNNNNNNNNNNCCCCCCC",
+        "CCCNNNNNNNNNNCCCCCCC",
+        "CCCNNNNNNNNNNCCCCCCC",
+        "CCCNNNNNNNNNNCCCCCCC",
+        "CCCCCCCCCAACCCCCCCCC",
+        "CCCCCCCCCAACCCCCCCCC",
+        "CCCCCCCCCAACCCCCCCCC",
+        "CCCCCCCCCAACCCCCCCCC",
+        "CCCCCNNNNNNNNNNCCCCC",
+        "CCCCCNNNNNNNNNNCCCCC",
+        "CCCCCNNNNNNNNNNCCCCC",
+        "CCCCCNNNNNNNNNNCCCCC",
+        "CCCCCNNNNNNNNNNCCCCC",
+        "CCCCCNNNNNNNNNNCCCCC",
+        "CCCCCCCCCAACCCCCCCCC",
+        "CCCCCCCCCAACCCCCCCCC",
+    };
+    m.npcs = {
+        {11, 28, Dir::Left, Look::Guard, false, talkTrainer, nullptr, 71},
+        {8, 19, Dir::Right, Look::Miko, false, talkTrainer, nullptr, 72},
+        {11, 10, Dir::Left, Look::Tengu, false, talkTrainer, nullptr, 73},
+        {8, 3, Dir::Right, Look::Yukionna, false, talkTrainer, nullptr, 74},
+    };
+    m.props = {{11, 32, PropKind::Sign, readKakehashiSign}};
+    m.warps = {
+        {9, 33, MapId::Asahi, 12, 1, Dir::Down},
+        {10, 33, MapId::Asahi, 13, 1, Dir::Down},
+        {9, 0, MapId::Iwayado, 10, 18, Dir::Up},
+        {10, 0, MapId::Iwayado, 11, 18, Dir::Up},
+    };
+    return m;
+}
+
+Talk readIwayado(GameState& g) {
+    if (g.beat(kLegendAmateru)) return {"あまの いわやどが ひらいて いる。", "なかから あたたかい ひかりが\nあふれて くる…"};
+    return {"あまの いわやど。", "おおきな いわで かたく\nとざされて いる…"};
+}
+Talk talkMukuroEnd(GameState&) {
+    return {"ムクロ「…ヤソマガさまを とめて くれ。」", "「おれたちは もう… ついて いけない。」"};
+}
+Talk talkYodomiEnd(GameState&) {
+    return {"ヨドミ「ヤソマガさまは ほんとうは\nやさしい ひと なの。」", "「どうか… すくって あげて。」"};
+}
+bool showYasomaga(const GameState& g) { return !g.beat(kTrainerYasomaga); }
+bool showAmateru(const GameState& g) { return g.beat(kTrainerYasomaga); }
+Talk talkAmateru(GameState&) {
+    return {"いわやどの おくから\nまばゆい ひかりが…", "あまてる「…よくぞ ここまで。\nそなたの ちからを みせて おくれ」"};
+}
+
+MapDef makeIwayado() {
+    MapDef m;
+    m.name = "あまの いわやど";
+    m.indoor = false;
+    m.border = 'R';
+    m.rows = {
+        "RRRRRRRRRRnRRRRRRRRRRR",
+        "RRRRRRRRRRnRRRRRRRRRRR",
+        "RRRRRRRRRRnRRRRRRRRRRR",
+        "RRRRRRRRRRnRRRRRRRRRRR",
+        "RRRRGGGGG:::GGGGGGRRRR",
+        "RRRRGGGGG:::GGGGGGRRRR",
+        "RRGGMGGGG:::GGGGGMGGRR",
+        "RRGGGGGGG:::GGGGGGGGRR",
+        "RRGGGGGGG:::GGGGGGGGRR",
+        "RRGGGGGGG:::GGGGGGGGRR",
+        "RRGGGGGGG:::GGGGGGGGRR",
+        "RRGGGGGGG:::GGGGGGGGRR",
+        "RRGGMGGGG:::GGGGGMGGRR",
+        "RRGGGGGGG:::GGGGGGGGRR",
+        "RRGGGGGGG:::GGGGGGGGRR",
+        "RRGGGGGGG:::GGGGGGGGRR",
+        "RRGGGGGGG:::GGGGGGGGRR",
+        "RRGGMGGGG:::GGGGGMGGRR",
+        "RRGGGGGGG:::GGGGGGGGRR",
+        "RRRRRRRRRRGGRRRRRRRRRR",
+    };
+    m.npcs = {
+        {10, 4, Dir::Down, Look::Yasomaga, false, talkTrainer, showYasomaga, kTrainerYasomaga},
+        {7, 9, Dir::Right, Look::Kanbu, false, talkMukuroEnd},
+        {14, 9, Dir::Left, Look::Kanbu, false, talkYodomiEnd},
+    };
+    m.props = {{9, 3, PropKind::Hidden, readIwayado}, {11, 3, PropKind::Hidden, readIwayado}};
+    m.legends = {{10, 3, SpeciesId::Amateru, 70, kLegendAmateru, talkAmateru, showAmateru}};
+    m.warps = {
+        {10, 19, MapId::Kakehashi, 9, 1, Dir::Down},
+        {11, 19, MapId::Kakehashi, 10, 1, Dir::Down},
+        {10, 0, MapId::Takama, 12, 22, Dir::Up},
+    };
+    return m;
+}
+
+bool showMinamo5For(const GameState& g, SpeciesId mine, int id) { return playerStarter(g) == mine && !g.beat(id); }
+bool showMinamo5A(const GameState& g) { return showMinamo5For(g, SpeciesId::Honoko, kTrainerMinamo5); }
+bool showMinamo5B(const GameState& g) { return showMinamo5For(g, SpeciesId::Shizumaru, kTrainerMinamo5 + 1); }
+bool showMinamo5C(const GameState& g) { return showMinamo5For(g, SpeciesId::Mebuki, kTrainerMinamo5 + 2); }
+bool beatMinamo5(const GameState& g) {
+    return g.beat(kTrainerMinamo5) || g.beat(kTrainerMinamo5 + 1) || g.beat(kTrainerMinamo5 + 2);
+}
+Talk readSakaki(GameState& g) {
+    if (!beatMinamo5(g)) return {"たかまの さかき。", "ひかりの はが ゆれて いる…"};
+    if (g.beat(kClearBit))
+        return Talk({"たかまの さかき。", "…もう いちど あの あさひを\nみに いこうか？"}, Action::Ending, true);
+    return Talk({"たかまの さかきに\nそっと てを ふれた…", "あまてるの ひかりが\nたかまがはらを つつみこむ！"}, Action::Ending);
+}
+Talk talkMinamoEnd(GameState&) {
+    return {"ミナモ「さかきに さわって ごらんよ。\nきっと なにかが おこるよ！」"};
+}
+bool showMinamoEnd(const GameState& g) { return beatMinamo5(g); }
+Talk readTakamaSign(GameState&) { return {"たかまがはら", "ー かみさまたちの ふるさと ー"}; }
+
+MapDef makeTakama() {
+    MapDef m;
+    m.name = "たかまがはら";
+    m.indoor = false;
+    m.border = 'C';
+    m.rows = {
+        "CCCCCCCCCCCCCCCCCCCCCCCCCC",
+        "CC......................CC",
+        "CC......::::::::::......CC",
+        "CC......::::::::::......CC",
+        "CC......::::::::::......CC",
+        "CC......::::::::::......CC",
+        "CC..........::..........CC",
+        "CC..........::..........CC",
+        "CC.******...::...******.CC",
+        "CC.******...::...******.CC",
+        "CC.******...::...******.CC",
+        "CC.******...::...******.CC",
+        "CC.******...::...******.CC",
+        "CC..........::..........CC",
+        "CCTTTTTTTTTT:TTTTTTTTTTTCC",
+        "CC..........::..........CC",
+        "CC.******...::...******.CC",
+        "CC.******...::...******.CC",
+        "CC.******...::...******.CC",
+        "CC.******...::...******.CC",
+        "CC.******...::...******.CC",
+        "CC.******...::...******.CC",
+        "CC..........::..........CC",
+        "CCCCCCCCCCCC::CCCCCCCCCCCC",
+    };
+    m.toriis = {{11, 6}};
+    m.npcs = {
+        {12, 14, Dir::Down, Look::Girl, false, talkTrainer, showMinamo5A, kTrainerMinamo5},
+        {12, 14, Dir::Down, Look::Girl, false, talkTrainer, showMinamo5B, kTrainerMinamo5 + 1},
+        {12, 14, Dir::Down, Look::Girl, false, talkTrainer, showMinamo5C, kTrainerMinamo5 + 2},
+        {14, 4, Dir::Left, Look::Girl, false, talkMinamoEnd, showMinamoEnd},
+        {6, 14, Dir::Down, Look::Obaba, false, talkHealer},
+    };
+    m.props = {
+        {14, 21, PropKind::Sign, readTakamaSign},
+        {12, 2, PropKind::Hidden, readSakaki},
+        {13, 2, PropKind::Hidden, readSakaki},
+    };
+    m.warps = {
+        {12, 23, MapId::Iwayado, 10, 1, Dir::Down},
+        {13, 23, MapId::Iwayado, 10, 1, Dir::Down},
+    };
     return m;
 }
 
@@ -2304,6 +2501,57 @@ const TrainerDef& trainerDef(int id) {
           "しるし 8つで たかまの かけはしが\nひらきます。",
           "どうか ヤソマガを とめて…\nあまてるさまを おまもり ください！"}, 3000,
          "{N}は『ひかりの しるし』を\nさずかった！"},
+        // ---- たかまの かけはし (71〜74)
+        {"たかまの もんばん ヤマト", 3, {{S::Aunjishi, 57}, {S::Gooujishi, 57}, {S::Iwanagame, 58}},
+         {"しるし 8つ… たしかに みとめた。\\nだが ちからも みせて もらおう！"},
+         "ヤマト「…とおるが よい」",
+         {"いわやどは この さきの くもの うえ。"}, 1400},
+        {"たかまの もんばん サクヤ", 3, {{S::Sakuyahime, 57}, {S::Kazurahime, 57}, {S::Kuebiko, 58}},
+         {"はなの ように まい、\\nはなの ように ちりなさい！"},
+         "サクヤ「…きれいな たたかいでした」",
+         {"ヤソマガは ひとりで\\nいわやどへ むかいました。"}, 1400},
+        {"たかまの もんばん ハヤテ", 3, {{S::Shinatobe, 58}, {S::Ootengu, 58}, {S::Raiten, 58}},
+         {"かぜと かみなりを\\nしのいで みよ！"},
+         "ハヤテ「…はやいな」",
+         {"くもの うえでは かぜが\\nきまぐれ だぞ。"}, 1450},
+        {"たかまの もんばん ミユキ", 3, {{S::Shirayuki, 58}, {S::Futsunomitama, 58}, {S::Mikaboshi, 59}},
+         {"さいごの もんばん です。\\nこころを しずめて… まいります。"},
+         "ミユキ「…どうか、ぶじで」",
+         {"いわやどの まえで ヤソマガが\\nまって います。"}, 1500},
+        // ---- あまの いわやど (75)
+        {"まがつしゅうの かしら ヤソマガ", 1,
+         {{S::Hannyamen, 60}, {S::Yorunotobari, 60}, {S::Masokagami, 61}, {S::Okuribi, 61}, {S::Futsunomitama, 62},
+          {S::Mikaboshi, 63}},
+         {"…きたか、ちいさき たびびと。", "わたしは ヤソマガ。 かつて ひかりの したで\\nたいせつな ものを うしなった。",
+          "ひかりが あるから かげが うまれ、\\nかなしみが うまれる。",
+          "ならば あまてるを いわやどに とじこめ、\\nせかいを やさしい やみで つつもう！"},
+         "ヤソマガ「…これが ひかりの ちから か」",
+         {"…わたしの まけだ。 くさなぎの つるぎは\\nかえそう。",
+          "そなたの ちびがみたちは… あたたかいな。",
+          "いわやどの おくへ ゆけ。\\nあまてるが まって いる。"}, 6000,
+         "{N}は『くさなぎの つるぎ』を\\nとりもどした！"},
+        // ---- たかまがはらの ミナモ (76〜78)
+        {"ミナモ", 2, {{S::Mizuhame, 65}, {S::Yahatabato, 61}, {S::Kazurahime, 62}, {S::Manekineko, 61}, {S::Uzume, 62},
+                       {S::Takaokami, 63}},
+         {"{N}… やっぱり きたね。", "ヤソマガを とめて くれたんだ。\nほんとうに すごいよ。",
+          "でも さいごに もういちど だけ…\nわたしと ほんきの しょうぶを して！"},
+         "ミナモ「…ありがとう、{N}」",
+         {"{N}と たびが できて\nほんとうに よかった！",
+          "さあ、たかまの さかきに\nさわって ごらんよ。"}, 5000},
+        {"ミナモ", 2, {{S::Himorogi, 65}, {S::Yahatabato, 61}, {S::Matsuribi, 62}, {S::Manekineko, 61}, {S::Uzume, 62},
+                       {S::Takaokami, 63}},
+         {"{N}… やっぱり きたね。", "ヤソマガを とめて くれたんだ。\nほんとうに すごいよ。",
+          "でも さいごに もういちど だけ…\nわたしと ほんきの しょうぶを して！"},
+         "ミナモ「…ありがとう、{N}」",
+         {"{N}と たびが できて\nほんとうに よかった！",
+          "さあ、たかまの さかきに\nさわって ごらんよ。"}, 5000},
+        {"ミナモ", 2, {{S::Ukanobi, 65}, {S::Yahatabato, 61}, {S::Dorotabou, 62}, {S::Manekineko, 61}, {S::Uzume, 62},
+                       {S::Takaokami, 63}},
+         {"{N}… やっぱり きたね。", "ヤソマガを とめて くれたんだ。\nほんとうに すごいよ。",
+          "でも さいごに もういちど だけ…\nわたしと ほんきの しょうぶを して！"},
+         "ミナモ「…ありがとう、{N}」",
+         {"{N}と たびが できて\nほんとうに よかった！",
+          "さあ、たかまの さかきに\nさわって ごらんよ。"}, 5000},
     };
     return defs[id];
 }
@@ -2383,7 +2631,7 @@ const MapDef& mapDef(MapId id) {
     static const MapDef maps[] = {makeTown(), makeHome(), makeNeighbor(), makeShrine(), makeRoute1(), makeForest(), makeKawase(), makeTrial(),
                                    makeInaho(),  makeHinomoto(), makeFireTrial(), makeFireMt(), makePass(),
                                    makeNarukami(), makeThunderTrial(), makeMine(), makeTatara(), makeMetalTrial(),
-                                   makeKazahaya(), makeTsumuji(), makeWindTrial(), makeShirayuki(), makeYukimi(), makeSnowTrial(), makeTsukimi(), makeLake(), makeYomi(), makeNightTrial(), makeAsahi(), makeLightTrial()};
+                                   makeKazahaya(), makeTsumuji(), makeWindTrial(), makeShirayuki(), makeYukimi(), makeSnowTrial(), makeTsukimi(), makeLake(), makeYomi(), makeNightTrial(), makeAsahi(), makeLightTrial(), makeKakehashi(), makeIwayado(), makeTakama()};
     return maps[static_cast<int>(id)];
 }
 
