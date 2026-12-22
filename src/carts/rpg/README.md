@@ -33,7 +33,7 @@ music.*            BGM (MML。むら・こみち・もり・いえ・やしろ�
 rpg_test.cpp       ヘッドレスの 動作テスト (ネイティブ だけ)
 assets/            ちびがみの ドット絵原稿
 tools/             gen_chibigami.py (原稿 → .inc)・shape_chibigami.py (かたちを くみあわせて かく 下書き → assets/chibigami_shapes.txt)・chibigami_plan.py (図鑑こうそう → docs/)
-docs/              chibigami_zukan.md (200しゅの ちびがみ 図鑑こうそう)
+docs/              chibigami_zukan.md (200しゅの ちびがみ 図鑑こうそう)・world_plan.md (せかいと ものがたりの せっけい)
 ```
 
 ちびがみの 絵を かえたら:
