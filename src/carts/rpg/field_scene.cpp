@@ -1487,7 +1487,7 @@ private:
         if (detSel_ == 0) {
             if (m.fainted()) {
                 partyNote(c, "めを まわしている…", false);
-            } else if (m.mood > 0) {
+            } else if (m.mood > 40) {  // はなしかけた あと (40) でも かまえる
                 partyNote(c, "まんぞく している。また あとで！", false);
             } else {
                 c.audio().play(cry(m.species));

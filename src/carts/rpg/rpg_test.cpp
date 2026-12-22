@@ -427,8 +427,7 @@ void raising(Context& ctx) {
     // おまもりや
     at(g, MapId::Kawase, 11, 12, Dir::Up);
     ctx.play({{kA, 2, 60, nullptr}, {kA, 2, 60, "re_charmgift"}});
-    for (int i = 0; i < 6; ++i) ctx.play({{kA, 2, 50, nullptr}});
-    ctx.play({{0, 0, 20, "rf_shop"}});
+    for (int i = 0; i < 9; ++i) ctx.play({{kA, 2, 50, ("rf_shop" + std::to_string(i)).c_str()}});
     // なかよしの ちから: たおれそうでも ふんばる (なんどか ためす)
     {
         GameState t = g;
