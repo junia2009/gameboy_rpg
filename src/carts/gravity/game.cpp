@@ -1,4 +1,4 @@
-#include "game.h"
+#include "puzzles.h"
 #include <algorithm>
 #include <utility>
 
@@ -11,16 +11,12 @@ Game::Game(uint32_t s,Mode m,int level) : mode(m),stage(level),seed(s ? s : 1) {
 }
 
 void Game::setupPuzzle() {
-    // One pair, one placement. Later stages require a sideways shift or cascade.
+    stage=std::clamp(stage,0,puzzleCount-1);
+    const auto& spec=puzzles[stage];
     next={};
-    piece={1,1};
-    if (stage==0) board[92]=board[93]=1;
-    if (stage==1) board[10]=board[20]=1;
-    if (stage==2) {
-        piece={1,2};
-        for (int i:{93,94,84}) board[i]=1;
-        for (int i:{83,74,95}) board[i]=2;
-    }
+    piece=spec.piece;
+    int i=spec.firstRow*10;
+    for (char c:spec.cells) board[i++]=c=='.'?0:c-'0';
 }
 
 bool Game::missionDone() const {
@@ -174,6 +170,15 @@ void Game::tick(bool fast) {
     if (phase==Phase::Over) return;
     if (fever) --fever;
     if (mode==Timed && --remaining<=0) { phase=Phase::Over; return; }
+    // No time pressure in puzzle mode. A tap advances once; holding drops.
+    if (mode==Puzzle && phase==Phase::Falling) {
+        if (!fast) { clock=0; return; }
+        ++clock;
+        if (clock==1 || (clock>=12 && clock%2==0)) {
+            if (!move(dirs[gravity])) lock(0);
+        }
+        return;
+    }
     ++clock;
     if (phase==Phase::Falling) {
         if (clock < (fast ? 3 : std::max(10,(mode==Extreme?26:42)-placed/3))) return;
