@@ -10,6 +10,24 @@ namespace uri::sky {
 struct Dot { float x,y,u,v; bool grazed=false; };
 struct Shot : Dot { int damage; };
 enum Mod { Wide, Cannon, Hull };
+struct Burst {
+    const char *code,*name,*effect;
+    int bonus=0, heal=0, guard=62, refund=0;
+    int rapid=0, wing=0, main=0, sweep=0;
+};
+inline constexpr Burst bursts[]={
+    {.code="---",.name="BREAK",.effect="たまけし"},
+    {.code="WWW",.name="STORM",.effect="2びょう そくしゃ",.rapid=120},
+    {.code="WWC",.name="FANG",.effect="2びょう はね+2",.wing=120},
+    {.code="WWH",.name="GALE",.effect="2びょう たまけし",.sweep=120},
+    {.code="WCC",.name="LANCE",.effect="2びょう しゅほう+3",.main=120},
+    {.code="WCH",.name="NOVA",.effect="HP+1 ゲージ+20",.heal=1,.refund=20},
+    {.code="WHH",.name="AEGIS",.effect="3びょう むてき",.guard=180},
+    {.code="CCC",.name="METEOR",.effect="ボスに +38",.bonus=38},
+    {.code="CCH",.name="FORGE",.effect="ボス+22 むてき2びょう",.bonus=22,.guard=120},
+    {.code="CHH",.name="EMBER",.effect="ボス+15 HP+1",.bonus=15,.heal=1},
+    {.code="HHH",.name="LIFE",.effect="HP+3",.heal=3}
+};
 struct Spark : Dot { int life; };
 struct Enemy {
     float x,y,home;
@@ -35,6 +53,29 @@ struct Flight {
     uint32_t rng=1;
     int count(Mod kind) const {
         return std::count(slots.begin(),slots.begin()+used,kind);
+    }
+    const Burst& burst(int extra=-1) const {
+        if(used+(extra>=0)!=3) return bursts[0];
+        int w=count(Wide)+(extra==Wide), c=count(Cannon)+(extra==Cannon);
+        // Each row groups recipes by decreasing number of wide, then cannon modules.
+        int h=3-w-c;
+        return bursts[1+(3-w)*(4-w)/2+h];
+    }
+    int rapid=0,wing=0,mainBoost=0,sweep=0;
+    int laser=0, counter=0;
+    float lockX=0;
+    static constexpr int warn=60, beam=22;
+    bool lasing() const { return laser>0 && laser<=beam; }
+    void activate() {
+        const auto& b=burst();
+        charge=b.refund; blast=34; shake=6;
+        hp=std::min(maxHp(),hp+b.heal);
+        inv=std::max(inv,b.guard);
+        rapid=b.rapid; wing=b.wing; mainBoost=b.main; sweep=b.sweep;
+        if(lasing()) { counter=48; score+=2000; }
+        laser=0;
+        for(auto& p:bullets) { score+=50; explode(p.x,p.y,3); }
+        bullets.clear();
     }
     int maxHp() const { return 5+2*count(Hull); }
     // One independent roll per wave window. A missed drop is never replaced.
@@ -68,15 +109,15 @@ struct Flight {
     }
     void fire() {
         int cannon=count(Cannon);
-        shots.push_back({{x,y-7,0,-7},1+2*cannon});
+        shots.push_back({{x,y-7,0,-7},1+2*cannon+(mainBoost?3:0)});
         // Each pair fires every other volley. Focus narrows the spread.
         int wide=count(Wide);
         if((volleys++%2)==0) for(int i=1;i<=wide;i++) {
             float spread=focus?.16f*i:1.1f*i;
             for(int side:{-1,1})
-                shots.push_back({{x+side*(3.f+i),y-3,side*spread,-6.5f},1});
+                shots.push_back({{x+side*(3.f+i),y-3,side*spread,-6.5f},wing?3:1});
         }
-        cooldown=6+cannon; fired=true;
+        cooldown=rapid?3:6+cannon; fired=true;
     }
     int volleys=0;
     int armor() const { return 150+stage*65; }
@@ -116,6 +157,10 @@ struct Flight {
             return;
         }
         if(n<85) return;
+        if(n%210==118 && !blast) {
+            lockX=x;
+            laser=warn+beam;
+        }
         bool angry=e.hp<armor()/2;
         if(n%(angry?43:58)==0) fan(aim,stage+1,.24f,2.05f);
         if(stage==0 && n%84==0) fan(0,5,.245f,1.5f);
@@ -136,6 +181,8 @@ struct Flight {
     void step(const Input& in) {
         if(phase!=Flying) return;
         tick++; hit=destroyed=fired=near=false;
+        for(int* timer:{&rapid,&wing,&mainBoost,&sweep,&counter})
+            if(*timer) --*timer;
         if(inv) --inv;
         if(blast) --blast;
         if(shake) --shake;
@@ -152,11 +199,8 @@ struct Flight {
         if(cooldown==0) fire();
         --cooldown;
         wave();
-        if(in.pressed(kB) && charge==100) {
-            charge=0; blast=34; shake=6; inv=std::max(inv,62);
-            for(auto& b:bullets) { score+=50; explode(b.x,b.y,3); }
-            bullets.clear();
-        }
+        if(in.pressed(kB) && charge==100) activate();
+        if(laser) --laser;
         for(auto& p:shots) { p.x+=p.u; p.y+=p.v; }
         for(auto& e:foes) {
             ++e.age;
@@ -164,7 +208,7 @@ struct Flight {
             pattern(e);
             bool boss=e.type==3;
             int w=boss?32:e.type==2?15:9, h=boss?17:9;
-            if(blast==34) e.hp-=boss?42:20;
+            if(blast==34) e.hp-=boss?42+burst().bonus+(counter==48?20:0):20;
             for(auto& p:shots) {
                 if(p.y<16 || std::abs(p.x-e.x)>w+2 || std::abs(p.y-e.y)>h+4) continue;
                 e.hp-=p.damage; e.flash=3; explode(p.x,p.y,2); p.y=-100;
@@ -173,11 +217,16 @@ struct Flight {
                 destroyed=true; ++kills; streak=114; combo=std::min(10,combo+1);
                 score+=(boss?2500:e.type==2?350:100)*combo;
                 add(boss?50:4); explode(e.x,e.y,boss?86:21);
-                if(boss) { phase=stage==2?Complete:Victory; bullets.clear(); }
+                if(boss) { phase=stage==2?Complete:Victory; bullets.clear(); laser=0; }
             } else if(std::abs(x-e.x)<w && std::abs(y-e.y)<h) damage();
         }
         std::erase_if(foes,[](auto& e){return e.hp<=0 || e.y>304;});
         std::erase_if(shots,[](auto& p){return p.y<16 || p.x<0 || p.x>240;});
+        if(lasing() && std::abs(x-lockX)<11) damage();
+        if(sweep) {
+            for(auto& b:bullets) explode(b.x,b.y,3);
+            bullets.clear();
+        }
         for(auto& b:bullets) {
             b.x+=b.u; b.y+=b.v;
             float d=(b.x-x)*(b.x-x)+(b.y-y)*(b.y-y);

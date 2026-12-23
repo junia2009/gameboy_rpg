@@ -15,6 +15,26 @@ class Play final:public Scene {
     bool title=true,paused=false;
     int t=0,best=0,wait=0;
     int release=0;
+    bool guide=false;
+    void drawGuide(Screen& s) {
+        s.roundRect(4,7,232,274,ink,blue);
+        mid(s,18,"BREAK LAB",gold,2);
+        legend(s,43);
+        mid(s,58,"3つ そろえて B で はつどう",white);
+        for(int i=1;i<=10;i++) {
+            auto& b=bursts[i];
+            int y=76+(i-1)*15;
+            for(int j=0;j<3;j++) {
+                int id=b.code[j]=='W'?Wide:b.code[j]=='C'?Cannon:Hull;
+                s.text(10+j*8,y,codes[id],colors[id]);
+            }
+            s.text(42,y,b.name,white);
+            s.text(102,y,b.effect,ice);
+        }
+        mid(s,231,"あかい せんから にげよう",gold);
+        mid(s,245,"レーザーちゅう B で はんげき",white);
+        mid(s,264,"B もどる",ice);
+    }
     void launch(Console& c) {
         g={}; release=0;
         auto now=c.localTime();
@@ -28,6 +48,10 @@ class Play final:public Scene {
     }
     void update(Console& c) override {
         auto& in=c.input(); auto& a=c.audio();
+        if(guide) {
+            if(in.pressed(kB|kSelect)) guide=false;
+            return;
+        }
         if(!paused) ++t;
         if((title && in.pressed(kB)) ||
            (!title && (paused || (g.phase!=Flying && !wait)) && in.pressed(kSelect))) {
@@ -39,6 +63,7 @@ class Play final:public Scene {
             return;
         }
         if(title) {
+            if(in.pressed(kSelect)) { guide=true; a.play(sfx::cursor()); return; }
             if(in.pressed(kA|kStart)) { title=false; launch(c); a.play(sfx::confirm()); }
             return;
         }
@@ -70,6 +95,10 @@ class Play final:public Scene {
             return;
         }
         g.step(in);
+        if(g.laser==Flight::warn+Flight::beam)
+            a.play({{0,{1,430,640,.22f,.22f}},{23,{1,550,910,.22f,.22f}}});
+        if(g.laser==Flight::beam) a.play({{0,{1,1060,80,.36f,.24f,Wave::Pulse25}}});
+        if(g.counter==48) a.play({{0,{1,523,1046,.18f,.32f}},{8,{1,1046,1568,.22f,.32f}}});
         if(g.fired) a.play({{0,{0,890,235,.055f,.075f,Wave::Pulse12}}});
         if(g.destroyed || g.hit || g.blast==34)
             a.play({{0,{2,2500,88,g.hit||g.blast==34?.45f:.16f,.34f,Wave::Noise}}});
@@ -87,7 +116,8 @@ class Play final:public Scene {
     void draw(Console&,Screen& s) override {
         skyfield(s,t,title?2:g.stage);
         if(title) {
-            mid(s,21,"- ORBITAL DEFENSE -",ice);
+            if(guide) { drawGuide(s); return; }
+            mid(s,21,"SELECT  ブレイクずかん",ice);
             mid(s,44,"SKY",white,4);
             mid(s,80,"BREAKER",gold,3);
             fighter(s,120,134+int(4*std::sin(t*.08f)),t,4);
@@ -118,8 +148,8 @@ class Play final:public Scene {
                 if(paused && g.used<3)
                     mid(s,250,"つぎの アイテム あと "+std::to_string(Flight::offers-g.rolled)+" こ",gold);
                 else if(g.phase==Victory) mid(s,250,"← → えらぶ    A けってい",gold);
-                else mid(s,250,"FULL",gold);
-                mid(s,234,paused?"3わく  ほしいものだけ とろう":"1つ はずして つぎへも OK",white);
+                else mid(s,250,g.burst().effect,gold);
+                mid(s,234,paused?(g.used==3?g.burst().name:"3わく  ほしいものだけ とろう"):"1つ はずして つぎへも OK",white);
             }
             if(!wait) mid(s,157,paused?"START つづける":g.phase==Victory?"A つぎへ":"A リトライ",ice);
             if(!wait) mid(s,174,"B タイトル  SELECT ホームへ",white);
