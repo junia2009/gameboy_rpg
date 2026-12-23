@@ -1,4 +1,5 @@
 #include "tour.h"
+#include "players.h"
 #include "../../platform/native/cart_test.h"
 namespace uri::rally {
 namespace {
@@ -212,6 +213,16 @@ void run(test::Context& ctx) {
     check(g.score==10 && g.win,"target sequence");
     if(!ctx.bootCart("RALLY RUSH")) return;
     ctx.shot("title");
+    Motion m;
+    m.advance(g.me,0,-2,false,false);
+    check(m.run>0 && m.gait>0,"forward running cycle");
+    float phase=m.gait;
+    for(int i=0;i<20;i++) m.advance(g.me,0,0,true,false);
+    check(m.gait==phase && m.ready>.99f && m.run<.01f,"plant and settle");
+    m.advance(g.me,50,0,false,false);
+    check(!m.run && !m.ready,"reset on point change");
+    for(const char* name:{"gou","mio","shin","rei","zero","ren"})
+        ctx.play({{kDown,1,5,name}});
     ctx.play({{kSelect,1,3,"guide"},{kB,1,2,nullptr},{kA,1,4,"serve"},
               {kRight,26,1,"wrong"},{kA,1,80,"fault"},{0,1,70,"second"},
               {kA,1,95,"receive"},{kStart,1,3,"pause"},{kB,1,3,nullptr},
