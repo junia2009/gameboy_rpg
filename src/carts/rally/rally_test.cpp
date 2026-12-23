@@ -1,3 +1,4 @@
+#include "soundtrack.h"
 #include "tour.h"
 #include "players.h"
 #include "../../platform/native/cart_test.h"
@@ -9,6 +10,28 @@ void run(test::Context& ctx) {
     auto step=[&](int k=0) { in.latch(k); return g.tick(in); };
     auto fresh=[&](Mode mode) { in.reset(); g={}; g.mode=mode; g.ready(); };
     auto check=[&](bool ok,const char* what){ if(!ok) ctx.fail(what); };
+    for(auto song:{&sound::title,&sound::tour,&sound::practice,&sound::match,&sound::finalMatch,
+                   &sound::pressure,&sound::victory,&sound::defeat}) {
+        auto tracks=compileSong(*song);
+        check(tracks.size()==3,"music voices");
+        for(auto& track:tracks)
+            check(!track.notes.empty() && track.total==tracks.front().total && track.total%192==0,
+                  "music bar alignment");
+    }
+    fresh(Quick);
+    check(sound::courtMusic(g)==&sound::match,"duel music");
+    g.finalCourt=true;
+    check(sound::courtMusic(g)==&sound::finalMatch,"final music");
+    g.games=5; g.points=3;
+    check(sound::courtMusic(g)==&sound::pressure,"match point music");
+    g.result(true);
+    check(sound::courtMusic(g)==&sound::victory,"win music");
+    for(auto k:{Spin,Slice,Lob,Drive,Smash,Drop,Volley}) {
+        g.shot.kind=k;
+        auto hit=sound::strike(g,false);
+        check(hit.size()==3 && sound::strike(g,true).size()==4,"impact and JUST");
+        for(int i=0;i<3;i++) check(hit[i].tone.channel==i,"impact channels");
+    }
     auto settle=[&]() { for(int t=0;t<150 && g.wait;++t) step(); };
     for(int side:{-1,1}) for(bool cpu:{true,false}) {
         int d=cpu?1:-1;
@@ -213,6 +236,11 @@ void run(test::Context& ctx) {
     check(g.score==10 && g.win,"target sequence");
     if(!ctx.bootCart("RALLY RUSH")) return;
     ctx.shot("title");
+    check(ctx.console.audio().music()==&sound::title,"title music");
+    ctx.play({{kA,1,1,nullptr},{kStart,1,1,nullptr},{kLeft,1,1,nullptr}});
+    check(!ctx.console.audio().music() && ctx.storage["rally.music"]=="0","music off");
+    ctx.play({{kRight,1,1,nullptr},{kB,1,1,nullptr}});
+    check(ctx.console.audio().music()==&sound::title && ctx.storage["rally.music"]=="1","music on");
     Motion m;
     m.advance(g.me,0,-2,false,false);
     check(m.run>0 && m.gait>0,"forward running cycle");

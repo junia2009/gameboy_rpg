@@ -2,6 +2,7 @@
 #include "../../core/console.h"
 #include "court.h"
 #include "tour.h"
+#include "soundtrack.h"
 #include <sstream>
 
 namespace uri::rally {
@@ -10,9 +11,6 @@ constexpr const char* modes[]={"RALLY","QUICK MATCH","ARCADE","TARGET","TRAINING
 constexpr const char* desc[]={"なんかい つづくかな？","シングルス  1セットマッチ","6にん ぬきに ちょうせん","10きゅうで まとを ねらえ","まんなかに かえってくるよ","せかい 1いを めざせ"};
 constexpr const char* shots[]={"TOPSPIN","SLICE","LOB","POWER","SMASH","DROP","VOLLEY"};
 constexpr auto key="rally.records";
-const Song theme{142,true,{
-    "@1 v6 q5 o5 l8 e r g a b4 a g | e g r b >d4 <b4 | a r e g a4 b g | d e g e d4 r4",
-    "@5 v8 q6 o2 l8 e e r b e4 g a | c c r g c4 d e | a a r e a4 e g | d4 a4 b4 g4"}};
 struct Records {
     int best[Modes]{};
     void load(const std::string& data) {
@@ -94,10 +92,21 @@ public:
             center(s,175,"A やめる   B つづける",lime);
         }
     }
+    bool musicOn=true;
+    const Song* current=nullptr;
+    void syncMusic(Console& c) {
+        const Song* next=!musicOn?nullptr:title?&sound::title:lobby?&sound::tour:sound::courtMusic(g);
+        // Finished result jingles must not restart while awaiting input.
+        if(next!=current) {
+            current=next;
+            c.audio().playMusic(next);
+        }
+    }
     void enter(Console& c) override {
         tour.load(c.loadData(tourKey));
         records.load(c.loadData(key));
-        c.audio().playMusic(&theme);
+        musicOn=c.loadData("rally.music")!="0";
+        syncMusic(c);
     }
     void start(Console& c,int who) {
         title=paused=help=lobby=withdraw=false;
@@ -112,10 +121,13 @@ public:
             tour.resume(g);
         }
         intro=g.finalCourt?100:0;
-        c.audio().stopMusic();
         c.audio().play(sfx::confirm());
     }
     void update(Console& c) override {
+        advance(c);
+        if(!c.transitioning()) syncMusic(c);
+    }
+    void advance(Console& c) {
         auto& in=c.input();
         if(!paused && !help) t=(t+1)%60000;
         if(help) {
@@ -158,7 +170,7 @@ public:
                 c.audio().play(sfx::cursor());
             }
             if(in.pressed(kA|kStart)) {
-                if(mode==Career) { lobby=true; title=false; }
+                if(mode==Career) { lobby=true; title=false; c.audio().play(sfx::confirm()); }
                 else start(c,mode==Quick?opponent:0);
             }
             return;
@@ -172,15 +184,20 @@ public:
         }
         if(g.over && !g.wait) {
             if(mode==Career && in.pressed(kA|kStart|kB)) {
-                lobby=true; c.audio().playMusic(&theme); return;
+                lobby=true; return;
             }
             if(in.pressed(kA|kStart)) start(c,mode==Arcade && g.win?(g.rival+1)%6:g.rival);
-            else if(in.pressed(kB)) { title=true; c.audio().playMusic(&theme); }
+            else if(in.pressed(kB)) { title=true; }
             return;
         }
-        if(in.pressed(kStart)) { paused=!paused; return; }
+        if(in.pressed(kStart)) { paused=!paused; c.audio().play(sfx::cursor()); return; }
         if(paused) {
-            if(in.pressed(kB)) { paused=false; title=true; c.audio().playMusic(&theme); }
+            if(in.pressed(kB)) { paused=false; title=true; }
+            else if(in.pressed(kLeft|kRight)) {
+                musicOn=!musicOn;
+                c.saveData("rally.music",musicOn?"1":"0");
+                c.audio().play(sfx::cursor());
+            }
             return;
         }
         bool maxBefore=g.powered();
@@ -198,42 +215,33 @@ public:
             tour.record(g);
             saveTour(c);
         }
-        auto& sound=c.audio();
-        if(!maxBefore && g.powered())
-            sound.play({{0,{1,530,830,.085f,.13f,Wave::Pulse12}}});
+        auto& a=c.audio();
         if(event==Perfect || event==Contact) {
-            bool clean=event==Perfect;
-            float freq=g.powerHit?430.f:clean?890.f:g.shot.kind==Slice?340.f:g.shot.incoming?440.f:620.f;
-            sound.play({{0,{0,freq,110,.085f,.37f,Wave::Pulse25}},
-                        {0,{2,1800,180,.06f,.15f,Wave::Noise}}});
-            if(g.powerHit) sound.play({{0,{1,240,52,.18f,.49f,Wave::Triangle}},
-                                       {3,{2,2100,230,.12f,.21f,Wave::Noise}}});
+            a.play(sound::strike(g,event==Perfect));
             if(g.friendly()) records.save(c,mode,g.longest);
-            if(clean) sound.play({{0,{1,196,55,.09f,.46f,Wave::Triangle}},
-                                  {4,{1,1070,1570,.09f,.15f,Wave::Pulse12}}});
-        } else if(event==Fault || event==Let) sound.play(event==Fault?sfx::buzz():sfx::cursor());
-        else if(event==Bounce) sound.play({{0,{1,270,110,.065f,.23f,Wave::Triangle}}});
-        else if(event==Leap) sound.play({{0,{2,1000,150,.16f,.1f,Wave::Noise}}});
+        } else if(event==Fault) {
+            a.play({{0,{0,310,170,.105f,.17f,Wave::Pulse25}},
+                    {8,{0,230,145,.12f,.16f,Wave::Pulse25}}});
+        } else if(event==Let) {
+            a.play({{0,{2,1400,240,.12f,.16f,Wave::Noise}},
+                    {4,{0,740,740,.16f,.18f,Wave::Triangle}}});
+        } else if(event==Bounce) a.play(sound::bounce(g.surface));
+        else if(event==Leap) a.play({{0,{2,2550,180,.19f,.17f,Wave::Noise}}});
         else if(event==Point || event==Miss) {
-            sound.play(event==Point?sfx::loadDone():sfx::buzz());
-            if(g.duel()) {
-                if(!important && (g.matchPoint(true) || g.matchPoint(false)))
-                    sound.play({{18,{1,165,110,.18f,.35f,Wave::Triangle}},
-                                {11,{1,220,147,.25f,.38f,Wave::Triangle}}});
-                float volume=g.over?.32f:g.gameWon || important?.22f:.11f;
-                sound.play({{0,{2,500,1750,.26f,volume,Wave::Noise}},
-                            {12,{2,1650,430,.54f,volume,Wave::Noise}},
-                            {9,{2,900,360,.38f,volume*.55f,Wave::Noise}}});
-                if(g.over && g.win && g.finalCourt)
-                    sound.play({{0,{1,523,523,.22f,.3f,Wave::Pulse25}},
-                                {12,{1,659,659,.22f,.3f,Wave::Pulse25}},
-                                {12,{1,784,784,.22f,.3f,Wave::Pulse25}},
-                                {12,{1,1047,1047,.8f,.3f,Wave::Pulse25}}});
-            }
+            sound::score(a,g,event==Point,important);
             if(mode==Target) records.save(c,mode,g.score);
             if(mode==Quick) records.save(c,mode,g.games);
             if(mode==Arcade && g.win) records.save(c,mode,g.rival+1);
         }
+        if(g.wait || g.freeze) return;
+        if(g.serving && g.toss==(g.cpuServe()?27:1))
+            a.play({{0,{1,245,540,.17f,.16f,Wave::Triangle}}});
+        if(g.loading && g.charge==12)
+            a.play({{0,{0,310,620,.22f,.073f,Wave::Pulse12}}});
+        if(!maxBefore && g.powered())
+            a.play({{0,{0,784,1175,.105f,.15f,Wave::Pulse12}}});
+        if(g.miss==22 && event==None)
+            a.play({{0,{2,3200,510,.135f,.12f,Wave::Noise}}});
     }
     void draw(Console&,Screen& s) override {
         char b[96];
@@ -354,7 +362,8 @@ public:
                     center(s,151,b,mint);
                     center(s,177,tour.rank()==1?"★ WORLD NO.1  A ツアーへ":"A ツアーへ",lime);
                 } else {
-                center(s,151,paused?"START つづける":mode==Arcade && g.win && g.rival<5?"A つぎの あいてへ":"A もういちど",mint);
+                if(paused) center(s,139,musicOn?"← BGM ON →":"← BGM OFF →",lime);
+                center(s,paused?159:151,paused?"START つづける":mode==Arcade && g.win && g.rival<5?"A つぎの あいてへ":"A もういちど",mint);
                 center(s,177,"B タイトル");
                 }
             }
