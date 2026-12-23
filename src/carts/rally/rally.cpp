@@ -30,6 +30,7 @@ struct Records {
 class Play final : public Scene {
 public:
     Match g;
+    Motion human,rival;
     Mode mode=Quick;
     int opponent=0,t=0;
     bool title=true,paused=false,help=false,rules=false;
@@ -100,7 +101,7 @@ public:
     }
     void start(Console& c,int who) {
         title=paused=help=lobby=withdraw=false;
-        g=Match{};
+        g=Match{}; human={}; rival={};
         g.mode=mode;
         g.rival=who;
         g.surface=mode==Arcade?Surface(who%3):surface;
@@ -184,7 +185,15 @@ public:
         }
         bool maxBefore=g.powered();
         bool important=g.matchPoint(true) || g.matchPoint(false);
+        Player me=g.me,bot=g.bot;
         Event event=g.tick(in);
+        if(!g.freeze) {
+            human.advance(g.me,g.me.x-me.x,g.me.y-me.y,g.planted || g.wind || (g.toss && g.serving),g.dive);
+            bool receiving=!g.serving && !g.incoming() && !g.wait;
+            Player pose=g.bot;
+            if(receiving && !pose.swing) pose.side=g.ball.x<pose.x?-1:1;
+            rival.advance(pose,g.bot.x-bot.x,g.bot.y-bot.y,receiving && g.ball.y<g.bot.y+55,false);
+        }
         if(mode==Career && (event==Point || event==Miss || event==Fault || event==Let)) {
             tour.record(g);
             saveTour(c);
@@ -256,10 +265,14 @@ public:
             else if(mode==Career) std::snprintf(b,sizeof b,"WORLD %03d   %d PT",tour.rank(),tour.total());
             else std::snprintf(b,sizeof b,"BEST  %d%s",records.best[mode],mode==Arcade?" / 6":mode==Target?" / 10":"");
             center(s,195,b,mint);
-            center(s,222,"A  PLAY",white,2);
+            if(mode==Quick) {
+                portrait(s,41,219,hero,t);
+                portrait(s,198,219,opponent,t);
+            }
+            center(s,222,"A PLAY",white,2);
             center(s,254,"SELECT あそびかた   B もどる",sky);
         } else {
-            action(s,g,t);
+            action(s,g,t,human,rival);
             s.fillRect(0,0,240,24,ink);
             if(g.friendly()) std::snprintf(b,sizeof b,"%s  %03d    BEST %03d",modes[mode],g.streak,records.best[mode]);
             else if(mode==Target) std::snprintf(b,sizeof b,"HITS %02d   BALL %02d / 10",g.score,std::min(10,g.round+!g.wait));
@@ -318,6 +331,8 @@ public:
             }
             if(intro) {
                 s.roundRect(9,88,222,101,ink,lime);
+                portrait(s,41,149,hero,t);
+                portrait(s,198,149,g.rival,t);
                 center(s,102,"GRAND FINAL",lime,2);
                 center(s,136,mode==Career?stops[tour.city].name:"ARCADE",white);
                 std::snprintf(b,sizeof b,"VS %s   %s",team[g.rival].name,courts[g.surface]);

@@ -1,6 +1,6 @@
 #pragma once
 #include "../../core/screen.h"
-#include "match.h"
+#include "players.h"
 #include <cstdio>
 
 namespace uri::rally {
@@ -79,62 +79,110 @@ inline void net(Screen& s) {
     s.fillRect(35,129,171,3,white);
     for(int x:{32,205}) { s.fillRect(x,124,4,24,ink); s.fillRect(x,124,4,3,lime); }
 }
-inline void athlete(Screen& s,Player p,bool cpu,int t,int dive,Color jersey,bool set=false,int lift=0) {
-    int x=X(p.x,p.y),y=Y(p.y),u=cpu?3:4;
-    int step=std::abs(p.vx)>.3f?(t/5%3-1)*u:0;
-    int lean=dive?(p.vx>0?11:-11):int(p.vx);
-    int crouch=lift*4/Match::full;
-    int base=y-2*u+(dive?4:crouch),head=base-4*u+(dive?6:0);
-    if(set && !dive) lean-=p.side*crouch;
-    oval(s,x,y,3*u,3,hex(0x123363));
-    for(int sign:{-1,1}) {
-        int foot=x+sign*(u+2+crouch)+step,fy=y-2-std::max(0,step*sign);
-        line(s,x+sign*3,base,foot,fy,ink,4);
-        line(s,x+sign*3,base,foot,fy,peach,2);
-        s.fillRect(foot-2,fy,7,3,white);
-    }
-    x+=lean;
-    s.fillRect(x-2*u,base-2*u,4*u,2*u+3,ink);
-    s.fillRect(x-2*u+1,base-2*u+1,4*u-2,2*u-1,jersey);
-    s.hline(x-u,base-3,2*u,white);
-    if(!cpu) {
-        s.fillRect(x-2,base-7,4,4,ink);
-        s.hline(x-1,base-6,2,white);
-    }
+inline void athlete(Screen& s,const Player& p,const Motion& m,int id,int t,int lift,int mood,int eta=100,Ball target={}) {
+    const auto& kit=kits[id];
+    bool cpu=id!=hero;
+    int x=X(p.x,p.y),y=Y(p.y);
+    auto px=[](float f) { return int(std::lround(f)); };
+    float step=std::sin(m.gait)*m.run;
+    float bob=m.run*std::abs(std::sin(m.gait))+(1-m.run)*.57f*std::sin(t*.083f);
+    float load=float(lift)/Match::full;
     int sign=p.side;
-    int rx=x+sign*(set?24:4*u),ry=base-u-(set?14:3);
-    if(lift) {
-        rx+=sign*crouch;
-        ry-=2*crouch;
-        if(lift>=Match::full) {
-            for(int i=0;i<7;++i) {
-                double angle=i*.898+t*.12;
-                s.fillRect(rx+int(11*std::cos(angle)),ry+int(12*std::sin(angle)),2,2,i%2?lime:white);
-            }
+    float swing=p.swing && !mood?(19-p.swing)/18.f:0.f;
+    float arc=std::sin(swing*3.141593f);
+    int jump=mood>0?px(std::max(0.f,std::sin(t*.22f))*5):0;
+    int bend=px(2*m.ready+load+4*m.reach-bob-arc*2)-jump;
+    int hip=y-(cpu?8:10)+bend;
+    int drift=px(m.lean*.75f + 7*m.reach*m.direction);
+    int body=x+drift-px(2*m.ready*m.turn)+px(arc*sign*2);
+    int neck=hip-(cpu?6:8)+px(4*m.reach);
+    int hx=body+px(m.lean*.55f+5*m.reach*m.direction);
+    int hy=neck-7+(mood<0?2:0);
+    oval(s,x,y,cpu?11:13,2,hex(0x123363));
+    // Bent knees and opposing foot plants, including runs toward the net.
+    for(int d:{-1,1}) {
+        int ankle=x+d*(5+px(2*m.ready))+px(d*step*4);
+        int sole=y-2-px(std::max(0.f,d*std::cos(m.gait))*m.run*5)-jump;
+        int knee=(ankle+x+drift)/2+d*2,ky=(hip+sole)/2;
+        for(int w:{5,3}) {
+            Color c=w==5?ink:kit.skin;
+            line(s,x+drift/2+d*3-w/2,hip-w/2,knee-w/2,ky-w/2,c,w);
+            line(s,knee-w/2,ky-w/2,ankle-w/2,sole-w/2,c,w);
         }
+        oval(s,ankle,sole,4,2,ink);
+        s.fillRect(ankle-3,sole-1,7,2,white);
+        s.hline(ankle-2,sole+1,5,kit.trim);
     }
-    if(dive) { rx=x+(lean>0?25:-25); ry=base; }
-    if(p.swing) {
-        // The racket passes through the actual ball position, then follows through.
-        float f=std::min(1.f,(19-p.swing)/13.f);
+    float side=m.turn;
+    int rx=body+px(side*((cpu?14:18)+6*m.ready+3*load));
+    int ry=neck-1-px((9*m.ready+4*load)*std::abs(side)+step*2)+px((1-std::abs(side))*7);
+    if(m.reach>.01f) {
+        rx+=px((x+m.direction*37-rx)*m.reach);
+        ry+=px((y-6-ry)*m.reach);
+    }
+    if(eta<7 && !p.swing) {
+        float q=(7-eta)/7.f;
+        float f=q*q;
+        rx+=px((X(target.x,target.y)-rx)*f);
+        ry+=px((height(target)-ry)*f-4*std::sin(q*3.141593f));
+    }
+    if(p.swing && !mood) {
+        // Start at the exact contact. Lift across the shoulder, then recover.
+        float f=std::min(1.f,swing*1.54f);
+        float u=f*f*(3-2*f),v=std::max(0.f,(swing-.65f)/.35f);
+        v=v*v*(3-2*v);
         int startX=X(p.impact.x,p.impact.y),startY=height(p.impact);
-        rx=int(startX*(1-f)+(x-sign*15)*f+sign*7*std::sin(f*3.14f));
-        ry=int(startY*(1-f)+(base-17)*f-15*std::sin(f*3.14f));
-        if(p.swing>7) line(s,rx+sign*5,ry+4,rx+sign*10,ry+10,white);
+        float ax=startX+(body-sign*16-startX)*u+sign*7*std::sin(f*3.141593f);
+        float ay=startY+(neck-7-startY)*u-16*std::sin(f*3.141593f);
+        rx=px(ax+(rx-ax)*v); ry=px(ay+(ry-ay)*v-6*std::sin(v*3.141593f));
     }
-    line(s,x+sign*u,base-u,rx,ry,ink,3);
-    line(s,x+sign*u,base-u,rx,ry,white,1);
-    oval(s,rx,ry,u+1,u+3,ink);
-    oval(s,rx,ry,u,u+2,lime);
-    oval(s,rx,ry,u-1,u+1,ink);
-    for(int i=-1;i<=1;++i) s.hline(rx-u+2,ry+i*2,2*u-3,sky);
-    s.fillRect(x-2*u,head-2,4*u,2*u+4,ink);
-    s.fillRect(x-2*u+1,head,4*u-2,2*u,cpu?peach:hex(0x43234c));
-    if(cpu) for(int k:{-1,1}) s.fillRect(x+k*3-1,head+2,2,2,ink);
-    s.fillRect(x-2*u,head-2,4*u,3,jersey);
-    s.fillRect(x-2*u-1,head+1,4*u+2,2,white);
+    auto arm=[&](int d,int a,int b) {
+        int sx=body+d*5,sy=neck+3;
+        int elbow=(sx+a)/2+2*d,ey=(sy+b)/2+2;
+        for(int w:{5,3}) {
+            Color c=w==5?ink:kit.skin;
+            line(s,sx-w/2,sy-w/2,elbow-w/2,ey-w/2,c,w);
+            line(s,elbow-w/2,ey-w/2,a-w/2,b-w/2,c,w);
+        }
+        oval(s,a,b,2,2,white);
+    };
+    arm(-sign,body-sign*(9+px(m.ready*3)),neck+(mood>0?-9:6+px(step*3-arc*5)));
+    int gripX=px(body*.48f+rx*.52f),gripY=px(neck*.54f+ry*.46f+3);
+    arm(sign,gripX,gripY);
+    oval(s,x+drift/2,hip,7,3,ink);
+    s.hline(x+drift/2-5,hip+1,11,kit.trim);
+    oval(s,body,neck+4,7,5,ink);
+    oval(s,body,neck+4,6,4,kit.shirt);
+    s.hline(body-5,neck+7,11,white);
+    s.hline(body-4,neck+8,9,mix(kit.shirt,ink,6));
+    s.fillRect(body-2,neck+2,5,3,cpu?white:ink);
+    s.vline(body,neck+2,3,cpu?kit.shirt:white);
+    auto drawHead=[&] { head(s,hx,hy,id,t,1,!cpu && !mood,mood,px(-m.lean*.43f+step)); };
+    bool behind=!cpu && (swing>.55f || (!p.swing && eta>=7));
+    if(!behind) drawHead();
+    if(mood>0) {
+        int a=hx-sign*13,b=hy-7-jump;
+        s.vline(a,b-3,7,lime); s.hline(a-2,b,5,white);
+    } else if(mood<0) {
+        oval(s,hx-sign*10,hy-5+(t/5)%6,1,2,sky);
+    }
+    line(s,gripX-1,gripY-1,rx-1,ry-1,ink,3);
+    line(s,gripX,gripY,rx,ry,white);
+    int r=cpu?4:5;
+    oval(s,rx,ry,r+1,r+3,ink);
+    oval(s,rx,ry,r,r+2,lift>=Match::full?lime:cpu?kit.trim:mint);
+    oval(s,rx,ry,r-1,r+1,ink);
+    for(int j=-2;j<=2;j+=2) {
+        s.vline(rx+j,ry-r+1,2*r-1,hex(0x59789f));
+        s.hline(rx-r+2,ry+j,2*r-3,sky);
+    }
+    if(behind) drawHead();
+    if(lift>=Match::full) for(int i=0;i<7;i++) {
+        float a=i*.898f+t*.12f;
+        s.fillRect(rx+px(10*std::cos(a)),ry+px(12*std::sin(a)),2,2,i%2?lime:white);
+    }
 }
-inline void action(Screen& s,const Match& g,int t) {
+inline void action(Screen& s,const Match& g,int t,const Motion& human,const Motion& rival) {
     court(s,t,g.surface,g.finalCourt,g.wait && (g.gameWon || g.lastWon));
     int x=X(g.me.x,g.me.y),y=Y(g.me.y);
     if(g.mode==Target && !g.over) {
@@ -151,7 +199,24 @@ inline void action(Screen& s,const Match& g,int t) {
         }
         s.hline(a-2,b,5,zone);
     }
-    if(g.mode!=Target) athlete(s,g.bot,true,t,0,g.rival%2?peach:pink);
+    int mood=g.duel() && g.wait && !g.second && std::string_view(g.reason)!="LET" ? (g.lastWon?1:-1):0;
+    if(g.mode!=Target) {
+        int eta=100;
+        Ball q{};
+        if(!g.serving && !g.wait && !g.incoming()) for(int i=1;i<7;i++) {
+            int age=g.shot.age+i;
+            if(age>=g.shot.duration+g.shot.air) break;
+            if((g.service || g.friendly()) && age<=g.shot.duration+3) continue;
+            q=g.shot.sample(age);
+            if(q.y<=g.bot.y+6 && std::abs(q.y-g.bot.y)<14 && q.z<=38 && std::abs(q.x-g.bot.x)<26) {
+                eta=i; break;
+            }
+        }
+        if(g.serving && g.cpuServe() && g.toss>=54) {
+            eta=60-g.toss; q=g.ball; q.z=52;
+        }
+        athlete(s,g.bot,rival,g.rival,t,0,-mood,eta,q);
+    }
     if(g.serving && g.duel()) {
         bool cpu=g.cpuServe();
         int side=(cpu?1:-1)*g.serverSide();
@@ -180,10 +245,14 @@ inline void action(Screen& s,const Match& g,int t) {
         s.vline(a,b-3,7,mint);
     }
     if(g.dive) for(int i=0;i<5;++i) s.hline(x-(g.me.vx>0?36:0),y-4*i,38,mint);
-    Player player=g.me;
     int eta=g.untilHit();
-    if(eta<=Match::prepare) player.side=g.contact().x<g.me.x?-1:1;
-    athlete(s,player,false,t,g.dive,mint,g.planted || g.wind || (g.toss && g.serving),g.charge);
+    bool windup=g.buffer && eta<7 && g.reachable();
+    Ball target=windup?g.contact():Ball{};
+    int prep=windup?eta:100;
+    if(g.serving && !g.cpuServe() && g.toss>=20) {
+        prep=26-g.toss; target=g.ball; target.z=51;
+    }
+    athlete(s,g.me,human,hero,t,g.charge,mood,prep,target);
     if(eta<=Match::prepare) {
         Ball q=g.contact();
         int a=X(q.x,q.y),b=height(q);
@@ -193,13 +262,13 @@ inline void action(Screen& s,const Match& g,int t) {
             int u=a+int(radius*std::cos(i*.19635)),v=b+int(radius*std::sin(i*.19635));
             s.fillRect(u,v,2,2,cue);
         }
-        if(!g.reachable()) s.text(x-4,y-38,q.x<g.me.x?"←":"→",pink,ink);
+        if(!g.reachable()) s.text(x-4,y-44,q.x<g.me.x?"←":"→",pink,ink);
     }
     if(g.charge && !g.wait) {
         int left=std::clamp(x-21,2,196);
         s.roundRect(left,y+4,42,8,ink,g.powered()?lime:mint);
         s.fillRect(left+2,y+6,38*g.charge/Match::full,4,g.powered()?lime:peach);
-        if(g.powered()) s.text(std::clamp(x-12,2,214),y-40,"MAX",lime,ink);
+        if(g.powered()) s.text(std::clamp(x-12,2,214),y-45,"MAX",lime,ink);
     }
     Ball p=g.ball;
     int a=X(p.x,p.y),b=height(p);
