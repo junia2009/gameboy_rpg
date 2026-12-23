@@ -623,9 +623,12 @@ def shade_pages():
     li = lambda xs: "".join(f"<li>{x}</li>" for x in xs)
     page("shade", head(None, "かげの まき", "エンディングの つづき") + f'<p class="lead">{C.SHADE_STORY}</p>' +
          f'<div class="tips"><b>いきかた</b><ul>{li(C.SHADE_HOW)}</ul></div>'
-         '<table class="moves boons"><tr><th>かみおろし</th><th>ちびがみの タイプ</th><th>Bボタンで…</th></tr>' +
-         "".join(f'<tr><td><b style="color:{c}">{n}</b></td><td>{t_}</td><td>{x}</td></tr>' for n, c, t_, x in C.SHADE_BOONS) + '</table>'
          f'<div class="tips"><b>コツ</b><ul>{li(C.SHADE_TIPS)}</ul></div>', "data", None, "かげの まき")
+    page("boons", head(None, "かみおろし", "12の ちから") +
+         '<p class="lead">ちびがみを じぶんに やどして、Bボタンで ちからを つかう。タイプごとに ぜんぶ ちがうぞ！</p>' +
+         '<table class="moves boons"><tr><th>かみおろし</th><th>タイプ</th><th>Bボタンで…</th></tr>' +
+         "".join(f'<tr><td><b style="color:{c}">{n}</b></td><td>{t_}</td><td>{x}</td></tr>' for n, c, t_, x in C.SHADE_BOONS) + '</table>' +
+         f'<div class="opart">{chibi(3)}{look(0)}{chibi(0)}</div>', "data", None, "かみおろし")
     page("shade2", head(None, "たそがれの しんでん", "かげの まき 1") + '<div class="shgrid">' +
          "".join(f'<div class="shcard"><img src="img/shade/{k}.png" alt="{n}"><b>{n}</b><p>{x}</p></div>' for k, (n, x) in enumerate(C.SHADE_SPOTS)) +
          f'</div><div class="tips"><b>もんばん ケルベ</b><ul>{li(C.SHADE_BOSS)}</ul></div>', "data", None, "たそがれの しんでん")

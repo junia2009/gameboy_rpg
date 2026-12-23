@@ -11,8 +11,9 @@
 
 namespace uri::rpg {
 
-// かみおろしの ちから (タイプを 4つに わける。どの ちびがみでも やくに たつ)
-enum class Boon : int { None = 0, Wind, Flame, Rock, Drop };
+// かみおろしの ちから: タイプごとに ぜんぶ ちがう (ならびは Type と おなじ)
+//   かけっこ・ひのたま・みずばしら・つるのて・はごろも・いわくだき・らくらい・こおりのいき・くろがね・ひかりのはし・かげぬけ・ひとだま
+enum class Boon : int { None = 0, Normal, Fire, Water, Grass, Wind, Earth, Thunder, Snow, Metal, Light, Night, Spirit, Count };
 Boon boonOf(Type t);
 const char* boonName(Boon b);
 const char* boonHelp(Boon b);
@@ -29,7 +30,11 @@ struct Foe {
     float homeX, homeY;
     int t = 0;
     bool dead = false;
+    int ice = 0;          // こおっている じかん (うえに のれる)
 };
+// らくらいの えんしゅつ・ひかりの はし
+struct Flash { float x, y; int t; };
+struct Bridge { float x, y; int t; };
 struct Lift {
     float x, y, homeX;    // ひだりうえ
     float dx = 0;
@@ -41,7 +46,10 @@ struct ShadeSim {
     static constexpr int kLifeMax = 5;
     static constexpr int kHalfW = 5, kTall = 18;
     enum Event { EvJump = 1, EvHurt = 2, EvStomp = 4, EvOlive = 8, EvShard = 16, EvCheck = 32, EvHeal = 64, EvFlame = 128, EvDash = 256,
-                 EvBubble = 512, EvBreak = 1024, EvFall = 2048, EvBossHit = 4096, EvBossRoar = 8192, EvBossDown = 16384, EvArena = 32768 };
+                 EvBubble = 512, EvBreak = 1024, EvFall = 2048, EvBossHit = 4096, EvBossRoar = 8192, EvBossDown = 16384, EvArena = 32768,
+                 EvGust = 1 << 16, EvBolt = 1 << 17, EvIce = 1 << 18, EvBridge = 1 << 19, EvPhase = 1 << 20, EvSoul = 1 << 21, EvVine = 1 << 22, EvClang = 1 << 23,
+                 EvEmpty = 1 << 24 };
+    static constexpr int kBridgeW = 64;
     enum class Boss { Off, Idle, Aim, Charge, Stun, Bark, Down };
 
     ShadeSim();
@@ -62,7 +70,16 @@ struct ShadeSim {
     int dir = 1;
     bool ground = false;
     int coyote = 0, buffer = 0, invul = 0, dash = 0, lift = -1, anim = 0, cast = 0;
-    bool bubbled = false, gliding = false;
+    bool bubbled = false, gliding = false;  // bubbled: みずばしら・はごろもは 1かいの ジャンプで 1ど
+    bool spring = false;                    // ふきあげられて いる (Aを おさなくても たかく とぶ)
+    bool swift = false, iron = false;       // かけっこ・くろがね (おしている あいだ)
+    int phase = 0;                          // かげぬけ
+    int souls = 0, soulT = 0;               // ひとだまの かず
+    int vine = 0, vineLen = 0;              // つるの のこり じかん (vineLen = ぜんたい、0 なら からぶり)
+    float vineX = 0, vineY = 0, vineFromX = 0, vineFromY = 0;
+    std::vector<Flash> flashes;
+    std::vector<Bridge> bridges;
+    std::vector<int> frozen;                // かわの こおり (よこの マスごと)
     int life = kLifeMax;
     // かみおろし
     Boon boon = Boon::None;
@@ -89,6 +106,11 @@ private:
     void moveX(float d);
     void moveY(float d);
     void stepFoes();
+    void useBoon(uint16_t held, uint16_t pressed);
+    void castVine();
+    void hitBoss();                         // めを まわして いる ときだけ きく
+    bool blocks(int cx, int cy) const;      // しゅじんこうに とっての かべ (かげぬけ ちゅうは いばらと ひびを とおる)
+    bool river(int cx) const { return at(cx, kRows - 1) == '~'; }
     void stepBoss();
     void touchTiles();
     void breakCell(int cx, int cy, char what);

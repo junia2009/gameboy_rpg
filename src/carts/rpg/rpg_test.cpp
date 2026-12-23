@@ -1855,7 +1855,100 @@ bool searchShade(ShadeNode& best, const std::vector<uint16_t>& acts, size_t keep
     return false;
 }
 
+// 12の ちからが どれも ちゃんと きくか (たいらな ゆかで はかる)
+void checkBoons(Context& ctx) {
+    auto flat = [](Boon b) {
+        ShadeSim m;
+        for (int j = 0; j < ShadeSim::kRows; ++j) m.rows[static_cast<size_t>(j)].assign(m.rows[0].size(), j >= 15 ? '#' : ' ');
+        m.foes.clear();
+        m.lifts.clear();
+        m.pathA = m.pathB = 0;
+        m.setBoon(b, 60);
+        m.respawn(true);
+        m.invul = 0;
+        for (int i = 0; i < 5; ++i) m.step(0, 0);
+        return m;
+    };
+    // みぎへ とんで、at フレームめから B を おす。つくまでの きょりと たかさ
+    struct Hop { float far = 0, high = 0; };
+    auto hop = [&](Boon b, int at) {
+        ShadeSim m = flat(b);
+        for (int i = 0; i < 30; ++i) m.step(kRight | (b == Boon::Normal ? kB : 0), 0);
+        const float x0 = m.x;
+        Hop h;
+        for (int i = 0; i < 400; ++i) {
+            const uint16_t k = static_cast<uint16_t>(kRight | (i < 24 ? kA : 0) | (i >= at ? kB : 0));
+            m.step(k, static_cast<uint16_t>(i == 0 ? kA : 0) | static_cast<uint16_t>(i == at ? kB : 0));
+            h.high = std::max(h.high, 240 - m.y);
+            h.far = m.x - x0;
+            if (i > 3 && m.ground) break;
+        }
+        return h;
+    };
+    const Hop base = hop(Boon::None, 999), water = hop(Boon::Water, 24), wind = hop(Boon::Wind, 24), run = hop(Boon::Normal, 0);
+    std::printf("  jump: plain %.0f/%.0f  water %.0f/%.0f  wind %.0f/%.0f  run %.0f/%.0f (far/high)\n", base.far, base.high, water.far, water.high, wind.far, wind.high, run.far, run.high);
+    if (water.high < base.high * 2) ctx.fail("water: the second jump is too weak");
+    if (wind.far < base.far * 3) ctx.fail("wind: does not fly far");
+    if (run.far < base.far * 1.4f) ctx.fail("normal: does not run fast");
+    auto tap = [](ShadeSim& m, int frames, bool hold = false) {
+        unsigned ev = 0;
+        for (int i = 0; i < frames; ++i) {
+            m.step(i == 0 || hold ? kB : 0, i == 0 ? kB : 0);
+            ev |= m.events;
+        }
+        return ev;
+    };
+    auto foe = [](ShadeSim& m, Foe::Kind k, float dx) { m.foes.push_back({k, m.x + dx, 240, 0, 0, m.x + dx, 240, 1, false, 0}); };
+    for (Boon b : {Boon::Fire, Boon::Grass, Boon::Earth, Boon::Thunder}) {  // こうげき
+        ShadeSim m = flat(b);
+        foe(m, Foe::Amphora, 50);
+        tap(m, 40);
+        if (!m.foes.empty()) ctx.fail(std::string("no effect on a foe: ") + boonName(b));
+    }
+    {
+        ShadeSim m = flat(Boon::Spirit);
+        foe(m, Foe::Amphora, 24);
+        m.rows[13][5] = 'o';
+        tap(m, 30);
+        if (!m.foes.empty() || m.olives != 1) ctx.fail("spirit: souls do nothing");
+    }
+    {
+        ShadeSim m = flat(Boon::Snow);
+        foe(m, Foe::Amphora, 40);
+        for (int j = 15; j < ShadeSim::kRows; ++j)
+            for (int i = 6; i < 9; ++i) m.rows[static_cast<size_t>(j)][static_cast<size_t>(i)] = j == 15 ? ' ' : '~';
+        tap(m, 2);
+        if (m.foes.empty() || m.foes[0].ice == 0) ctx.fail("snow: foe is not frozen");
+        m.foes.clear();
+        for (int i = 0; i < 120; ++i) m.step(kRight, 0);
+        if (m.falls || m.x < 9 * 16) ctx.fail("snow: cannot walk over the ice");
+    }
+    for (Boon b : {Boon::Metal, Boon::None}) {
+        ShadeSim m = flat(b);
+        for (int i = 5; i < 7; ++i) m.rows[14][static_cast<size_t>(i)] = '^';
+        for (int i = 0; i < 70; ++i) m.step(kRight | kB, 0);
+        if ((m.life == ShadeSim::kLifeMax) != (b == Boon::Metal)) ctx.fail("metal: spikes");
+    }
+    {
+        ShadeSim m = flat(Boon::Light);
+        for (int i = 0; i < 18; ++i) m.step(kA, i == 0 ? kA : 0);
+        tap(m, 60);
+        if (!m.ground || m.y > 215) ctx.fail("light: no bridge under the feet");
+    }
+    {
+        ShadeSim m = flat(Boon::Night);
+        foe(m, Foe::Gorgon, 30);
+        m.step(kRight | kB, kB);
+        for (int i = 0; i < 40; ++i) m.step(kRight, 0);
+        if (m.life != ShadeSim::kLifeMax || m.x < 40 + 45) ctx.fail("night: cannot slip through");
+    }
+    for (int i = 1; i < static_cast<int>(Boon::Count); ++i)
+        for (int j = 1; j < i; ++j)
+            if (std::string(boonName(static_cast<Boon>(i))) == boonName(static_cast<Boon>(j))) ctx.fail("two types share a boon");
+}
+
 void shade(Context& ctx) {
+    checkBoons(ctx);
     // もじの はば
     for (const auto& page : shadeLines()) {
         size_t from = 0;
@@ -1871,7 +1964,7 @@ void shade(Context& ctx) {
         if (lines > 2) ctx.fail("shade page too long: " + page);
     }
     // かげの かけら: その ちからが あれば とれる
-    const struct { int bit; Boon boon; } ways[] = {{0, Boon::Flame}, {1, Boon::Wind}, {1, Boon::Drop}, {2, Boon::Rock}};
+    const struct { int bit; Boon boon; } ways[] = {{0, Boon::Fire}, {0, Boon::Night}, {1, Boon::Wind}, {1, Boon::Water}, {1, Boon::Grass}, {1, Boon::Light}, {2, Boon::Earth}, {2, Boon::Night}};
     for (const auto& w : ways) {
         ShadeNode n;
         n.s.setBoon(w.boon, 60);  // なかよしで なくても
@@ -1892,7 +1985,7 @@ void shade(Context& ctx) {
         }
         const bool ok = searchShade(
             n, {kRight, kRight | kA, kRight | kB, kRight | kA | kB, kA, kB, 0, kLeft}, 60, 110,
-            [&](const ShadeSim& s) { return -std::abs(s.x - sx * 16 - 8) - 0.6 * std::abs(s.y - sy * 16 - 16) - s.falls * 500 + s.life * 5 + (s.at(sx - 3, sy) == 'T' ? 0 : 60); },
+            [&](const ShadeSim& s) { return -std::abs(s.x - sx * 16 - 8) - 0.6 * std::abs(s.y - sy * 16 - 16) - s.falls * 500 + s.life * 5 + (s.at(sx - 3, sy) == 'T' ? 0 : 60) + (s.phase > 0 ? 30 : 0); },
             [&](const ShadeSim& s) { return ((s.shards >> w.bit) & 1) != 0; });
         std::printf("  shard %d with %s: %s\n", w.bit, boonName(w.boon), ok ? "ok" : "NO");
         if (!ok) ctx.fail("shard is not reachable");
@@ -1980,15 +2073,18 @@ void shade(Context& ctx) {
     const auto it = ctx.storage.find(kAutoKey);
     if (it == ctx.storage.end()) ctx.fail("no autosave after the shade stage");
     // ちからの みため
-    int no = 0;
-    for (int who = 0; who < 5; ++who) {
+    for (int ty = 0; ty < static_cast<int>(Type::Count); ++ty) {
         GameState h = g;
         h.beaten.set(kShadeEchoBit);
-        h.party = {g.party[static_cast<size_t>(who)]};
+        for (int i = 0; i < static_cast<int>(SpeciesId::Count); ++i)
+            if (speciesDef(static_cast<SpeciesId>(i)).type == static_cast<Type>(ty)) {
+                h.party = {lead(static_cast<SpeciesId>(i), 50)};
+                break;
+            }
         ctx.console.goTo(makeShade(h), 1);
         char b[24];
-        std::snprintf(b, sizeof b, "w%d_boon", no++);
-        ctx.play({{0, 0, 60, nullptr}, {kRight, 30, 0, nullptr}, {kRight | kA, 16, 0, nullptr}, {kRight | kB, 6, 0, b}});
+        std::snprintf(b, sizeof b, "w_type%02d", ty);
+        ctx.play({{0, 0, 60, nullptr}, {kRight, 256, 0, nullptr}, {kRight | kA, 12, 0, nullptr}, {kRight | kB, 12, 0, b}});
     }
     ctx.play({{0, 0, 60, nullptr}, {kStart, 2, 20, "w8_pause"}, {kDown, 2, 10, nullptr}, {kA, 2, 100, "w9_left"}});
     if (shadeLive()) ctx.fail("pause menu did not leave");

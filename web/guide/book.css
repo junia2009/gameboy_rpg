@@ -402,7 +402,9 @@ figure.map .legend { position: absolute; height: auto; filter: drop-shadow(0 0 3
 
 /* かげの まき */
 .boons { margin: 6px 0; }
-.boons td { padding: 3px 4px; }
+.boons td { padding: 5px 4px; }
+.boons td:first-child { white-space: nowrap; }
+.shgrid + .tips { margin-top: 6px; font-size: 11px; line-height: 1.4; }
 .shgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .shcard { background: #f4eefa; border: 1.5px solid #b9a0d8; border-radius: 8px; padding: 4px 6px 5px; }
 .shcard img { display: block; width: 100%; image-rendering: pixelated; border-radius: 4px; }

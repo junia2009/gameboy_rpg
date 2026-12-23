@@ -7,26 +7,31 @@
 
 namespace uri::rpg {
 
-Boon boonOf(Type t) {
-    switch (t) {
-        case Type::Wind: case Type::Spirit: case Type::Night: return Boon::Wind;
-        case Type::Fire: case Type::Thunder: case Type::Light: return Boon::Flame;
-        case Type::Earth: case Type::Metal: case Type::Normal: return Boon::Rock;
-        default: return Boon::Drop;  // みず・ゆき・き
-    }
-}
+Boon boonOf(Type t) { return static_cast<Boon>(static_cast<int>(t) + 1); }
 const char* boonName(Boon b) {
-    static const char* const n[] = {"", "はごろも", "ともしび", "いわくだき", "しずく"};
+    static const char* const n[] = {"", "かけっこ", "ひのたま", "みずばしら", "つるのて", "はごろも", "いわくだき", "らくらい", "こおりのいき", "くろがね", "ひかりのはし", "かげぬけ", "ひとだま"};
     return n[static_cast<int>(b)];
 }
 const char* boonHelp(Boon b) {
-    static const char* const n[] = {"", "そらで Bを おしつづけると\nふわりと まいおりる。", "Bで ひのたまを とばす。\nいばらも もやせる。",
-                                    "Bで いわを くだいて つっこむ。\nひびの はいった かべも こわす。", "そらで Bを おすと\nもういちど とびあがる。"};
+    static const char* const n[] = {"",
+                                    "Bを おしながら はしると\nはやい！ とおくへ とべる。",
+                                    "Bで ひのたまを とばす。\nいばらも もやせる。",
+                                    "Bで みずが ふきあげる！\nそらでも もういちど とべる。",
+                                    "Bで つるを のばして\nたかい ゆかへ とびうつる。",
+                                    "Bで かぜに のって まいあがる。\nおしつづけると とんで いく。",
+                                    "Bで つっこんで てきも\nひびの かべも くだく。",
+                                    "Bで ちかくの てきに\nかみなりを おとす。",
+                                    "Bで てきも かわも こおる。\nこおりの うえに のれる。",
+                                    "Bを おしている あいだ むてき！\nとげも たまも へいき。",
+                                    "Bで あしもとに ひかりの\nはしを かける。",
+                                    "Bで かげに なって てきも\nいばらも ひびも すりぬける。",
+                                    "Bで ひとだまが まわって\nてきを たおし オリーブを あつめる。"};
     return n[static_cast<int>(b)];
 }
 Color boonColor(Boon b) {
-    static const Color c[] = {hex(0x808090), hex(0x70D8D0), hex(0xF88840), hex(0xD8B060), hex(0x60A8F8)};
-    return c[static_cast<int>(b)];
+    if (b == Boon::None) return hex(0x808090);
+    if (b == Boon::Night) return hex(0xA088F0);  // よるいろは そらに とける
+    return typeColor(static_cast<Type>(static_cast<int>(b) - 1));
 }
 
 // ---------------------------------------------------------------- ステージ
@@ -163,13 +168,14 @@ const std::vector<std::string>& shadeStage() {
 
 ShadeSim::ShadeSim() : rows(shadeStage()) {
     crumble.assign(rows.size() * rows[0].size(), 0);
+    frozen.assign(rows[0].size(), 0);
     int liftNo = 0;
     for (int j = 0; j < kRows; ++j)
         for (int i = 0; i < width(); ++i) {
             char& c = rows[static_cast<size_t>(j)][static_cast<size_t>(i)];
             const float cx = i * 16.f + 8, foot = j * 16.f + 16;
             auto foe = [&](Foe::Kind k, float vx0) {
-                foes.push_back({k, cx, foot, vx0, 0, cx, foot, i * 7, false});
+                foes.push_back({k, cx, foot, vx0, 0, cx, foot, i * 7, false, 0});
                 c = ' ';
             };
             if (c == 'E') foe(Foe::Amphora, -0.5f);
@@ -194,15 +200,21 @@ char ShadeSim::at(int cx, int cy) const {
 bool ShadeSim::solidAt(int cx, int cy) const {
     const char c = at(cx, cy);
     if (c == '#' || c == 'B' || c == 'T') return true;
+    if (cy == 15 && c == ' ' && cx >= 0 && cx < width() && frozen[static_cast<size_t>(cx)] > 0) return true;
     // もんばんが いる あいだは いりぐちも ふさがる
     return boss != Boss::Off && boss != Boss::Down && cx == arena - 1 && cy < 15;
+}
+
+bool ShadeSim::blocks(int cx, int cy) const {
+    if (phase > 0 && (at(cx, cy) == 'T' || at(cx, cy) == 'B')) return false;
+    return solidAt(cx, cy);
 }
 
 void ShadeSim::setBoon(Boon b, int mx) {
     boon = b;
     gaugeMax = mx;
     gauge = std::min(gauge, static_cast<float>(mx));
-    gliding = false;
+    gliding = swift = iron = false;
 }
 
 void ShadeSim::respawn(bool full) {
@@ -210,7 +222,10 @@ void ShadeSim::respawn(bool full) {
     y = checkY;
     vx = vy = 0;
     dir = 1;
-    dash = 0;
+    dash = phase = vine = souls = 0;
+    spring = bubbled = gliding = iron = swift = false;
+    bridges.clear();
+    std::fill(frozen.begin(), frozen.end(), 0);
     lift = -1;
     invul = 60;
     gauge = static_cast<float>(gaugeMax);
@@ -229,12 +244,16 @@ void ShadeSim::respawn(bool full) {
 }
 
 void ShadeSim::hurt(int n) {
-    if (invul > 0 || dash > 0) return;
+    if (iron) {
+        if (t % 12 == 0) events |= EvClang;
+        return;
+    }
+    if (invul > 0 || dash > 0 || phase > 0 || vine > 0) return;
     life = std::max(0, life - n);
     invul = 80;
     vy = -2.6f;
     vx = -dir * 1.4f;
-    ground = false;
+    ground = gliding = spring = false;
     lift = -1;
     events |= EvHurt;
 }
@@ -257,7 +276,7 @@ void ShadeSim::moveX(float d) {
     const int cx = static_cast<int>(std::floor((x + side * kHalfW) / 16.f));
     for (int cy = static_cast<int>(y - kTall + 1) / 16; cy <= static_cast<int>(y - 1) / 16; ++cy) {
         if (dash > 0 && at(cx, cy) == 'B') breakCell(cx, cy, 'B');
-        if (!solidAt(cx, cy)) continue;
+        if (!blocks(cx, cy)) continue;
         x = side > 0 ? cx * 16.f - kHalfW - 0.01f : (cx + 1) * 16.f + kHalfW + 0.01f;
         vx = 0;
         if (dash > 0) dash = 1;
@@ -272,7 +291,7 @@ void ShadeSim::moveY(float d) {
     if (d < 0) {
         const int cy = static_cast<int>(std::floor((y - kTall) / 16.f));
         for (int cx = x0; cx <= x1; ++cx)
-            if (solidAt(cx, cy)) {
+            if (blocks(cx, cy)) {
                 y = (cy + 1) * 16.f + kTall;
                 vy = 0;
                 return;
@@ -283,7 +302,7 @@ void ShadeSim::moveY(float d) {
     for (int cx = x0; cx <= x1; ++cx) {
         const char c = at(cx, cy);
         const bool oneWay = c == '=' || (c == 'D' && crumble[static_cast<size_t>(cy * width() + cx)] < 36);
-        if (!solidAt(cx, cy) && !(oneWay && before <= cy * 16.f + 0.5f)) continue;
+        if (!blocks(cx, cy) && !(oneWay && before <= cy * 16.f + 0.5f)) continue;
         y = cy * 16.f;
         vy = 0;
         ground = true;
@@ -303,6 +322,15 @@ void ShadeSim::moveY(float d) {
             return;
         }
     }
+    auto onTop = [&](float left, float right, float top) {  // ひかりの はし・こおった てき
+        if (x + kHalfW <= left || x - kHalfW >= right || before > top + 1.5f || y < top) return;
+        y = top;
+        vy = 0;
+        ground = true;
+    };
+    for (const auto& b : bridges) onTop(b.x, b.x + kBridgeW, b.y);
+    for (const auto& f : foes)
+        if (f.ice > 0 && f.kind <= Foe::Gorgon) onTop(f.x - 9, f.x + 9, f.y - 17);
 }
 
 void ShadeSim::touchTiles() {
@@ -349,6 +377,10 @@ void ShadeSim::stepFoes() {
     std::vector<Foe> born;
     for (auto& f : foes) {
         if (f.dead || std::fabs(f.x - x) > 200) continue;
+        if (f.ice > 0) {  // こおっている: うごかない・いたくない
+            --f.ice;
+            continue;
+        }
         ++f.t;
         float hw = 6, h = 14;
         bool stomp = true;
@@ -371,7 +403,7 @@ void ShadeSim::stepFoes() {
                 stomp = false;
                 hw = 7;
                 h = 16;
-                if (f.t % 150 == 0 && std::fabs(f.x - x) < 130) born.push_back({Foe::Orb, f.x, f.y - 5, x < f.x ? -1.1f : 1.1f, 0, f.x, f.y, 0, false});
+                if (f.t % 150 == 0 && std::fabs(f.x - x) < 130) born.push_back({Foe::Orb, f.x, f.y - 5, x < f.x ? -1.1f : 1.1f, 0, f.x, f.y, 0, false, 0});
                 break;
             case Foe::Orb: case Foe::Bark:
                 stomp = false;
@@ -391,15 +423,28 @@ void ShadeSim::stepFoes() {
                     f.dead = true;
                 }
                 for (auto& o : foes)
-                    if (!o.dead && o.kind <= Foe::Gorgon && std::fabs(o.x - f.x) < 11 && std::fabs(o.y - 8 - f.y + 4) < 13) {
+                    if (!o.dead && o.kind != Foe::Flame && std::fabs(o.x - f.x) < 11 && std::fabs(o.y - 8 - f.y + 4) < 13) {
                         o.dead = f.dead = true;
                         events |= EvStomp;
                     }
+                if (!f.dead && boss == Boss::Stun && std::fabs(f.x - bx) < 24 && f.y > by - 40) {
+                    f.dead = true;
+                    hitBoss();
+                }
                 continue;
             }
         }
+        // ひとだま: ちかづく てきと たまを けす
+        if (!f.dead && souls > 0 && std::fabs(f.x - x) < 34 && std::fabs(f.y - 7 - (y - 10)) < 34) {
+            f.dead = true;
+            --souls;
+            events |= EvStomp;
+        }
         if (f.dead || !overlap(f.x, f.y, hw, h)) continue;
-        if (dash > 0 && f.kind <= Foe::Gorgon) {
+        if (iron && f.kind >= Foe::Orb) {  // はねかえす
+            f = {Foe::Flame, f.x, f.y, f.vx > 0 ? -3.4f : 3.4f, 0, f.x, f.y, 0, false, 0};
+            events |= EvClang;
+        } else if ((dash > 0 || iron) && f.kind <= Foe::Gorgon) {
             f.dead = true;
             events |= EvStomp;
         } else if (f.kind <= Foe::Gorgon && vy > 0.2f && y < f.y - h + 9) {
@@ -413,6 +458,144 @@ void ShadeSim::stepFoes() {
     }
     foes.insert(foes.end(), born.begin(), born.end());
     foes.erase(std::remove_if(foes.begin(), foes.end(), [](const Foe& f) { return f.dead; }), foes.end());
+}
+
+void ShadeSim::hitBoss() {
+    if (boss != Boss::Stun) return;
+    --bhp;
+    events |= EvBossHit;
+    boss = bhp <= 0 ? Boss::Down : Boss::Bark;
+    bt = bhp <= 0 ? 0 : -30;
+    if (bhp > 0) return;
+    events |= EvBossDown;
+    for (auto& f : foes) f.dead = f.dead || f.kind >= Foe::Orb;  // のこった たまも きえる (あとで かたづける)
+}
+
+// つるの て: ななめ うえの ゆかの はしを つかんで とびうつる。とどかなければ まえの てきを うつ
+void ShadeSim::castVine() {
+    vineFromX = x;
+    vineFromY = y - 10;
+    auto open = [&](int cx, int cy) { return !solidAt(cx, cy) && !solidAt(cx, cy - 1); };
+    for (const auto& slope : {std::pair<float, float>{0.75f, 1.f}, {1.f, 0.7f}, {0.45f, 1.f}, {1.f, 0.4f}, {0.15f, 1.f}, {1.f, 0.15f}})
+        for (float d = 12; d < 108; d += 3) {
+            const float px = x + dir * slope.first * d, py = y - 10 - slope.second * d;
+            const int cx = static_cast<int>(std::floor(px / 16)), cy = static_cast<int>(std::floor(py / 16));
+            const char c = at(cx, cy);
+            const bool edge = c == '#' && open(cx - dir, cy) && cy > 0;
+            if ((c == '=' || c == 'D' || edge) && cy * 16 < y - 12 && open(cx, cy - 1)) {
+                vineX = cx * 16.f + 8;
+                vineY = cy * 16.f;
+                vine = vineLen = 10 + static_cast<int>(d / 9);
+                return;
+            }
+            if (solidAt(cx, cy)) break;
+        }
+    vineLen = 0;
+    vine = 12;
+    vineX = x + dir * 72;
+    vineY = y - 10;
+    for (auto& f : foes)
+        if (f.kind != Foe::Flame && (f.x - x) * dir > 0 && (f.x - x) * dir < 78 && std::fabs(f.y - 8 - vineY) < 18) {
+            f.dead = true;
+            events |= EvStomp;
+        }
+    if (boss == Boss::Stun && (bx - x) * dir > 0 && (bx - x) * dir < 90) hitBoss();
+}
+
+void ShadeSim::useBoon(uint16_t held, uint16_t pressed) {
+    const bool b = (held & kB) != 0, tap = (pressed & kB) != 0;
+    // おしている あいだ
+    swift = boon == Boon::Normal && b && gauge > 0 && (held & (kLeft | kRight));
+    if (swift) gauge -= 0.3f;
+    iron = boon == Boon::Metal && b && gauge > 0;
+    if (iron) gauge -= 0.45f;
+    gliding = boon == Boon::Wind && b && bubbled && !ground && gauge > 0;
+    if (gliding) gauge -= 0.42f;
+    if (swift || iron || gliding) {
+        rest = 10;
+        cast = std::max(cast, 2);
+    }
+    if (!tap || boon == Boon::None || boon == Boon::Normal || boon == Boon::Metal || dash > 0 || phase > 0 || vine > 0) return;
+    static constexpr float kCost[] = {0, 0, 13, 22, 20, 14, 20, 20, 20, 0, 22, 24, 34};
+    const float cost = kCost[static_cast<int>(boon)];
+    if (gauge < cost || (bubbled && (boon == Boon::Water || boon == Boon::Wind))) {
+        events |= EvEmpty;
+        return;
+    }
+    gauge -= cost;
+    rest = 20;
+    cast = 24;
+    auto leap = [&](float v) {
+        vy = v;
+        spring = bubbled = true;
+        ground = false;
+        coyote = buffer = 0;
+        lift = -1;
+    };
+    switch (boon) {
+        case Boon::Fire:
+            foes.push_back({Foe::Flame, x + dir * 8, y - 7, dir * 3.4f, 0, x, y, 0, false, 0});
+            events |= EvFlame;
+            break;
+        case Boon::Water:  // じめんなら とても たかく、そらでも ふつうの ジャンプより たかく
+            leap(ground ? -6.1f : -5.2f);
+            for (auto& f : foes)
+                if (f.kind != Foe::Flame && std::fabs(f.x - x) < 20 && f.y > y - 8 && f.y - y < 64) f.dead = true;
+            if (boss == Boss::Stun && std::fabs(bx - x) < 30) hitBoss();
+            events |= EvBubble;
+            break;
+        case Boon::Grass: castVine(); events |= EvVine; break;
+        case Boon::Wind:
+            leap(-4.4f);
+            vx = dir * 2.6f;
+            gliding = true;
+            events |= EvGust;
+            break;
+        case Boon::Earth: dash = 16; events |= EvDash; break;
+        case Boon::Thunder: {
+            events |= EvBolt;
+            bool any = false;
+            for (int k = 0; k < 2; ++k) {
+                Foe* best = nullptr;
+                for (auto& f : foes)
+                    if (!f.dead && f.kind != Foe::Flame && std::fabs(f.x - x) < 130 && (!best || std::fabs(f.x - x) < std::fabs(best->x - x))) best = &f;
+                if (!best) break;
+                best->dead = any = true;
+                flashes.push_back({best->x, best->y, 18});
+            }
+            if (std::fabs(bx - x) < 180 && boss != Boss::Off && boss != Boss::Down) {
+                flashes.push_back({bx, by - 24, 18});
+                any = true;
+                hitBoss();
+            }
+            if (!any) flashes.push_back({x + dir * 48, 240, 18});
+            break;
+        }
+        case Boon::Snow: {
+            events |= EvIce;
+            for (auto& f : foes) {
+                const float d = (f.x - x) * dir;
+                if (d < -8 || d > 96 || std::fabs(f.y - y) > 56 || f.kind == Foe::Flame) continue;
+                if (f.kind >= Foe::Orb) f.dead = true;
+                else f.ice = 300;
+            }
+            for (int k = -1; k <= 7; ++k) {
+                const int cx = static_cast<int>(x) / 16 + k * dir;
+                if (cx >= 0 && cx < width() && river(cx)) frozen[static_cast<size_t>(cx)] = 300;
+            }
+            if (boss == Boss::Stun && std::fabs(bx - x) < 100) hitBoss();
+            break;
+        }
+        case Boon::Light:
+            bridges.push_back({dir > 0 ? x - 12 : x + 12 - kBridgeW, y + (ground ? 0.f : 2.f), 240});
+            if (bridges.size() > 3) bridges.erase(bridges.begin());
+            if (vy > 0) vy = 0;
+            events |= EvBridge;
+            break;
+        case Boon::Night: phase = 44; events |= EvPhase; break;
+        case Boon::Spirit: souls = 3; soulT = 420; events |= EvSoul; break;
+        default: break;
+    }
 }
 
 void ShadeSim::stepBoss() {
@@ -453,28 +636,25 @@ void ShadeSim::stepBoss() {
             bdir = x < bx ? -1 : 1;
             if (bt == 24) {
                 events |= EvBossRoar;
-                for (int i = 0; i < (bhp == 1 ? 3 : 2); ++i) foes.push_back({Foe::Bark, bx + bdir * 20, by - 8 - i * 17.f, bdir * (1.3f + i * 0.25f), 0, bx, by, 0, false});
+                for (int i = 0; i < (bhp == 1 ? 3 : 2); ++i) foes.push_back({Foe::Bark, bx + bdir * 20, by - 8 - i * 17.f, bdir * (1.3f + i * 0.25f), 0, bx, by, 0, false, 0});
             }
             if (bt > 80) { boss = Boss::Idle; bt = 0; }
             break;
         default: break;
     }
+    if (souls > 0 && boss == Boss::Stun && std::fabs(bx - x) < 50) {
+        --souls;
+        hitBoss();
+        return;
+    }
     if (!overlap(bx, by, 19, 26)) return;
     if (boss == Boss::Stun) {
         if ((vy > 0.2f && y < by - 12) || dash > 0) {
-            --bhp;
             vy = -4.2f;
             dash = 0;
             invul = std::max(invul, 50);
             vx = x < bx ? -1.5f : 1.5f;
-            events |= EvBossHit;
-            boss = bhp <= 0 ? Boss::Down : Boss::Bark;
-            bt = bhp <= 0 ? 0 : -30;
-            if (bhp <= 0) {
-                events |= EvBossDown;
-                for (auto& f : foes) f.dead = f.dead || f.kind >= Foe::Orb;  // のこった たまも きえる
-                foes.erase(std::remove_if(foes.begin(), foes.end(), [](const Foe& f) { return f.dead; }), foes.end());
-            }
+            hitBoss();
         }
         return;  // めを まわして いるあいだは さわっても へいき
     }
@@ -502,6 +682,30 @@ void ShadeSim::step(uint16_t held, uint16_t pressed) {
     }
     for (auto& c : crumble)
         if (c > 0 && ++c > 170) c = 0;  // しばらくすると もどる
+    for (auto& f : frozen) f = std::max(0, f - 1);
+    for (auto& b : bridges) --b.t;
+    bridges.erase(std::remove_if(bridges.begin(), bridges.end(), [](const Bridge& b) { return b.t <= 0; }), bridges.end());
+    for (auto& f : flashes) --f.t;
+    flashes.erase(std::remove_if(flashes.begin(), flashes.end(), [](const Flash& f) { return f.t <= 0; }), flashes.end());
+    if (souls > 0 && --soulT <= 0) souls = 0;
+    if (souls > 0)  // ひとだまが オリーブと ざくろを ひろう
+        for (int j = -3; j <= 2; ++j)
+            for (int i = -3; i <= 3; ++i) {
+                const int cx = static_cast<int>(x) / 16 + i, cy = static_cast<int>(y) / 16 + j;
+                if (at(cx, cy) != 'o') continue;
+                rows[static_cast<size_t>(cy)][static_cast<size_t>(cx)] = ' ';
+                ++olives;
+                events |= EvOlive;
+            }
+    if (phase > 0) {
+        bool inside = false;  // かべの なかでは おわらない
+        for (int sx : {-kHalfW, kHalfW})
+            for (int k : {1, 9, kTall - 1}) {
+                const char c = at(static_cast<int>(x + sx) / 16, static_cast<int>(y - k) / 16);
+                inside = inside || c == 'T' || c == 'B';
+            }
+        phase = std::max(inside ? 1 : 0, phase - 1);
+    }
 
     // よこ
     const int want = (held & kRight) ? 1 : (held & kLeft) ? -1 : 0;
@@ -515,20 +719,22 @@ void ShadeSim::step(uint16_t held, uint16_t pressed) {
         if (want && !stagger) {
             dir = want;
             vx += want * (ground ? 0.16f : 0.13f);
-            vx = std::clamp(vx, -1.65f, 1.65f);
+            const float top = swift || gliding ? 2.7f : phase > 0 ? 2.3f : iron ? 1.2f : 1.65f;
+            if (swift) vx += want * 0.12f;
+            vx = std::clamp(vx, -top, top);
             ++anim;
         } else if (!stagger) {
-            vx *= ground ? 0.72f : 0.94f;
+            vx *= ground ? 0.72f : gliding ? 1.f : 0.94f;
             if (std::fabs(vx) < 0.05f) vx = 0;
             anim = 0;
         }
     }
 
     // ジャンプ
-    if (ground) { coyote = 6; bubbled = false; }
+    if (ground) { coyote = 6; bubbled = spring = false; }
     else if (coyote > 0) --coyote;
     if (buffer > 0 && coyote > 0) {
-        vy = -4.65f;
+        vy = swift ? -5.0f : -4.65f;
         buffer = coyote = 0;
         ground = false;
         lift = -1;
@@ -536,49 +742,40 @@ void ShadeSim::step(uint16_t held, uint16_t pressed) {
     }
 
     // かみおろし
-    gliding = false;
-    if (boon == Boon::Wind && (held & kB) && !ground && vy > 0 && gauge > 0) {
-        gliding = true;
-        gauge -= 0.8f;
-        rest = 12;
-        cast = std::max(cast, 2);
-    }
-    if (pressed & kB) {
-        const float cost = boon == Boon::Flame ? 18 : boon == Boon::Rock ? 26 : 30;
-        if (boon != Boon::None && boon != Boon::Wind && gauge >= cost && dash == 0) {
-            if (boon == Boon::Flame) {
-                foes.push_back({Foe::Flame, x + dir * 8, y - 7, dir * 3.4f, 0, x, y, 0, false});
-                events |= EvFlame;
-                gauge -= cost;
-                cast = 18;
-            } else if (boon == Boon::Rock) {
-                dash = 15;
-                events |= EvDash;
-                gauge -= cost;
-                cast = 18;
-            } else if (boon == Boon::Drop && !ground && !bubbled) {
-                vy = -4.3f;
-                bubbled = true;
-                events |= EvBubble;
-                gauge -= cost;
-                cast = 18;
-            }
-            rest = 24;
-        }
-    }
+    useBoon(held, pressed);
     if (rest > 0) --rest;
-    else if (ground) gauge = std::min(static_cast<float>(gaugeMax), gauge + 0.6f);
+    else if (ground) gauge = std::min(static_cast<float>(gaugeMax), gauge + 0.9f);
 
     // たて
-    if (dash == 0) {
-        vy += vy < 0 && (held & kA) ? 0.215f : vy < 0 ? 0.42f : 0.26f;
-        vy = std::min(vy, gliding ? 0.7f : 4.4f);
+    if (vine > 0) --vine;
+    if (vineLen > 0) {  // つるに ひかれて とびうつる
+        const float k = 1.f - static_cast<float>(vine) / static_cast<float>(vineLen);
+        x = vineFromX + (vineX - vineFromX) * k;
+        y = vineFromY + 10 + (vineY - vineFromY - 10) * k - 14 * std::sin(k * 3.14159f);
+        ground = false;
+        lift = -1;
+        vx = vy = 0;
+        if (vine == 0) {
+            vineLen = 0;
+            vy = 0.1f;
+        }
+    } else {
+        if (dash == 0) {
+            const bool light = (held & kA) || spring || phase > 0;
+            vy += vy < 0 && light ? 0.215f : vy < 0 ? 0.42f : 0.26f;
+            if (vy >= 0) spring = false;
+            vy = std::min(vy, gliding ? 0.22f : 4.4f);  // かぜに のって ほとんど まっすぐ
+        }
+        if (lift >= 0) moveX(lifts[static_cast<size_t>(lift)].dx);
+        if (vx != 0) moveX(vx);
+        ground = false;
+        lift = -1;
+        moveY(vy);
+        if (y < kTall + 4) {
+            y = kTall + 4;
+            vy = std::max(vy, 0.f);
+        }
     }
-    if (lift >= 0) moveX(lifts[static_cast<size_t>(lift)].dx);
-    if (vx != 0) moveX(vx);
-    ground = false;
-    lift = -1;
-    moveY(vy);
 
     touchTiles();
     stepFoes();
