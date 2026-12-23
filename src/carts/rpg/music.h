@@ -33,6 +33,8 @@ const Song& yomi();          // よみの さか
 const Song& dawn();          // あさひの みや
 const Song& heaven();        // たかまがはら
 const Song& tower();         // ためしの とう
+const Song& shade();         // かげの くに (たてごと)
+const Song& shadeBoss();     // もんばん ケルベ
 
 // マップごとの きょく
 const Song& forMap(MapId id);

@@ -13,6 +13,7 @@
 #include "music.h"
 #include "name_entry.h"
 #include "scenes.h"
+#include "shade.h"
 #include "ui.h"
 #include "world.h"
 
@@ -110,7 +111,19 @@ public:
         const FieldEvent ev = event_;
         event_ = FieldEvent::None;
         switch (ev) {
-            case FieldEvent::None: return;
+            case FieldEvent::None:
+                // エンディングの あと: じぶんの かげが ない
+                if (!g_.beat(kClearBit) || g_.beat(kShadeIntroBit) || g_.map == MapId::Tower) return;
+                g_.beaten.set(kShadeIntroBit);
+                loadMap(g_.map, player_.x, player_.y, player_.dir);
+                openTalk({"…あれ？ なにかが おかしい。", "あしもとに あるはずの かげが…\n{N}の かげが ない！",
+                          g_.map == MapId::Home ? "いえの そとから\nたてごとの ねが きこえる…" : "ねっこむらの ほうから\nたてごとの ねが きこえる…"});
+                return;
+            case FieldEvent::ShadeWon:
+                openTalk({"ヤソマガ「…もどったか、{N}。」", "ヤソマガ「『オリュンの みやこ』…\nそこに かげを あつめる おうが いるのだな。」",
+                          "ヤソマガ「そして ユラの なまえに\nむねを いためた むすめ… まさか。」", "ー かげの まき だい1まく おわり ー",
+                          "つづきは ただいま せいさくちゅう！\nもんからは なんどでも いけるよ。"});
+                return;
             case FieldEvent::RivalWon:
             case FieldEvent::RivalLost:
                 g_.set(kFlagGotStarter);
@@ -237,7 +250,7 @@ public:
         for (size_t i = 0; i < map_->toriis.size(); ++i)
             items.push_back({(map_->toriis[i].y + 2) * kTile, 0, 0, static_cast<int>(i)});
         for (size_t i = 0; i < map_->props.size(); ++i)
-            if (map_->props[i].kind != PropKind::Hidden)
+            if (map_->props[i].kind != PropKind::Hidden && (!map_->props[i].show || map_->props[i].show(g_)))
                 items.push_back({map_->props[i].y * kTile, 0, 1, static_cast<int>(i)});
         for (size_t i = 0; i < npcs_.size(); ++i) items.push_back({npcs_[i].py(), 1, 2, static_cast<int>(i)});
         for (size_t i = 0; i < map_->legends.size(); ++i)
@@ -258,6 +271,7 @@ public:
                     if (p.kind == PropKind::Sign) drawSign(s, p.x * kTile - camX, p.y * kTile - camY);
                     else if (p.kind == PropKind::Stall) drawStall(s, p.x * kTile - camX, p.y * kTile - camY);
                     else if (p.kind == PropKind::Hokora) drawHokora(s, p.x * kTile - camX, p.y * kTile - camY);
+                    else if (p.kind == PropKind::Gate) drawShadeGate(s, p.x * kTile - camX, p.y * kTile - camY, frame_);
                     else if (p.kind == PropKind::Treasure) drawTreasure(s, p.x * kTile - camX, p.y * kTile - camY, g_.beat(kTreasureBit + p.treasure));
                     else drawMailbox(s, p.x * kTile - camX, p.y * kTile - camY);
                     break;
@@ -412,7 +426,7 @@ private:
         for (const auto& L : map_->legends)
             if (L.x == x && L.y == y && legendHere(L)) return true;
         for (const auto& p : map_->props)
-            if (p.x == x && p.y == y) return true;
+            if (p.x == x && p.y == y && (!p.show || p.show(g_))) return true;
         auto occupies = [&](const Actor& a) {
             if (a.x == x && a.y == y) return true;
             if (a.moving()) {  // うごいている途中は もとのマスも ふさぐ
@@ -726,7 +740,7 @@ private:
             }
         }
         for (const auto& pr : map_->props) {
-            if (pr.x == fx && pr.y == fy) {
+            if (pr.x == fx && pr.y == fy && (!pr.show || pr.show(g_))) {
                 // かんばんは 下から (正面から) しか よめない
                 if (pr.kind == PropKind::Sign && p.dir != Dir::Up) continue;
                 c.audio().play(sfx::talk());
@@ -954,6 +968,10 @@ private:
             case Action::ChooseStarter:
                 mode_ = Mode::Choose;
                 chooseSel_ = 0;
+                break;
+            case Action::Shade:
+                c.audio().stopMusic();
+                c.goTo(makeShade(g_), 3);
                 break;
             case Action::Ending:
                 c.audio().stopMusic();

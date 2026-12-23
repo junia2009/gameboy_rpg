@@ -1,7 +1,10 @@
 // やおよろず の どうさテスト (ヘッドレス)。
 //   ./build/native/uriboy_headless shots   → shots/rpg/*.ppm
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <string>
+#include <vector>
 
 #include "../../platform/native/cart_test.h"
 #include "bond.h"
@@ -9,6 +12,7 @@
 #include "music.h"
 #include "battle.h"
 #include "scenes.h"
+#include "shade.h"
 #include "ui.h"
 #include "world.h"
 
@@ -309,6 +313,7 @@ void extras(Context& ctx) {
     ctx.play({{0, 0, 20, "sc_unstuck"}, {kLeft, 40, 10, nullptr}, {kDown, 60, 10, "sd_walked"}});
     // クリアの あと: とう
     g.beaten.set(kClearBit);
+    g.beaten.set(kShadeIntroBit);
     at(MapId::Tower, 4, 3, Dir::Up);
     bool rest = false;
     for (int i = 0; i < 1500 && !rest; ++i) {
@@ -567,6 +572,7 @@ void stages(Context& ctx) {
     g.party = {lead(SpeciesId::Mizuhame, 70)};
     for (int i = 0; i < 79; ++i) g.beaten.set(static_cast<size_t>(i));
     g.beaten.set(kClearBit);
+    g.beaten.set(kShadeIntroBit);
     for (int mi = 0; mi < static_cast<int>(MapId::Count); ++mi) {
         const auto& L = mapDef(static_cast<MapId>(mi)).legends;
         if (L.empty() || (L[0].show && !L[0].show(g))) continue;
@@ -1746,6 +1752,7 @@ void runLate(Context& ctx) {
         at(MapId::FireMt, 3, 22, Dir::Up);
         ctx.play({{0, 0, 10, "w0_before_clear"}});
         g.beaten.set(kClearBit);
+    g.beaten.set(kShadeIntroBit);
         struct Spot { MapId m; int x, y; const char* shot; Dir d = Dir::Up; };
         const Spot spots[] = {
             {MapId::FireMt, 3, 22, "w1_kagutsuchi"}, {MapId::Kawase, 5, 11, "w2_watatsumi", Dir::Down},
@@ -1805,10 +1812,193 @@ void runLate(Context& ctx) {
     else std::printf("  save: %s\n", ctx.storage[kSaveKey].c_str());
 }
 
+// ---------------------------------------------------------------- かげの まき
+struct ShadeNode {
+    ShadeSim s;
+    std::vector<uint16_t> keys;  // 1フレームごとの ボタン
+    double score = 0;
+};
+// ボタンの くみあわせを ためして goal まで いけるか さがす (よい ものだけ のこす)
+template <class Score, class Goal>
+bool searchShade(ShadeNode& best, const std::vector<uint16_t>& acts, size_t keep, int depth, Score score, Goal goal) {
+    std::vector<ShadeNode> now = {best};
+    for (int d = 0; d < depth; ++d) {
+        std::vector<ShadeNode> next;
+        for (const auto& p : now)
+            for (uint16_t a : acts) {
+                ShadeNode q = p;
+                for (int f = 0; f < 8; ++f) {
+                    const uint16_t prev = q.keys.empty() ? uint16_t{0} : q.keys.back();
+                    q.s.step(a, static_cast<uint16_t>(a & ~prev));
+                    q.keys.push_back(a);
+                    if (goal(q.s)) {
+                        best = q;
+                        return true;
+                    }
+                }
+                if (q.s.life <= 0) continue;
+                q.score = score(q.s);
+                next.push_back(std::move(q));
+            }
+        std::sort(next.begin(), next.end(), [](const ShadeNode& a, const ShadeNode& b) { return a.score > b.score; });
+        now.clear();
+        for (auto& q : next) {
+            const bool dup = std::any_of(now.begin(), now.end(), [&](const ShadeNode& z) {
+                return std::abs(z.s.x - q.s.x) < 3 && std::abs(z.s.y - q.s.y) < 4 && std::abs(z.s.vy - q.s.vy) < 0.5 && z.s.bhp == q.s.bhp &&
+                       z.s.bubbled == q.s.bubbled && z.s.foes.size() == q.s.foes.size();
+            });
+            if (!dup) now.push_back(std::move(q));
+            if (now.size() >= keep) break;
+        }
+        if (now.empty()) return false;
+    }
+    return false;
+}
+
+void shade(Context& ctx) {
+    // もじの はば
+    for (const auto& page : shadeLines()) {
+        size_t from = 0;
+        int lines = 0;
+        while (from <= page.size()) {
+            const size_t to = std::min(page.find('\n', from), page.size());
+            std::string l = page.substr(from, to - from);
+            if (const size_t k = l.find("{N}"); k != std::string::npos) l.replace(k, 3, "ああああ");
+            if (Screen::textWidth(l) > 18 * 11 + 8) ctx.fail("shade line too wide: " + l);
+            ++lines;
+            from = to + 1;
+        }
+        if (lines > 2) ctx.fail("shade page too long: " + page);
+    }
+    // かげの かけら: その ちからが あれば とれる
+    const struct { int bit; Boon boon; } ways[] = {{0, Boon::Flame}, {1, Boon::Wind}, {1, Boon::Drop}, {2, Boon::Rock}};
+    for (const auto& w : ways) {
+        ShadeNode n;
+        n.s.setBoon(w.boon, 60);  // なかよしで なくても
+        int sx = 0, sy = 0, no = 0;
+        for (int i = 0; i < n.s.width(); ++i)
+            for (int j = 0; j < ShadeSim::kRows; ++j)
+                if (n.s.at(i, j) == 'S' && no++ == w.bit) sx = i, sy = j;
+        n.s.checkX = (sx - (w.bit == 1 ? 21 : 11)) * 16.f + 8;
+        n.s.checkY = 15 * 16;
+        n.s.respawn(true);
+        if (w.bit == 1) {  // はなれじま: まず だいざへ のぼる (ジャンプだけ)、そこから わたる
+            const int px = (sx - 10) * 16 + 8, py = (sy + 1) * 16;
+            if (!searchShade(
+                    n, {kRight, kRight | kA, kA, 0, kLeft, kLeft | kA}, 60, 80,
+                    [&](const ShadeSim& s) { return -std::abs(s.x - px) - 2.0 * std::max(0.f, s.y - py); },
+                    [&](const ShadeSim& s) { return s.ground && s.y <= py + 1 && std::abs(s.x - px) < 24; }))
+                ctx.fail("cannot climb to the high platform");
+        }
+        const bool ok = searchShade(
+            n, {kRight, kRight | kA, kRight | kB, kRight | kA | kB, kA, kB, 0, kLeft}, 60, 110,
+            [&](const ShadeSim& s) { return -std::abs(s.x - sx * 16 - 8) - 0.6 * std::abs(s.y - sy * 16 - 16) - s.falls * 500 + s.life * 5 + (s.at(sx - 3, sy) == 'T' ? 0 : 60); },
+            [&](const ShadeSim& s) { return ((s.shards >> w.bit) & 1) != 0; });
+        std::printf("  shard %d with %s: %s\n", w.bit, boonName(w.boon), ok ? "ok" : "NO");
+        if (!ok) ctx.fail("shard is not reachable");
+    }
+    // ちからなし (ジャンプだけ) で さいごまで いける
+    ShadeNode run0;
+    if (!searchShade(
+            run0, {kRight, kRight | kA, 0, kA, kLeft, kLeft | kA}, 40, 900,
+            [](const ShadeSim& s) {
+                const bool fight = s.boss != ShadeSim::Boss::Off;
+                return s.x - s.falls * 400 + s.life * 12 + (fight ? 9000 + (3 - s.bhp) * 1500 - s.x + (s.boss == ShadeSim::Boss::Stun ? 200 - std::abs(s.x - s.bx) : 0) : 0);
+            },
+            [](const ShadeSim& s) { return s.boss == ShadeSim::Boss::Down; })) {
+        ctx.fail("stage is not clearable by jumping only");
+        return;
+    }
+    std::printf("  shade clear: %d frames, %d falls, life %d\n", run0.s.t, run0.s.falls, run0.s.life);
+
+    // エンディング → どんでんがえし → むら
+    if (!ctx.bootCart("やおよろず")) return;
+    GameState g;
+    g.name = "ウリ";
+    g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+    g.party = {lead(SpeciesId::Honoko, 50), lead(SpeciesId::Raiji, 50), lead(SpeciesId::Koromochi, 50), lead(SpeciesId::Shirahime, 50), lead(SpeciesId::Fuuji, 50)};
+    ctx.console.goTo(makeEnding(g), 1);
+    for (int i = 0; i < 20; ++i) ctx.play({{kA, 2, 40, nullptr}});
+    for (int i = 0; i < 60; ++i) ctx.play({{kA, 6, 0, nullptr}});
+    ctx.play({{0, 0, 40, "x0_owari"}, {0, 0, 170, "x1_dusk"}, {0, 0, 330, "x2_first_volume"}, {kA, 2, 120, "x3_no_shadow"}});
+    // まえに クリアした セーブ: つづきから でも はじまる
+    g.beaten.set(kClearBit);
+    g.map = MapId::Kawase;
+    g.x = 12;
+    g.y = 14;
+    ctx.console.goTo(makeField(g, false), 1);
+    ctx.play({{0, 0, 60, "x4_old_save"}});
+    g.beaten.set(kShadeIntroBit);
+    g.map = MapId::Town;
+    g.x = 15;
+    g.y = 22;
+    g.dir = Dir::Up;
+    ctx.console.goTo(makeField(g, false), 1);
+    ctx.play({{0, 0, 60, "x5_gate"}, {kA, 2, 40, "x6_yasomaga"}});
+    for (int i = 0; i < 16; ++i) ctx.play({{kB, 2, 30, nullptr}});
+    ctx.play({{kRight, 14, 10, nullptr}, {kUp, 3, 10, nullptr}});
+    for (int i = 0; i < 12 && !shadeLive(); ++i) ctx.play({{kA, 2, 50, nullptr}});
+    if (!shadeLive()) {
+        ctx.shot("x7_fail");
+        ctx.fail("gate did not open");
+        return;
+    }
+    ctx.play({{0, 0, 40, "x7_enter"}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}, {kA, 2, 60, "x8_echo"}});
+    // みつけた とおりに うごかす
+    int shots = 0, idle = 0;
+    const int at[] = {300, 700, 1100, 1500, 1800, 2150, 2500, 2850, 3150, 3400, 3650, 3850, 4100};
+    for (int i = 0; i < 20000 && shadeLive() && shadeLive()->boss != ShadeSim::Boss::Down; ++i) {
+        const ShadeSim& m = *shadeLive();
+        if (shadeTalking()) {
+            if (++idle == 40) ctx.shot(("xt_talk" + std::to_string(m.t)).c_str());
+            ctx.play({{kA, i % 2, (i + 1) % 2, nullptr}});
+            continue;
+        }
+        idle = 0;
+        if (shots < 13 && m.t >= at[shots]) {
+            char b[24];
+            std::snprintf(b, sizeof b, "y%02d_run", shots++);
+            ctx.shot(b);
+        }
+        const size_t k = static_cast<size_t>(m.t);
+        const uint16_t key = k < run0.keys.size() ? run0.keys[k] : uint16_t{0};
+        ctx.play({{key, 1, 0, nullptr}});
+    }
+    if (!shadeLive() || shadeLive()->boss != ShadeSim::Boss::Down) {
+        ctx.shot("y99_fail");
+        ctx.fail("replay did not clear the stage: t " + std::to_string(shadeLive() ? shadeLive()->t : -1));
+        return;
+    }
+    ctx.play({{0, 0, 60, "z0_down"}, {0, 0, 60, "z1_win"}});
+    for (int i = 0; i < 24 && shadeLive(); ++i) {
+        char b[24];
+        std::snprintf(b, sizeof b, "z2_%02d", i);
+        ctx.play({{kA, 2, 60, b}});
+    }
+    if (shadeLive()) ctx.fail("did not return to the village");
+    ctx.play({{0, 0, 80, "z3_back"}});
+    const auto it = ctx.storage.find(kAutoKey);
+    if (it == ctx.storage.end()) ctx.fail("no autosave after the shade stage");
+    // ちからの みため
+    int no = 0;
+    for (int who = 0; who < 5; ++who) {
+        GameState h = g;
+        h.beaten.set(kShadeEchoBit);
+        h.party = {g.party[static_cast<size_t>(who)]};
+        ctx.console.goTo(makeShade(h), 1);
+        char b[24];
+        std::snprintf(b, sizeof b, "w%d_boon", no++);
+        ctx.play({{0, 0, 60, nullptr}, {kRight, 30, 0, nullptr}, {kRight | kA, 16, 0, nullptr}, {kRight | kB, 6, 0, b}});
+    }
+    ctx.play({{0, 0, 60, nullptr}, {kStart, 2, 20, "w8_pause"}, {kDown, 2, 10, nullptr}, {kA, 2, 100, "w9_left"}});
+    if (shadeLive()) ctx.fail("pause menu did not leave");
+}
+
 }  // namespace
 
-// ながいので 7つに わけて、べつべつに (いっしょに) はしらせられるように している
+// ながいので 8つに わけて、べつべつに (いっしょに) はしらせられるように している
 URI_CART_TEST("rpg", run);
+URI_CART_TEST("rpg8", shade);
 URI_CART_TEST("rpg2", runForest);
 URI_CART_TEST("rpg7", [](Context& ctx) {
     if (ctx.bootCart("やおよろず")) comfort(ctx);

@@ -97,7 +97,8 @@ public:
                 break;
             }
             case 2:
-                if (++endT_ > 60 && c.input().pressed(kA)) finish(c);
+                if (++endT_ == 150) c.audio().stopMusic();
+                if (endT_ > 330 && c.input().pressed(kA)) finish(c);
                 break;
             default: break;
         }
@@ -152,10 +153,25 @@ public:
             }
         }
         if (phase_ == 2) {
-            s.bigText(kScreenW / 2 - Screen::textWidth("おしまい"), 110, "おしまい", kWhite, hex(0x202838), 2);
-            if ((t_ / 30) % 2) {
-                const char* m = "A: つづきから あそぶ";
-                s.text((kScreenW - Screen::textWidth(m)) / 2, 150, m, kWhite, hex(0x202838));
+            // …と おもったら、おひさまが かけていく
+            const int dusk = std::clamp((endT_ - 150) / 8, 0, 11);
+            if (dusk > 0) {
+                s.blendRect(0, 0, kScreenW, kScreenH, hex(0x1C1040), dusk);
+                const int off = std::max(0, 90 - (endT_ - 150) * 2 / 3);
+                for (int dy = -32; dy <= 32; ++dy) {
+                    const int hw = static_cast<int>(std::sqrt(32.0 * 32 - dy * dy));
+                    s.hline(kScreenW / 2 - hw + off, sunY + dy - off / 2, hw * 2, hex(0x140A2C));
+                }
+            }
+            s.bigText(kScreenW / 2 - Screen::textWidth("おしまい"), 130, "おしまい", kWhite, hex(0x202838), 2);
+            if (endT_ > 220) {
+                const char* v = "ひかりの まき";
+                const int n = std::min(7, (endT_ - 220) / 9 + 1);
+                s.bigText(kScreenW / 2 - Screen::textWidth(v), 160, firstCodepoints(v, n), hex(0xF8D880), hex(0x202838), 2);
+            }
+            if (endT_ > 330 && (t_ / 30) % 2) {
+                const char* m = "A: めを さます";
+                s.text((kScreenW - Screen::textWidth(m)) / 2, 206, m, kWhite, hex(0x202838));
             }
         }
     }

@@ -1,0 +1,107 @@
+// やおよろず: かげの まき ー よこスクロールの アクション (うごきだけ。えは shade_scene.cpp)
+//   ちびがみを じぶんに やどす「かみおろし」で、タイプごとの ちからを つかう。
+//   ShadeSim は まるごと コピーできるので、テストで「ちからなしでも クリアできるか」を さがせる。
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "creatures.h"
+
+namespace uri::rpg {
+
+// かみおろしの ちから (タイプを 4つに わける。どの ちびがみでも やくに たつ)
+enum class Boon : int { None = 0, Wind, Flame, Rock, Drop };
+Boon boonOf(Type t);
+const char* boonName(Boon b);
+const char* boonHelp(Boon b);
+Color boonColor(Boon b);
+
+constexpr int kShadeIntroBit = 224;   // かげが ないことに きづいた
+constexpr int kShadeStageBit = 225;   // たそがれの しんでんを こえた
+constexpr int kShadeShardBit = 226;   // かげの かけら 226〜228
+constexpr int kShadeEchoBit = 229;    // エコーに あった
+
+struct Foe {
+    enum Kind { Amphora, Harpy, Gorgon, Orb, Flame, Bark } kind;
+    float x, y, vx, vy;   // あしもとの まんなか
+    float homeX, homeY;
+    int t = 0;
+    bool dead = false;
+};
+struct Lift {
+    float x, y, homeX;    // ひだりうえ
+    float dx = 0;
+    int phase;
+};
+
+struct ShadeSim {
+    static constexpr int kRows = 18;
+    static constexpr int kLifeMax = 5;
+    static constexpr int kHalfW = 5, kTall = 18;
+    enum Event { EvJump = 1, EvHurt = 2, EvStomp = 4, EvOlive = 8, EvShard = 16, EvCheck = 32, EvHeal = 64, EvFlame = 128, EvDash = 256,
+                 EvBubble = 512, EvBreak = 1024, EvFall = 2048, EvBossHit = 4096, EvBossRoar = 8192, EvBossDown = 16384, EvArena = 32768 };
+    enum class Boss { Off, Idle, Aim, Charge, Stun, Bark, Down };
+
+    ShadeSim();
+    void step(uint16_t held, uint16_t pressed);  // uri::Button
+    void setBoon(Boon b, int gaugeMax);
+    void respawn(bool full);
+
+    int width() const { return static_cast<int>(rows[0].size()); }
+    char at(int cx, int cy) const;
+    bool solidAt(int cx, int cy) const;
+
+    std::vector<std::string> rows;
+    std::vector<Foe> foes;
+    std::vector<Lift> lifts;
+    std::vector<int> crumble;     // くずれる ゆか: ふまれてからの じかん (マスごと)
+    // しゅじんこう
+    float x = 0, y = 0, vx = 0, vy = 0;
+    int dir = 1;
+    bool ground = false;
+    int coyote = 0, buffer = 0, invul = 0, dash = 0, lift = -1, anim = 0, cast = 0;
+    bool bubbled = false, gliding = false;
+    int life = kLifeMax;
+    // かみおろし
+    Boon boon = Boon::None;
+    float gauge = 0;
+    int gaugeMax = 60, rest = 0;
+    // すすみぐあい
+    float checkX = 0, checkY = 0;
+    int olives = 0, shards = 0;   // shards = ビット
+    int falls = 0;
+    int t = 0;
+    unsigned events = 0;
+    // ふりかえらずの みち
+    int pathA = 0, pathB = 0;     // マス
+    float chase = -1000;
+    bool chasing() const { return x > pathA * 16 && x < pathB * 16; }
+    // もんばん
+    Boss boss = Boss::Off;
+    int arena = 0;                // ひだりの はしの マス
+    float bx = 0, by = 0, bvx = 0;
+    int bt = 0, bhp = 3, bdir = -1;
+
+private:
+    void hurt(int n);
+    void moveX(float d);
+    void moveY(float d);
+    void stepFoes();
+    void stepBoss();
+    void touchTiles();
+    void breakCell(int cx, int cy, char what);
+    bool overlap(float fx, float fy, float hw, float h) const;
+};
+
+// えと シーン (shade_scene.cpp)
+void drawShadeGate(Screen& s, int x, int y, uint32_t frame);  // むらに たつ いしの もん (x,y は マスの ひだりうえ)
+void drawShadeWorld(Screen& s, const ShadeSim& m, float cam, int t, bool actors);
+const ShadeSim* shadeLive();           // いま あそんでいる ステージ (テスト用。なければ nullptr)
+bool shadeTalking();                   // かいわ などで とまっている (テスト用)
+std::vector<std::string> shadeLines(); // もじの はばの チェック用
+
+const std::vector<std::string>& shadeStage();  // たそがれの しんでん
+
+}  // namespace uri::rpg

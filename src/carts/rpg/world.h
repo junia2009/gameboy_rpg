@@ -28,6 +28,7 @@ enum class Action : int {
     Tower,          // ためしの とうに いどむ
     BuyCharm,       // ひがわりの おまもりを かう
     RematchMinamo,  // クリアの あとの ミナモと しょうぶ
+    Shade,          // かげの くにへ
 };
 
 struct Talk {
@@ -95,12 +96,13 @@ struct BadgeDef {
 const std::vector<BadgeDef>& badges();
 int badgeCount(const GameState& g);
 
-enum class PropKind { Sign, Mailbox, Hidden, Stall, Hokora, Treasure };  // Hokora = ちびがみの おやしろ  // Hidden = 絵はなく しらべられるだけ
+enum class PropKind { Sign, Mailbox, Hidden, Stall, Hokora, Treasure, Gate };  // Hokora = ちびがみの おやしろ  // Hidden = 絵はなく しらべられるだけ
 struct PropDef {
     int x, y;
     PropKind kind;
     TalkFn read;
     int treasure = -1;  // つづらの ばんごう (extras.h)
+    ShowFn show = nullptr;
 };
 
 // その ばに いる でんせつの ちびがみ (はなしかけると しょうぶ。かつか なかまに すると beaten[bit])

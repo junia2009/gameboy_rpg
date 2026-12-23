@@ -399,3 +399,12 @@ figure.map .legend { position: absolute; height: auto; filter: drop-shadow(0 0 3
 .hcard { background: #fffaf0; border: 1.5px solid #b8d4c0; border-left: 6px solid #4f9a78; border-radius: 8px; padding: 5px 10px; margin: 6px 0; }
 .hcard b { font-size: 13px; color: #2f6f54; }
 .hcard p { margin: 1px 0 0; font-size: 11.5px; line-height: 1.45; }
+
+/* かげの まき */
+.boons { margin: 6px 0; }
+.boons td { padding: 3px 4px; }
+.shgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.shcard { background: #f4eefa; border: 1.5px solid #b9a0d8; border-radius: 8px; padding: 4px 6px 5px; }
+.shcard img { display: block; width: 100%; image-rendering: pixelated; border-radius: 4px; }
+.shcard b { font-size: 12px; color: #5a3a90; }
+.shcard p { margin: 0; font-size: 10.5px; line-height: 1.4; }

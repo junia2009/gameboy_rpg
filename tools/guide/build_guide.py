@@ -53,7 +53,7 @@ def images(d):
     img = os.path.join(OUT, "img")
     if os.path.exists(img):
         shutil.rmtree(img)
-    for sub in ("maps", "chibi", "back", "look", "kira"):
+    for sub in ("maps", "chibi", "back", "look", "kira", "shade"):
         os.makedirs(os.path.join(img, sub))
     for f in os.listdir(os.path.join(d, "maps")):
         im = Image.open(os.path.join(d, "maps", f)).convert("RGB")
@@ -64,6 +64,8 @@ def images(d):
             keyed(os.path.join(d, sub, f), os.path.join(img, sub, f.replace(".ppm", ".png")))
 
 
+    for f in os.listdir(os.path.join(d, "shade")):
+        Image.open(os.path.join(d, "shade", f)).convert("RGB").save(os.path.join(img, "shade", f.replace(".ppm", ".png")), optimize=True)
     for i in C.KIRA_SHOW:
         keyed(os.path.join(d, "kira", f"{i}.ppm"), os.path.join(img, "kira", f"{i}.png"))
 
@@ -617,6 +619,18 @@ def extra_pages():
          '<li>31かいからは ごほうびが また さいしょから くりかえす。</li></ul></div>', "data", None, "ためしの とう")
 
 
+def shade_pages():
+    li = lambda xs: "".join(f"<li>{x}</li>" for x in xs)
+    page("shade", head(None, "かげの まき", "エンディングの つづき") + f'<p class="lead">{C.SHADE_STORY}</p>' +
+         f'<div class="tips"><b>いきかた</b><ul>{li(C.SHADE_HOW)}</ul></div>'
+         '<table class="moves boons"><tr><th>かみおろし</th><th>ちびがみの タイプ</th><th>Bボタンで…</th></tr>' +
+         "".join(f'<tr><td><b style="color:{c}">{n}</b></td><td>{t_}</td><td>{x}</td></tr>' for n, c, t_, x in C.SHADE_BOONS) + '</table>'
+         f'<div class="tips"><b>コツ</b><ul>{li(C.SHADE_TIPS)}</ul></div>', "data", None, "かげの まき")
+    page("shade2", head(None, "たそがれの しんでん", "かげの まき 1") + '<div class="shgrid">' +
+         "".join(f'<div class="shcard"><img src="img/shade/{k}.png" alt="{n}"><b>{n}</b><p>{x}</p></div>' for k, (n, x) in enumerate(C.SHADE_SPOTS)) +
+         f'</div><div class="tips"><b>もんばん ケルベ</b><ul>{li(C.SHADE_BOSS)}</ul></div>', "data", None, "たそがれの しんでん")
+
+
 def where_found():
     w = {}
     for mi, m in enumerate(D["maps"]):
@@ -691,7 +705,7 @@ def toc_html():
     for ci, ch in enumerate(C.CHAPTERS):
         items.append(row(f"だい{ci + 1}しょう　{html.escape(ch['title'])}", f"ch{ci + 1}", "chap"))
     items += [row("でんせつの ちびがみ", "legends", "chap"), row("おねがいごと", "quests", "chap"),
-              row("さいせん", "rematch"), row("ためしの とう", "tower"), row("ちびがみ ずかん", "zukan", "chap"), row("わざ いちらん", "moves")]
+              row("さいせん", "rematch"), row("ためしの とう", "tower"), row("かげの まき", "shade", "chap"), row("ちびがみ ずかん", "zukan", "chap"), row("わざ いちらん", "moves")]
     return head(None, "もくじ") + '<ul class="toc">' + "".join(items) + "</ul>"
 
 
@@ -714,6 +728,7 @@ def build():
         boss_page(ch)
     legend_pages()
     extra_pages()
+    shade_pages()
     zukan_pages()
     move_pages()
     back_pages()

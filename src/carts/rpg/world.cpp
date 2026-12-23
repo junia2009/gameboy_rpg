@@ -1,4 +1,5 @@
 #include "world.h"
+#include "shade.h"
 
 #include "extras.h"
 
@@ -164,6 +165,21 @@ Talk readTrialAltar(GameState&) { return {"しずかに みずが ながれる\n
 
 // ---------------------------------------------------------------- だい9しょう: クリアの あとの でんせつ
 bool showPostGame(const GameState& g) { return g.beat(kClearBit); }
+// ---- かげの まき (shade.h)
+bool showShade(const GameState& g) { return g.beat(kClearBit) && g.beat(kShadeIntroBit); }
+Talk talkShadeYasomaga(GameState& g) {
+    if (g.beat(kShadeStageBit))
+        return {"ヤソマガ「…ユラの なまえに\nむねを いためた むすめが いた、と？」", "ヤソマガ「みやこへの みちが ひらくまで\nちからを たくわえて おけ。」",
+                "(かげの まきの つづきは\nただいま せいさくちゅう！)"};
+    return {"ヤソマガ「…きたか、{N}。\nおまえも かげを とられたな。」", "ヤソマガ「この もんの さきは\n『かげの くに』。」",
+            "ヤソマガ「われらの しらない\nかみがみが すむ くにだ。」", "ヤソマガ「わたしの いもうと ユラも\nむかし かげを おって あちらへ いった。」",
+            "ヤソマガ「つれもどす とちゅう、わたしは\nいちどだけ ふりかえって しまった…」", "ヤソマガ「もんは もう わたしを\nとおしては くれぬ。」",
+            "ヤソマガ「たのむ、{N}。\nユラを さがして くれ。」"};
+}
+Talk readShadeGate(GameState& g) {
+    if (g.party.empty()) return {"いしの もんは しずまりかえっている。"};
+    return Talk({"しろい いしの もん。 みたことの ない\nもじが きざまれている。", "もんの むこうへ いきますか？"}, Action::Shade, true);
+}
 bool showOokuni(const GameState& g) { return g.beat(kClearBit) && g.caught.count() >= 150; }
 Talk talkLegendKagutsuchi(GameState&) { return {"ちの そこから ごうごうと\nほのおが ふきあがる…", "かぐつち「…わが ほのおに\nたえられるか？」"}; }
 Talk talkLegendWatatsumi(GameState&) { return {"かわの みずが うずを まいて\nもりあがった！", "わたつみ「…うみから かわを\nさかのぼって きた。 ためさせて もらおう」"}; }
@@ -2003,6 +2019,7 @@ MapDef makeTown() {
         {8, 13, Dir::Down, Look::Kid, true, talkKid},
         {8, 19, Dir::Down, Look::Farmer, false, talkFarmer},
         {5, 13, Dir::Right, Look::Hiker, false, talkLegendSage, showPostGame},
+        {15, 21, Dir::Down, Look::Yasomaga, false, talkShadeYasomaga, showShade},
     };
     m.props = {
         {11, 5, PropKind::Sign, readTownSign},
@@ -2012,6 +2029,7 @@ MapDef makeTown() {
         {17, 7, PropKind::Sign, readHomeSign},
         {20, 7, PropKind::Mailbox, readMailbox},
         {15, 17, PropKind::Sign, readFarmSign},
+        {16, 21, PropKind::Gate, readShadeGate, -1, showShade},
     };
     m.warps = {
         {12, 0, MapId::Route1, 9, 32, Dir::Up},

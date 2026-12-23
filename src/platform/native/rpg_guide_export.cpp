@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,7 @@
 #include "../../carts/rpg/extras.h"
 #include "../../carts/rpg/game.h"
 #include "../../carts/rpg/gfx.h"
+#include "../../carts/rpg/shade.h"
 #include "../../carts/rpg/world.h"
 #include "../../core/screen.h"
 
@@ -83,7 +85,7 @@ Image renderMap(const MapDef& m) {
             std::vector<Item> items;
             for (size_t i = 0; i < m.toriis.size(); ++i) items.push_back({m.toriis[i].y + 2, 0, static_cast<int>(i)});
             for (size_t i = 0; i < m.props.size(); ++i)
-                if (m.props[i].kind != PropKind::Hidden) items.push_back({m.props[i].y, 1, static_cast<int>(i)});
+                if (m.props[i].kind != PropKind::Hidden && !m.props[i].show) items.push_back({m.props[i].y, 1, static_cast<int>(i)});
             // ひとと でんせつは HTML の うえに かさねるので ここでは かかない
             std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.y < b.y; });
             for (const auto& it : items) {
@@ -136,7 +138,7 @@ std::string talkOf(TalkFn fn) {
 int main(int argc, char** argv) {
     const std::string out = argc > 1 ? argv[1] : "guide_out";
     namespace fs = std::filesystem;
-    for (const char* d : {"maps", "chibi", "back", "look", "kira"}) fs::create_directories(fs::path(out) / d);
+    for (const char* d : {"maps", "chibi", "back", "look", "kira", "shade"}) fs::create_directories(fs::path(out) / d);
 
     std::string j = "{\n";
     // タイプ
@@ -317,6 +319,24 @@ int main(int argc, char** argv) {
         j += "]}";
     }
     j += "]\n}\n";
+    // かげの まき: みどころの がめん (かけら 3つと もんばん)
+    {
+        ShadeSim m;
+        std::vector<float> cams;
+        for (int x = 0; x < m.width(); ++x)
+            for (int y = 0; y < ShadeSim::kRows; ++y)
+                if (m.at(x, y) == 'S') cams.push_back(x * 16.f - (cams.size() == 1 ? 190 : 120));
+        cams.push_back(m.arena * 16.f - 10);
+        for (size_t k = 0; k < cams.size(); ++k) {
+            auto s = std::make_unique<Screen>();
+            drawShadeWorld(*s, m, cams[k], 40, false);
+            Image im{kScreenW, 170, {}};
+            for (int y = 0; y < im.h; ++y)
+                for (int x = 0; x < im.w; ++x) im.px.push_back(s->get(x, y + 100));
+            writePpm(out + "/shade/" + std::to_string(k) + ".ppm", im);
+        }
+    }
+
     FILE* f = std::fopen((out + "/data.json").c_str(), "wb");
     std::fwrite(j.data(), 1, j.size(), f);
     std::fclose(f);
