@@ -2,6 +2,7 @@
 #include "../../core/screen.h"
 #include "flight.h"
 #include <cstdio>
+#include <string>
 namespace uri::sky {
 constexpr Color ink=hex(0x080f29),ice=hex(0x56faff),white=hex(0xfffaff),blue=hex(0x3370eb),
     gold=hex(0xffdb56),pink=hex(0xff3660),purple=hex(0x69459e),steel=hex(0x617fa8);
@@ -117,6 +118,20 @@ inline void legend(Screen& s,int y) {
 }
 inline void render(Screen& s,const Flight& g,int t) {
     int dx=g.shake?t%5-2:0;
+    if(g.laser) {
+        int a=g.lockX;
+        if(g.lasing()) {
+            s.fillRect(a-10,26,21,247,pink);
+            s.fillRect(a-6,26,13,247,gold);
+            s.fillRect(a-3,26,7,247,white);
+        } else {
+            int left=g.laser-Flight::beam;
+            for(int d:{-10,10}) for(int j=26;j<273;j+=8)
+                s.vline(a+d,j,5,t%10<5?gold:pink);
+            s.fillRect(a-2,26,5,247*(Flight::warn-left)/Flight::warn,pink);
+            s.text(a-4,30,"!",white,ink);
+        }
+    }
     for(auto& p:g.shots) {
         int r=1+p.damage/2;
         s.fillRect(p.x-r,p.y,2*r+1,10,p.damage>1?gold:g.focus?blue:ice);
@@ -124,6 +139,8 @@ inline void render(Screen& s,const Flight& g,int t) {
     }
     for(auto& e:g.foes) enemy(s,e,g.stage);
     for(auto& p:g.sparks) s.fillRect(p.x+dx,p.y,2,2,p.life<6?pink:p.life<12?gold:white);
+    if(g.sweep) for(int i=0;i<240;i+=9) s.vline(i,(t*6+i*11)%269,15,ice);
+    if(g.inv>62) s.roundRect(int(g.x)-4,int(g.y)+14,9,4,ice,white);
     if(g.blast) for(int i=0;i<200;i++) {
         float r=(35-g.blast)*9;
         s.fillRect(g.x+std::cos(i*.031416f)*r,g.y+std::sin(i*.031416f)*r,5,5,ice);
@@ -162,7 +179,9 @@ inline void render(Screen& s,const Flight& g,int t) {
     int w=66/g.maxHp();
     for(int j=0;j<g.maxHp();j++) s.fillRect(170+j*w,4,w-1,8,g.hp>j?(j>=5?colors[Hull]:pink):purple);
     s.fillRect(0,273,240,15,ink);
-    s.text(5,277,"B  BREAK",ice);
+    s.text(5,277,std::string("B ")+g.burst().name,ice);
+    int active=std::max({g.sweep,g.rapid,g.wing,g.mainBoost});
+    if(active) s.hline(77,285,active*100/120,ice);
     s.fillRect(77,277,100,6,purple);
     s.fillRect(77,277,g.charge,6,g.charge==100?gold:ice);
     if(g.charge==100) s.text(187,277,"READY",gold);
@@ -172,6 +191,14 @@ inline void render(Screen& s,const Flight& g,int t) {
         s.fillRect(0,273,76,15,ink);
         s.text(3,277,info[m],colors[m]);
     }
+    if(g.used==2 && !g.items.empty()) {
+        auto m=g.items.front().kind;
+        auto& b=g.burst(m);
+        s.fillRect(0,19,240,12,ink);
+        mid(s,21,std::string(codes[m])+" > "+b.name+"  "+b.effect,colors[m]);
+    }
+    if(g.counter) mid(s,37,"COUNTER +2000",gold);
+    else if(g.used==3 && (g.notice || g.blast)) mid(s,37,g.burst().effect,ice);
     if(g.used<3 && g.tick<Flight::alarm) {
         for(int i=0;i<Flight::offers;i++) {
             Color mark=i>=g.rolled?white:steel;

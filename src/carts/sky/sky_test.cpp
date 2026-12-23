@@ -5,6 +5,43 @@ namespace {
 void run(test::Context& ctx) {
     Flight g;
     Input in;
+    for(Mod a:{Wide,Cannon,Hull}) for(Mod b:{Wide,Cannon,Hull}) for(Mod c:{Wide,Cannon,Hull}) {
+        g={}; g.slots={a,b,c}; g.used=2;
+        auto& preview=g.burst(c);
+        g.used=3;
+        if(&preview!=&g.burst()) ctx.fail("preview differs");
+        int counts[3]={};
+        for(char ch:std::string(preview.code)) ++counts[ch=='W'?0:ch=='C'?1:2];
+        for(Mod k:{Wide,Cannon,Hull}) if(counts[k]!=g.count(k)) ctx.fail("recipe order");
+        g.hp=1; g.charge=100; g.foes.push_back({120,65,120,3,150});
+        in.reset(); in.latch(kB); g.step(in);
+        if(g.foes[0].hp!=108-preview.bonus || g.hp!=1+preview.heal ||
+           g.charge!=preview.refund || g.inv!=preview.guard || g.sweep!=preview.sweep)
+            ctx.fail("burst stats");
+        g.shots.clear(); g.volleys=0; g.fire();
+        if(g.cooldown!=(preview.rapid?3:6+counts[1]) ||
+           g.shots[0].damage!=1+2*counts[1]+(preview.main?3:0) ||
+           (counts[0] && g.shots[1].damage!=(preview.wing?3:1))) ctx.fail("burst fire");
+    }
+    for(int mode=0;mode<4;mode++) {
+        g={}; in.reset(); g.charge=100; g.tick=Flight::arrival+117;
+        g.foes.push_back({120,65,120,3,150,117});
+        g.step(in);
+        if(g.laser!=Flight::warn+Flight::beam || g.lockX!=120) ctx.fail("laser warning");
+        for(int i=0;i<Flight::warn;i++) {
+            in.latch((mode==1 || mode==2) && i<10?kRight:mode==3 && i==1?kB:0);
+            g.step(in);
+        }
+        if(g.hp!=(mode==0?4:5)) ctx.fail("laser dodge");
+        if(mode==2) {
+            int hp=g.foes[0].hp; int before=g.score+50*int(g.bullets.size());
+            in.latch(kB); g.step(in);
+            if(!g.counter || g.score!=before+2000 || g.laser || hp-g.foes[0].hp<62)
+                ctx.fail("counter");
+        }
+        if(mode==3 && (g.counter || g.laser)) ctx.fail("early cancel");
+    }
+    g={}; in.reset();
     Flight other;
     other.rng=246913578u;
     bool different=false;
@@ -68,6 +105,7 @@ void run(test::Context& ctx) {
                 keys=std::abs(d)>3?(d>0?kRight:kLeft):0;
         }
         if(g.charge==100 && (g.tick>2250 || g.bullets.size()>=3)) keys|=kB;
+        if(g.laser && std::abs(g.x-g.lockX)<18) keys=g.lockX<120?kRight:kLeft;
         if(g.tick==Flight::alarm && g.used!=3) ctx.fail("reach max before boss");
         in.latch(keys); g.step(in);
         if(g.phase==Victory) g.next();
@@ -75,6 +113,8 @@ void run(test::Context& ctx) {
     if(g.phase!=Complete) ctx.fail("three stage route");
     if(!ctx.bootCart("SKY BREAKER")) return;
     ctx.shot("01_title");
+    ctx.play({{kSelect,2,2,"10_guide"},{kB,2,2,nullptr}});
+    if(ctx.console.transitioning()) ctx.fail("guide back should stay on title");
     ctx.play({{kA,2,250,"02_reef"},{kStart,2,12,"03_pause"},{kStart,2,2,nullptr},
         {kB,2,111,"04_flight"},{0,1,4000,"05_loss"}});
     if(ctx.console.loadData("sky.best").empty()) ctx.fail("score not saved");
