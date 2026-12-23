@@ -302,11 +302,14 @@ public:
             else if(g.serving && g.duel()) guide=g.cpuServe()?"ワンバウンドで かえそう":"ひかる わくを ねらって A";
             else if(g.serving) guide="A で はじめる";
             else if(g.incoming() && g.service && g.shot.age<=g.shot.duration) guide="ワンバウンドで かえそう";
+            else if(g.buffer && g.queued==Lob) guide="ロブ  ← → コース";
+            else if(g.buffer && g.queued==Drop) guide="ドロップ  ← → コース";
+            else if(g.buffer && g.queued==Slice) guide="スライス  ↑ ロブ  ↓ ドロップ";
             else if(g.incoming() && g.shot.kind==Drop && g.me.y>65) guide="↑ まえへ！ ドロップ";
             else if(g.loading && g.untilHit()<=Match::prepare && !g.reachable()) guide="A を はなして いどう";
             else if(g.planted) guide="← → コース  ↑ ふかく  ↓ みじかく";
             else if(g.buffer) guide="← → ねらう  ↑ ふかく  ↓ みじかく";
-            else if(g.incoming()) guide="A ながおしで ためうち";
+            else if(g.incoming()) guide="A ため  ↑B ロブ  ↓B ドロップ";
             center(s,264,guide,mint);
             if(g.matchPoint(true) || g.matchPoint(false)) center(s,277,g.matchPoint(true)?"YOU  MATCH POINT":"CPU  MATCH POINT",lime);
             else {
@@ -345,7 +348,7 @@ public:
             s.roundRect(6,22,228,245,ink,lime);
             center(s,36,rules?"← RULES →":"← HOW TO →",lime,2);
             const char* scoring[]={"シングルス 1セットマッチ","サーブは ななめの わくへ","ラインに ふれたら イン","フォルト 2かいで しってん","レシーブは ワンバウンド","そのあとは ボレー OK","2バウンドで しってん","0  15  30  40  ゲーム","40-40 は 2てんさで かち","6-6 は 7てん タイブレーク"};
-            const char* labels[]={"サーブは ひかる わくに A","A スピン    B スライス","↓ B ドロップ   A + B ロブ","A ながおしで とまって ためる","L  ダイビング","↓ みじかく   ↑ ふかく","＋ は ちゃくち  わ は だてん","HIT! で おすと ジャスト","ネットで A ボレー  たかいと スマッシュ","1きゅうごとに A か B を おす"};
+            const char* labels[]={"サーブは ひかる わくに A","A スピン    B スライス","↑ B ロブ   ↓ B ドロップ","A ながおしで とまって ためる","L  ダイビング","A + ↓ みじかく   A + ↑ ふかく","+ は ちゃくち  わ は だてん","HIT! で おすと ジャスト","ネットで A ボレー  たかいと スマッシュ","1きゅうごとに A か B を おす"};
             for(int j=0;j<10;++j) center(s,68+j*16,rules?scoring[j]:labels[j],j%2?mint:white);
             center(s,241,"← → ページ    B もどる",lime);
         }

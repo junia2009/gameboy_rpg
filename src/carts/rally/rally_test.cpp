@@ -112,9 +112,26 @@ void run(test::Context& ctx) {
     check(step()==Miss && g.against==1,"second bounce");
     feed(102);
     for(int i=0;i<90;++i) step();
-    step(kA|kB|kLeft);
+    step(kUp|kB|kLeft);
     for(int i=0;i<20 && !g.streak;++i) step();
     check(g.shot.kind==Lob && g.shot.tx<0,"buffered direction and lob");
+    for(int direction:{kUp,kDown}) {
+        feed(102);
+        while(g.incoming() && g.untilHit()>18) step();
+        step(kB);
+        step(kB|direction);
+        float y=g.me.y;
+        for(int i=0;i<24 && g.incoming();i++) step(kB|kRight);
+        check(g.me.y==y && g.me.x==0 && g.shot.tx>0,"aim after vertical input without movement");
+        check(direction==kUp ? g.shot.kind==Lob && g.shot.ty==-97 :
+              g.shot.kind==Drop && g.shot.ty==-24,"B then vertical and horizontal");
+    }
+    feed(102); step(kA); step(kA|kB);
+    check(g.queued==Slice && !g.loading,"overlapping buttons do not lob");
+    feed(102); step(kUp); step(kUp|kB);
+    check(g.queued==Lob && g.planted,"direction before B");
+    step(kDown|kB);
+    check(g.queued==Drop && g.length()==-24,"change lob to drop");
     feed(102); step(kL|kRight);
     check(g.dive && g.cool && g.me.x>4,"dive");
     for(int i=0;i<13;++i) step();
@@ -160,7 +177,7 @@ void run(test::Context& ctx) {
             if(std::abs(dy)>3) k|=dy>0?kDown:kUp;
             if(g.incoming() && g.untilHit()<=(g.streak%3==0?7:36) && g.reachable()) {
                 k=kA|(g.bot.x>0?kLeft:kRight);
-                if(i==3 && g.bot.y>-60) k|=kB;
+                if(i==3 && g.bot.y>-60) k=(k&~kA)|kUp|kB;
             }
             if(g.serving) k=g.cpuServe() || g.toss?0:kA;
             step(k);
