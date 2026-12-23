@@ -1,7 +1,7 @@
 #include "../../core/cart_registry.h"
 #include "../../core/console.h"
 #include "art.h"
-#include "checkpoint.h"
+#include "story.h"
 #include <sstream>
 namespace uri::sky {
 namespace {
@@ -9,15 +9,32 @@ const Song track{156,true,{
     "@1 v5 q5 o5 l8 e g b r e g a b | >c4 <b a g e d4 | a c e g a4 g e | d b a g f+ d b4",
     "@5 v8 q6 o2 l8 [e e b e]2 [c c g c]2 [a a e a]2 [b b f+ b]2",
     "v5 l8 [k h s h k k s h]4"}};
+const Song memory{94,true,{
+    "@2 v5 q7 o5 l8 e4 g a b4 r4 | g4 e d e2 | a4 b >c <b4 g4 | e4 d c d2",
+    "@5 v6 q6 o3 l4 c g c g | a e a e | f c f c | g d g d"}};
 constexpr auto cartTitle="SKY BREAKER";
 constexpr auto key="sky.best";
 class Play final:public Scene {
     Flight g,checkpoint;
     bool resume=false;
+    Story story;
+    int checkpointLogs=0;
+    void mode(Console& c,bool enabled) {
+        story={}; story.enabled=enabled;
+        resume=story.load(c.loadData(enabled?storyKey:checkpointKey),checkpoint);
+        checkpointLogs=story.saved;
+    }
+    void briefing(Console& c,int chapter) {
+        story.begin(chapter);
+        c.audio().playMusic(&memory);
+    }
     void saveNext(Console& c,int remove) {
         checkpoint=g;
         checkpoint.next(remove);
-        c.saveData(checkpointKey,encode(checkpoint));
+        if(story.enabled) {
+            checkpointLogs=story.logs;
+            c.saveData(storyKey,std::to_string(checkpointLogs)+" "+encode(checkpoint));
+        } else c.saveData(checkpointKey,encode(checkpoint));
         resume=true;
     }
     bool title=true,paused=false;
@@ -64,7 +81,7 @@ class Play final:public Scene {
             +c.frame()*2246822519u;
     }
     void enter(Console& c) override {
-        resume=decode(c.loadData(checkpointKey),checkpoint);
+        mode(c,false);
         std::istringstream file(c.loadData(key));
         if(!(file>>best) || best<0) best=0;
         c.audio().playMusic(&track);
@@ -78,7 +95,7 @@ class Play final:public Scene {
         }
         if(!paused) ++t;
         if((title && in.pressed(kB)) ||
-           (!title && (paused || (g.phase!=Flying && !wait)) && in.pressed(kSelect))) {
+           (!title && (story.page>=0 || paused || (g.phase!=Flying && !wait)) && in.pressed(kSelect))) {
             const auto& carts=c.cartridges();
             auto pos=std::find_if(carts.begin(),carts.end(),[](const auto& cart){
                 return cart->title()==cartTitle;
@@ -86,7 +103,19 @@ class Play final:public Scene {
             c.goToMenu(pos==carts.end()?0:static_cast<int>(pos-carts.begin()));
             return;
         }
+        if(story.page>=0) {
+            if(in.pressed(kB)) {
+                if(story.page) --story.page;
+                else { story.page=-1; title=true; a.playMusic(&track); }
+            } else if(in.pressed(kStart) || (in.pressed(kA) && ++story.page==3)) {
+                story.page=-1;
+                if(g.phase==Flying) a.playMusic(&track);
+                else a.stopMusic();
+            }
+            return;
+        }
         if(title) {
+            if(in.pressed(kUp|kDown)) { mode(c,!story.enabled); a.play(sfx::cursor()); return; }
             if(in.pressed(kSelect)) { guide=true; enemies=false; a.play(sfx::cursor()); return; }
             if(checkpoint.stage && in.pressed(kLeft|kRight)) {
                 resume=!resume; a.play(sfx::cursor());
@@ -95,12 +124,17 @@ class Play final:public Scene {
                 title=false;
                 if(resume) g=checkpoint; else launch(c);
                 release=0; a.play(sfx::confirm());
+                if(story.enabled) {
+                    story.logs=story.saved=resume?checkpointLogs:0;
+                    briefing(c,g.stage);
+                }
             }
             return;
         }
         if(g.phase!=Flying) {
             if(wait) {
                 --wait;
+                if(!wait && story.enabled && g.phase==Complete) briefing(c,story.ending());
                 for(auto& p:g.sparks) { p.x+=p.u; p.y+=p.v; --p.life; }
                 std::erase_if(g.sparks,[](auto& p){return !p.life;});
                 return;
@@ -110,13 +144,19 @@ class Play final:public Scene {
                 a.play(sfx::cursor());
             }
             if(in.pressed(kA|kStart)) {
+                bool replay=g.phase==Lost;
                 if(g.phase==Victory) {
                     if(release) saveNext(c,release-1);
                     g=checkpoint; release=0;
                 }
                 else if(g.phase==Lost && g.stage>0) g=checkpoint;
                 else launch(c);
-                a.playMusic(&track);
+                if(story.enabled) {
+                    story.logs=story.saved=g.stage?checkpointLogs:0;
+                    story.found=0;
+                }
+                if(story.enabled && !replay) briefing(c,g.stage);
+                else a.playMusic(&track);
             } else if(in.pressed(kB)) { title=true; a.playMusic(&track); }
             return;
         }
@@ -130,6 +170,7 @@ class Play final:public Scene {
             return;
         }
         g.step(in);
+        if(story.update(g)) a.play({{0,{1,659,659,.16f,.25f}},{7,{1,784,784,.14f,.25f}},{7,{1,988,988,.26f,.25f}}});
         if(g.laser==Flight::warn+Flight::beam)
             a.play({{0,{1,430,640,.22f,.22f}},{23,{1,550,910,.22f,.22f}}});
         if(g.laser==Flight::beam) a.play({{0,{1,1060,80,.36f,.24f,Wave::Pulse25}}});
@@ -147,7 +188,7 @@ class Play final:public Scene {
             if(g.phase==Victory) saveNext(c,-1);
             if(g.phase==Complete) {
                 checkpoint={}; resume=false;
-                c.saveData(checkpointKey,"");
+                c.saveData(story.enabled?storyKey:checkpointKey,"");
             }
             if(g.phase==Lost) a.play(sfx::buzz());
             else a.play({{0,{1,523}},{6,{1,659}},{6,{1,784}},{6,{1,1046,0,.45f}}});
@@ -156,6 +197,7 @@ class Play final:public Scene {
     }
     void draw(Console&,Screen& s) override {
         skyfield(s,t,title?2:g.stage);
+        if(story.page>=0) { comms(s,story,t); return; }
         if(title) {
             if(guide) { drawGuide(s); return; }
             mid(s,21,"SELECT  ブレイク・てきずかん",ice);
@@ -166,19 +208,21 @@ class Play final:public Scene {
                 fighter(s,120+d*75,153,t,2);
                 s.vline(120+d*75,95+t%15,30,ice);
             }
-            legend(s,190);
+            mid(s,189,story.enabled?"↑ STORY  かえりみちの うた ↓":"↑ ARCADE    ↓ STORY",gold);
             s.roundRect(13,202,214,76,ink,blue);
             if(checkpoint.stage) {
                 mid(s,209,resume?"←  A つづきから  →":"←  A はじめから  →",gold);
                 mid(s,223,resume?sectors[checkpoint.stage].name:"1めんクリアで うわがき",white);
             } else mid(s,211,"A  スタート",t%64<48?gold:white,2);
-            mid(s,236,"オートれんしゃ  A ながおし しゅうちゅう",white);
+            mid(s,236,story.enabled?"LOG を ひろおう  6こで ぶんき":"オートれんしゃ  A ながおし しゅうちゅう",white);
             mid(s,249,"B  ブレイク   かすめてチャージ",ice);
             s.text(24,263,"BEST "+std::to_string(best),gold);
             s.text(150,263,"B ホームへ",white);
             return;
         }
+        if(story.enabled && g.phase==Flying) story.overlay(s,g);
         render(s,g,t);
+        if(story.enabled && paused) mid(s,79,"LOG "+std::to_string(story.logs)+" / 10",gold);
         if(paused || (g.phase!=Flying && wait<23)) {
             s.roundRect(17,94,206,100,ink,ice);
             mid(s,106,paused?"PAUSE":g.phase==Lost?"GAME OVER":g.phase==Complete?"ALL CLEAR":"STAGE CLEAR",gold,2);
@@ -195,6 +239,8 @@ class Play final:public Scene {
                 else mid(s,250,g.burst().effect,gold);
                 mid(s,234,paused?(g.used==3?g.burst().name:"3わく  ほしいものだけ とろう"):"1つ はずして つぎへも OK",white);
             }
+            if(story.enabled && g.phase==Victory)
+                mid(s,68,"LOG "+std::to_string(story.logs)+" / 10",gold);
             if(g.phase==Victory) mid(s,84,"SAVE  "+std::string(sectors[checkpoint.stage].name),gold);
             if(g.phase==Complete) {
                 mid(s,57,"SOLAR CROWN",gold,2);
