@@ -1,6 +1,7 @@
 #include "../../core/cart_registry.h"
 #include "../../core/console.h"
 #include "art.h"
+#include "checkpoint.h"
 #include <sstream>
 namespace uri::sky {
 namespace {
@@ -11,7 +12,14 @@ const Song track{156,true,{
 constexpr auto cartTitle="SKY BREAKER";
 constexpr auto key="sky.best";
 class Play final:public Scene {
-    Flight g;
+    Flight g,checkpoint;
+    bool resume=false;
+    void saveNext(Console& c,int remove) {
+        checkpoint=g;
+        checkpoint.next(remove);
+        c.saveData(checkpointKey,encode(checkpoint));
+        resume=true;
+    }
     bool title=true,paused=false;
     int t=0,best=0,wait=0;
     int release=0;
@@ -56,6 +64,7 @@ class Play final:public Scene {
             +c.frame()*2246822519u;
     }
     void enter(Console& c) override {
+        resume=decode(c.loadData(checkpointKey),checkpoint);
         std::istringstream file(c.loadData(key));
         if(!(file>>best) || best<0) best=0;
         c.audio().playMusic(&track);
@@ -79,7 +88,14 @@ class Play final:public Scene {
         }
         if(title) {
             if(in.pressed(kSelect)) { guide=true; enemies=false; a.play(sfx::cursor()); return; }
-            if(in.pressed(kA|kStart)) { title=false; launch(c); a.play(sfx::confirm()); }
+            if(checkpoint.stage && in.pressed(kLeft|kRight)) {
+                resume=!resume; a.play(sfx::cursor());
+            }
+            if(in.pressed(kA|kStart)) {
+                title=false;
+                if(resume) g=checkpoint; else launch(c);
+                release=0; a.play(sfx::confirm());
+            }
             return;
         }
         if(g.phase!=Flying) {
@@ -94,7 +110,11 @@ class Play final:public Scene {
                 a.play(sfx::cursor());
             }
             if(in.pressed(kA|kStart)) {
-                if(g.phase==Victory) { g.next(release-1); release=0; }
+                if(g.phase==Victory) {
+                    if(release) saveNext(c,release-1);
+                    g=checkpoint; release=0;
+                }
+                else if(g.phase==Lost && g.stage>0) g=checkpoint;
                 else launch(c);
                 a.playMusic(&track);
             } else if(in.pressed(kB)) { title=true; a.playMusic(&track); }
@@ -124,6 +144,11 @@ class Play final:public Scene {
         if(g.tick==Flight::alarm) a.play({{0,{1,230,660,.5f,.25f}},{33,{1,230,660,.5f,.25f}}});
         if(g.phase!=Flying) {
             wait=40; a.stopMusic();
+            if(g.phase==Victory) saveNext(c,-1);
+            if(g.phase==Complete) {
+                checkpoint={}; resume=false;
+                c.saveData(checkpointKey,"");
+            }
             if(g.phase==Lost) a.play(sfx::buzz());
             else a.play({{0,{1,523}},{6,{1,659}},{6,{1,784}},{6,{1,1046,0,.45f}}});
             if(g.score>best) { best=g.score; c.saveData(key,std::to_string(best)); }
@@ -143,7 +168,10 @@ class Play final:public Scene {
             }
             legend(s,190);
             s.roundRect(13,202,214,76,ink,blue);
-            mid(s,211,"A  スタート",t%64<48?gold:white,2);
+            if(checkpoint.stage) {
+                mid(s,209,resume?"←  A つづきから  →":"←  A はじめから  →",gold);
+                mid(s,223,resume?sectors[checkpoint.stage].name:"1めんクリアで うわがき",white);
+            } else mid(s,211,"A  スタート",t%64<48?gold:white,2);
             mid(s,236,"オートれんしゃ  A ながおし しゅうちゅう",white);
             mid(s,249,"B  ブレイク   かすめてチャージ",ice);
             s.text(24,263,"BEST "+std::to_string(best),gold);
@@ -167,7 +195,13 @@ class Play final:public Scene {
                 else mid(s,250,g.burst().effect,gold);
                 mid(s,234,paused?(g.used==3?g.burst().name:"3わく  ほしいものだけ とろう"):"1つ はずして つぎへも OK",white);
             }
-            if(!wait) mid(s,157,paused?"START つづける":g.phase==Victory?"A つぎへ":"A リトライ",ice);
+            if(g.phase==Victory) mid(s,84,"SAVE  "+std::string(sectors[checkpoint.stage].name),gold);
+            if(g.phase==Complete) {
+                mid(s,57,"SOLAR CROWN",gold,2);
+                mid(s,209,"10 / 10   SKY DEFENDED",ice);
+                for(int j=0;j<30;j++) s.text((j*83)%230,(t*(1+j%2)+j*61)%71+217,"★",j%2?white:gold);
+            }
+            if(!wait) mid(s,157,paused?"START つづける":g.phase==Victory?"A つぎへ":g.phase==Lost && g.stage?"A このめんから":"A リトライ",ice);
             if(!wait) mid(s,174,"B タイトル  SELECT ホームへ",white);
         }
     }

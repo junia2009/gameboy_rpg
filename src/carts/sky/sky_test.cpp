@@ -1,5 +1,5 @@
 #include "../../platform/native/cart_test.h"
-#include "flight.h"
+#include "checkpoint.h"
 namespace uri::sky {
 namespace {
 void run(test::Context& ctx) {
@@ -121,8 +121,14 @@ void run(test::Context& ctx) {
     g.charge=100;
     in.latch(kB); g.step(in);
     if(!g.bullets.empty() || g.charge || !g.blast) ctx.fail("break");
-    g={}; in.reset(); g.rng=246913578u;
-    for(int i=0;i<10000 && g.phase==Flying;i++) {
+    Flight stored;
+    if(decode("10 5 0 0 1 1 0",stored) || decode("4 5 0 0 1 1 4",stored)
+        || decode("1 6 0 0 1 1 0",stored) || decode("1 1 0 0 1 1 1 3",stored))
+        ctx.fail("invalid save accepted");
+    std::string ninth;
+    std::vector<int> replay;
+    g={}; in.reset(); g.rng=123456789u;
+    for(int i=0;i<50000 && g.phase==Flying;i++) {
         int keys=0;
         if(!g.foes.empty()) {
             auto& e=g.foes.front();
@@ -147,10 +153,17 @@ void run(test::Context& ctx) {
                 keys=b.x+b.u*6<g.x?kRight:kLeft;
         }
         if(g.tick==Flight::alarm && g.used!=3) ctx.fail("reach max before boss");
+        if(g.stage>=8) replay.push_back(keys);
         in.latch(keys); g.step(in);
-        if(g.phase==Victory) g.next();
+        if(g.phase==Victory) {
+            g.next();
+            auto data=encode(g);
+            if(!decode(data,stored) || encode(stored)!=data) ctx.fail("checkpoint roundtrip");
+            if(g.stage==8) ninth=data;
+            g=stored;
+        }
     }
-    if(g.phase!=Complete) ctx.fail("three stage route");
+    if(g.phase!=Complete || g.stage!=9) ctx.fail("ten stage route");
     if(!ctx.bootCart("SKY BREAKER")) return;
     ctx.shot("01_title");
     ctx.play({{kSelect,2,2,"10_guide"},{kRight,2,2,"11_enemy"},{kB,2,2,nullptr}});
@@ -173,6 +186,21 @@ void run(test::Context& ctx) {
     if(ctx.console.transitioning()) ctx.fail("SELECT exited during flight");
     ctx.play({{kStart,2,4,nullptr}});
     home(kSelect,"09_pause_home");
+    ctx.console.saveData(checkpointKey,ninth);
+    ctx.play({{kA,2,280,"12_resume"},{kA,1,0,nullptr}});
+    bool advanced=false;
+    for(int keys:replay) {
+        ctx.console.setButtons(keys); ctx.console.step();
+        if(!advanced && ctx.console.loadData(checkpointKey)!=ninth) {
+            if(!decode(ctx.console.loadData(checkpointKey),stored) || stored.stage!=9)
+                ctx.fail("final sector not saved");
+            ctx.play({{0,0,50,"13_final_ready"},{kA,1,0,nullptr}});
+            advanced=true;
+        }
+    }
+    ctx.play({{0,0,60,"14_all_clear"}});
+    if(!advanced || !ctx.console.loadData(checkpointKey).empty())
+        ctx.fail("resume or completion failed");
 }
 URI_CART_TEST("sky",run);
 }

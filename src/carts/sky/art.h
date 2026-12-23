@@ -38,8 +38,8 @@ inline void mid(Screen& s,int y,std::string_view msg,Color c,int scale=1) {
     s.bigText(120-s.textWidth(msg)*scale/2,y,msg,c,ink,scale);
 }
 inline void skyfield(Screen& s,int t,int stage) {
-    constexpr Color top[]={hex(0x132967),hex(0x3c1a57),hex(0x080e29)};
-    constexpr Color bottom[]={hex(0x2377a0),hex(0x99435a),hex(0x27205a)};
+    constexpr Color top[]={hex(0x132967),hex(0x3c1a57),hex(0x080e29),hex(0x082449),hex(0x310f26),hex(0x08242f),hex(0x160f3d),hex(0x160b28),hex(0x050e21),hex(0x270e31)};
+    constexpr Color bottom[]={hex(0x2377a0),hex(0x99435a),hex(0x27205a),hex(0x327da1),hex(0x923327),hex(0x19685c),hex(0x4a3d8f),hex(0x592453),hex(0x16426a),hex(0x914023)};
     s.gradientV(0,0,240,288,top[stage],bottom[stage]);
     for(int i=0;i<103;i++) {
         int x=i*i*43%239,y=(i*53+t*(1+i%4)/3)%288;
@@ -62,6 +62,46 @@ inline void skyfield(Screen& s,int t,int stage) {
                 for(int j=9;j<79;j+=9) s.hline(x+a+2,y+j,4,j%2?ink:purple);
             }
             s.vline(x,y+2,85,pink);
+        } else if(stage==3) {
+            for(int j=-47;j<=47;j++) {
+                int w=(47-std::abs(j))/2;
+                s.hline(x-w,y+j,w,shade); s.hline(x,y+j,w,top[stage]);
+                s.pset(x-w,y+j,steel);
+            }
+        } else if(stage==4) {
+            for(int j=0;j<95;j++) {
+                int edge=(i%2?203:0)+int(8*std::sin(.13f*j));
+                s.hline(edge,y+j,38,ink);
+                s.hline(edge+12+j%17,y+j,4,hex(0xae422e));
+            }
+        } else if(stage==5) {
+            for(int j=0;j<4;j++) {
+                int w=31-j*6;
+                s.fillRect(x-w,y-w,2*w,2*w,shade);
+                s.rect(x-w,y-w,2*w,2*w,ink);
+            }
+            s.rect(x-7,y-7,14,14,hex(0x309a79));
+        } else if(stage==6) {
+            for(int j=0;j<136;j++) {
+                int a=x+(j%35)/2+(j/35)*5;
+                s.hline(a,y+j,10,shade);
+                s.pset(a+3,y+j,steel);
+            }
+        } else if(stage==7) {
+            for(int j=0;j<4;j++) s.rect(x-42+j*11,y-40+j*11,84-22*j,80-22*j,hex(0x883770));
+            s.vline(x,y+40,69,purple);
+        } else if(stage==8) {
+            for(int j=0;j<140;j++) {
+                int a=x+int(15*std::sin(.07f*j+i));
+                s.hline(a,y+j,15,shade);
+                s.pset(a+6,y+j,steel);
+            }
+        } else if(stage==9) {
+            for(int j=-40;j<=40;j++) {
+                int w=int(std::sqrt(1600-j*j));
+                s.hline(x-w,y+j,2*w,hex(0xaa5228));
+                if(w>4) s.hline(x-w+4,y+j,2*w-8,top[stage]);
+            }
         } else for(int j=0;j<360;j++) {
             int a=x+int(70*std::cos(j*.017453f)),b=y+int(70*std::sin(j*.017453f));
             s.fillRect(a,b,6,6,shade);
@@ -124,11 +164,63 @@ inline void specialArt(Screen& s,const Enemy& e) {
         s.text(x-4,y-19,"★",gold,ink);
     }
 }
+inline void flagship(Screen& s,const Enemy& e,int stage) {
+    int x=e.x,y=e.y,w=sectors[stage].width;
+    bool hot=e.hp<sectors[stage].armor/2;
+    constexpr Color plating[]={ice,hex(0xff6836),hex(0x4ef0a8),hex(0xc9b0ff),pink,blue,gold};
+    Color shell=e.flash?white:plating[stage-3];
+    // The crown opens around the core during the second phase.
+    if(stage==finale || stage==5) for(int j=0;j<16;j++) {
+        float a=j*.392699f+e.age*.018f;
+        int r=hot?35:28;
+        int u=x+int(r*std::cos(a)),v=y+int(r*.85f*std::sin(a));
+        s.roundRect(u-4,v-4,9,9,ink,shell);
+        s.fillRect(u-1,v-1,3,3,hot?pink:white);
+    }
+    for(int d:{-1,1}) {
+        for(int j=0;j<=w;j++) {
+            int a=x+j*d,b=y,h=12;
+            switch(stage) {
+                case 3: b+=j/3; h=j>28?18:12-j/4; break;
+                case 4: h=j>22?18:9; b+=j>22?4:-4; break;
+                case 5: b-=j/3; h=3+std::abs(j-18)/2; break;
+                case 6: b+=j%16-10; h=13-j/4; break;
+                case 7: h=20-(j/10)*3; break;
+                case 8: b-=j/4; h=14-j/4; break;
+                case finale: b-=j/5; h=5+(j%12); break;
+            }
+            s.vline(a,b-h,h*2+1,ink);
+            s.vline(a,b-h+2,h*2-3,j%13<3?purple:steel);
+            s.vline(a,b-h+1,3,shell);
+            s.vline(a,b+h-4,2,shell);
+            if(j%7<4) s.vline(a,b,3,ink);
+        }
+        if(stage==8) for(int k=0;k<3;k++) for(int j=0;j<9;j++) {
+            int a=x+d*(13+k*12+int(6*std::sin(.07f*e.age+j*.51f+k)));
+            s.roundRect(a-3,y+6+j*4,7,6,purple,j==8?pink:shell);
+        }
+        if(stage==4 || stage==7) for(int k:{17,32}) {
+            int a=x+d*k;
+            s.roundRect(a-5,y-6,11,29,ink,shell);
+            s.fillRect(a-2,y+7,5,12,hot?pink:gold);
+        }
+    }
+    for(int j=-15;j<=15;j++) {
+        int r=15-std::abs(j)/2;
+        s.hline(x-r,y+j,2*r+1,ink);
+        s.hline(x-r+2,y+j,2*r-3,shell);
+    }
+    s.roundRect(x-9,y-10,19,21,ink,white);
+    int r=5+int(2*std::sin(e.age*.12f));
+    s.roundRect(x-r,y-r,2*r+1,2*r+1,hot?pink:purple,gold);
+    s.fillRect(x-2,y-2,5,5,white);
+}
 inline void enemy(Screen& s,const Enemy& e,int stage) {
     int x=e.x,y=e.y;
     if(e.type>=Dive) { specialArt(s,e); return; }
     Color flash=e.flash?white:kClear;
     if(e.type==3) {
+        if(stage>=3) { flagship(s,e,stage); return; }
         Color armor[]={blue,pink,purple};
         if(stage==1) for(int d:{-1,1}) {
             s.roundRect(x+d*29-5,y-23,11,49,ink,gold);
@@ -218,7 +310,7 @@ inline void render(Screen& s,const Flight& g,int t) {
     }
     char str[80];
     s.fillRect(0,0,240,16,ink);
-    std::snprintf(str,sizeof str,"%07d x%02d S%d",g.score,g.combo,g.stage+1);
+    std::snprintf(str,sizeof str,"%07d x%02dS%d",g.score,g.combo,g.stage+1);
     s.text(5,4,str,white);
     for(int i=0;i<3;i++) {
         int a=123+i*14;
@@ -259,7 +351,8 @@ inline void render(Screen& s,const Flight& g,int t) {
             s.fillRect(124+i*8,15,6,3,mark);
         }
     }
-    if(g.tick<85) mid(s,59,g.stage==0?"01  BLUE REEF":g.stage==1?"02  IRON DUSK":"03  ZERO ORBIT",white);
+    if(g.tick<85) mid(s,59,sectors[g.stage].name,white);
+    if(g.tick>=Flight::alarm && g.tick<Flight::arrival) mid(s,119,sectors[g.stage].boss,white);
     if(g.tick>=Flight::alarm && g.tick<Flight::arrival && t%32<24) mid(s,92,"WARNING",gold,2);
     for(auto& e:g.foes) if(e.type==Ace && e.y>40) {
         s.fillRect(int(e.x)-15,int(e.y)+12,30,4,ink);
