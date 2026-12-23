@@ -1,5 +1,5 @@
 #include "../../platform/native/cart_test.h"
-#include "checkpoint.h"
+#include "story.h"
 namespace uri::sky {
 namespace {
 void run(test::Context& ctx) {
@@ -164,6 +164,20 @@ void run(test::Context& ctx) {
         }
     }
     if(g.phase!=Complete || g.stage!=9) ctx.fail("ten stage route");
+    Story story;
+    story.enabled=true;
+    Flight chapter;
+    if(story.load("9 "+ninth,chapter) || !story.load("5 "+ninth,chapter) || story.ending()!=10)
+        ctx.fail("story boundary");
+    chapter.tick=Story::drop+160;
+    chapter.x=story.px(chapter.stage);
+    chapter.y=story.py(chapter.tick);
+    if(!story.update(chapter) || story.update(chapter) || story.ending()!=11)
+        ctx.fail("one log per chapter and ending threshold");
+    if(!story.load("5 "+ninth,chapter) || story.logs!=5) ctx.fail("retry log rollback");
+    for(auto& c:chapters) for(auto& line:c.lines)
+        if(Screen::textWidth(line.first)>208 || Screen::textWidth(line.second)>208)
+            ctx.fail("story text overflow");
     if(!ctx.bootCart("SKY BREAKER")) return;
     ctx.shot("01_title");
     ctx.play({{kSelect,2,2,"10_guide"},{kRight,2,2,"11_enemy"},{kB,2,2,nullptr}});
@@ -201,6 +215,31 @@ void run(test::Context& ctx) {
     ctx.play({{0,0,60,"14_all_clear"}});
     if(!advanced || !ctx.console.loadData(checkpointKey).empty())
         ctx.fail("resume or completion failed");
+    ctx.play({{kB,2,4,nullptr},{kDown,2,2,"15_story"},{kA,2,8,"16_yui"},
+              {kA,2,4,"17_nagi"},{kA,2,4,"18_rin"},{kB,2,2,nullptr},{kSelect,1,0,nullptr}});
+    if(!ctx.console.transitioning()) ctx.fail("home during transmission");
+    ctx.play({{0,0,25,nullptr}});
+    ctx.console.saveData(checkpointKey,ninth);
+    for(int count:{0,6}) {
+        std::string start=std::to_string(count)+" "+ninth;
+        ctx.console.saveData(storyKey,start);
+        ctx.play({{kA,2,280,nullptr},{kDown,2,2,nullptr},{kA,1,2,"19_continue"},{kStart,1,0,nullptr}});
+        bool finalReady=false;
+        for(int keys:replay) {
+            ctx.console.setButtons(keys); ctx.console.step();
+            if(!finalReady && ctx.console.loadData(storyKey)!=start) {
+                if(!story.load(ctx.console.loadData(storyKey),stored) || stored.stage!=9 ||
+                    story.logs<count || story.logs>count+1) ctx.fail("story stage save");
+                ctx.play({{0,0,50,nullptr},{kA,1,2,nullptr},{kStart,1,0,nullptr}});
+                finalReady=true;
+            }
+        }
+        ctx.play({{0,0,70,count?"21_chorus":"20_duet"},{kA,2,2,"22_contact"},
+                  {kA,2,2,nullptr},{kA,2,2,nullptr},{kSelect,1,0,nullptr}});
+        if(!finalReady || !ctx.console.transitioning() || !ctx.console.loadData(storyKey).empty()
+           || ctx.console.loadData(checkpointKey)!=ninth) ctx.fail("story completion / isolation");
+        ctx.play({{0,0,25,nullptr}});
+    }
 }
 URI_CART_TEST("sky",run);
 }
