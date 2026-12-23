@@ -29,6 +29,7 @@ inline constexpr Burst bursts[]={
     {.code="HHH",.name="LIFE",.effect="HP+3",.heal=3}
 };
 struct Spark : Dot { int life; };
+enum Special { Dive=4, Cross, Mine, Ace };
 struct Enemy {
     float x,y,home;
     int type,hp,age=0,flash=0;
@@ -134,7 +135,60 @@ struct Flight {
         add(25+10*count(Hull)); explode(x,y,24);
         if(--hp==0) phase=Lost;
     }
+    // Keep the route independent from the item stream and the number of pickups.
+    uint32_t route=0;
+    std::array<int,4> raids{Dive,Cross,Mine,Ace};
+    int aceBonus=0;
+    int aceHp() const { return 22+stage*6; }
+    void plan() {
+        if(!route) route=rng^0x73d2e541u;
+        auto draw=[&](int limit) {
+            route=route*1664525u+1013904223u;
+            return int((uint64_t(route)*limit)>>32);
+        };
+        for(int i=2;i>0;--i) std::swap(raids[i],raids[draw(i+1)]);
+    }
+    static constexpr std::array<int,4> starts{320,800,1280,1600};
+    int upcoming() const {
+        for(int i=0;i<4;i++)
+            if(tick>=starts[i]-85 && tick<starts[i]) return raids[i];
+        return 0;
+    }
+    void special(Enemy& e) {
+        int n=e.age;
+        float side=e.home<120?1.f:-1.f;
+        if(e.type==Dive) {
+            if(n<=40) e.y+=1.8f;
+            else if(n<=80) e.x+=std::clamp(x-e.x,-1.6f,1.6f);
+            else if(n>112) e.y+=4.5f+stage*.35f;
+        } else if(e.type==Cross) {
+            e.x+=side*2.25f;
+            e.y+=.53f;
+            if(n==43 || n==81) bullets.push_back({e.x,e.y,0,2.25f+stage*.25f});
+            if(n>=126) e.y=320;
+        } else if(e.type==Mine) {
+            if(n<=56) e.y+=1.94f;
+            if(n==127) {
+                int rays=8+2*stage;
+                for(int i=0;i<rays;i++) {
+                    float a=(i+.5f)*6.283185f/rays;
+                    bullets.push_back({e.x,e.y,1.58f*std::sin(a),1.58f*std::cos(a)});
+                }
+                explode(e.x,e.y,12);
+                e.y=320;
+            }
+        } else {
+            e.x=120+side*83*std::sin(n*.032f);
+            e.y=std::min(79.f,e.y+1.65f);
+            if(n>205) e.y=79+(n-205)*3.6f;
+            if(n==80 || n==158) {
+                float aim=std::atan2(x-e.x,y-e.y);
+                for(int i=-1;i<=1;i++) bullets.push_back({e.x,e.y,2*std::sin(aim+.28f*i),2*std::cos(aim+.28f*i)});
+            }
+        }
+    }
     void pattern(Enemy& e) {
+        if(e.type>=Dive) { special(e); return; }
         int n=e.age;
         if(e.type==3) {
             e.y=std::min(65.f,e.y+1.3f);
@@ -168,11 +222,26 @@ struct Flight {
         if(stage==2 && n%34==0) fan(n*.043f,8,.37f,1.52f);
     }
     void wave() {
+        if(tick==1) plan();
         if(tick==arrival) foes.push_back({120,-32,120,3,armor()});
         if(tick>=1920) return;
         int wave=tick/160, offset=tick%160;
         if(offset%14 || offset>56) return;
         int i=offset/14;
+        for(int j=0;j<4;j++) if(wave*160==starts[j]) {
+            int kind=raids[j];
+            if(i==0 || (kind!=Ace && i==2)) {
+                bool left=(i==0)!=bool((route>>j)&1);
+                float home=left?48.f:192.f;
+                int life=kind==Ace?aceHp():kind==Mine?6:4;
+                if(kind==Cross) foes.push_back({left?-12.f:252.f,i==0?39.f:78.f,home,kind,life});
+                else foes.push_back({home,-8,home,kind,life});
+            } else {
+                float pos=26+47*i;
+                foes.push_back({pos,-8,pos,0,2});
+            }
+            return;
+        }
         float a=(wave%3==0?120+(i%2?1:-1)*((i+1)/2)*38:
                 wave%3==1?44+i*34:196-i*34);
         int type=(wave%4==3 && i==2)?2:(wave+stage)%2;
@@ -181,7 +250,7 @@ struct Flight {
     void step(const Input& in) {
         if(phase!=Flying) return;
         tick++; hit=destroyed=fired=near=false;
-        for(int* timer:{&rapid,&wing,&mainBoost,&sweep,&counter})
+        for(int* timer:{&rapid,&wing,&mainBoost,&sweep,&counter,&aceBonus})
             if(*timer) --*timer;
         if(inv) --inv;
         if(blast) --blast;
@@ -206,8 +275,9 @@ struct Flight {
             ++e.age;
             if(e.flash) --e.flash;
             pattern(e);
+            if(e.y>304) continue;
             bool boss=e.type==3;
-            int w=boss?32:e.type==2?15:9, h=boss?17:9;
+            int w=boss?32:(e.type==2 || e.type==Ace)?15:9, h=boss?17:9;
             if(blast==34) e.hp-=boss?42+burst().bonus+(counter==48?20:0):20;
             for(auto& p:shots) {
                 if(p.y<16 || std::abs(p.x-e.x)>w+2 || std::abs(p.y-e.y)>h+4) continue;
@@ -216,6 +286,7 @@ struct Flight {
             if(e.hp<=0) {
                 destroyed=true; ++kills; streak=114; combo=std::min(10,combo+1);
                 score+=(boss?2500:e.type==2?350:100)*combo;
+                if(e.type==Ace) { score+=3000; add(30); aceBonus=80; }
                 add(boss?50:4); explode(e.x,e.y,boss?86:21);
                 if(boss) { phase=stage==2?Complete:Victory; bullets.clear(); laser=0; }
             } else if(std::abs(x-e.x)<w && std::abs(y-e.y)<h) damage();
@@ -239,7 +310,7 @@ struct Flight {
     }
     void next(int remove=-1) {
         Flight f;
-        f.stage=stage+1; f.score=score; f.charge=charge; f.rng=rng;
+        f.stage=stage+1; f.score=score; f.charge=charge; f.rng=rng; f.route=route;
         for(int i=0;i<used;i++) if(i!=remove) f.slots[f.used++]=slots[i];
         f.hp=std::min(f.maxHp(),hp+2);
         *this=std::move(f);

@@ -42,6 +42,38 @@ void run(test::Context& ctx) {
         if(mode==3 && (g.counter || g.laser)) ctx.fail("early cancel");
     }
     g={}; in.reset();
+    std::array<bool,9> pairs{};
+    for(unsigned seed=1;seed<=64;seed++) {
+        Flight level;
+        level.rng=seed*123456789u;
+        level.plan();
+        if(level.rng!=seed*123456789u || level.raids.back()!=Ace) ctx.fail("route polluted items");
+        for(int k=Dive;k<=Ace;k++) if(std::count(level.raids.begin(),level.raids.end(),k)!=1)
+            ctx.fail("missing raid");
+        pairs[(level.raids[0]-Dive)*3+level.raids[1]-Dive]=true;
+        for(int i=0;i<4;i++) {
+            level.tick=Flight::starts[i]-1;
+            if(level.upcoming()!=level.raids[i]) ctx.fail("raid warning");
+            level.tick++; level.wave();
+            if(level.foes.back().type!=level.raids[i]) ctx.fail("wrong raid");
+        }
+    }
+    if(std::count(pairs.begin(),pairs.end(),true)!=6) ctx.fail("missing raid permutations");
+    Enemy dart{60,64,60,Dive,4,81};
+    g.special(dart);
+    if(dart.x!=60 || dart.y!=64) ctx.fail("dive lock");
+    dart.age=113; g.special(dart);
+    if(dart.y<=64) ctx.fail("dive launch");
+    Enemy cross{20,70,48,Cross,4,43};
+    g.special(cross);
+    if(cross.x<=20 || g.bullets.size()!=1) ctx.fail("cross fire");
+    Enemy mine{120,80,120,Mine,6,127};
+    g.special(mine);
+    if(g.bullets.size()!=9 || mine.y<=304) ctx.fail("mine ring");
+    g={}; g.tick=1600; g.foes.push_back({120,70,48,Ace,1});
+    g.shots.push_back({{123,79,0,-7},1}); g.step(in);
+    if(!g.aceBonus || g.score!=3100 || g.charge!=34) ctx.fail("ace reward");
+    g={};
     Flight other;
     other.rng=246913578u;
     bool different=false;
@@ -106,6 +138,14 @@ void run(test::Context& ctx) {
         }
         if(g.charge==100 && (g.tick>2250 || g.bullets.size()>=3)) keys|=kB;
         if(g.laser && std::abs(g.x-g.lockX)<18) keys=g.lockX<120?kRight:kLeft;
+        for(auto& e:g.foes) {
+            if(e.type==Dive && e.age>=80 && e.y<g.y && std::abs(e.x-g.x)<24)
+                keys=e.x<120?kRight:kLeft;
+        }
+        for(auto& b:g.bullets) {
+            if(!g.inv && std::abs(b.x+b.u*6-g.x)<9 && std::abs(b.y+b.v*6-g.y)<9)
+                keys=b.x+b.u*6<g.x?kRight:kLeft;
+        }
         if(g.tick==Flight::alarm && g.used!=3) ctx.fail("reach max before boss");
         in.latch(keys); g.step(in);
         if(g.phase==Victory) g.next();
@@ -113,7 +153,7 @@ void run(test::Context& ctx) {
     if(g.phase!=Complete) ctx.fail("three stage route");
     if(!ctx.bootCart("SKY BREAKER")) return;
     ctx.shot("01_title");
-    ctx.play({{kSelect,2,2,"10_guide"},{kB,2,2,nullptr}});
+    ctx.play({{kSelect,2,2,"10_guide"},{kRight,2,2,"11_enemy"},{kB,2,2,nullptr}});
     if(ctx.console.transitioning()) ctx.fail("guide back should stay on title");
     ctx.play({{kA,2,250,"02_reef"},{kStart,2,12,"03_pause"},{kStart,2,2,nullptr},
         {kB,2,111,"04_flight"},{0,1,4000,"05_loss"}});
