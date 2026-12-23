@@ -76,8 +76,57 @@ inline void fighter(Screen& s,int x,int y,int t,int z=1) {
     }
     s.blit(jet,x-10*z-z/2,y-7*z,{false,z});
 }
+constexpr const char* raidNames[]={"DIVE","CROSS","MINE","ACE"};
+constexpr const char* tips[]={"よこへ にげろ","さゆう から くる","はじけるまえに うて","げきはで +3000"};
+inline void specialArt(Screen& s,const Enemy& e) {
+    int x=e.x,y=e.y,n=e.age;
+    Color c=e.flash?white:gold;
+    if(e.type==Dive) {
+        if(n>=80 && n<=112) {
+            for(int j=y+17;j<273;j+=10) s.vline(x,j,4,n%8<4?pink:gold);
+            s.text(x-4,y+12,"!",gold,ink);
+        }
+        for(int d:{-1,1}) for(int i=0;i<10;i++) {
+            s.vline(x+i*d,y-8,18-2*i,ink);
+            s.vline(x+i*d,y-7,16-2*i,i<4?c:pink);
+        }
+        s.fillRect(x-2,y-6,5,7,white);
+        if(n>112) s.fillRect(x-1,y-20,3,13,gold);
+    } else if(e.type==Cross) {
+        int d=e.home<120?1:-1;
+        for(int i=0;i<10;i++) {
+            int a=x+(i-4)*d;
+            s.vline(a,y-9+i,19-i*2,ink);
+            s.vline(a,y-8+i,17-i*2,e.flash?white:purple);
+        }
+        s.fillRect(x-8,y-2,17,5,c);
+        s.fillRect(x-3,y-3,7,7,pink);
+        if((n>26 && n<43)||(n>64 && n<81)) s.vline(x,y+8,11,gold);
+    } else if(e.type==Mine) {
+        s.roundRect(x-7,y-7,15,15,purple,ink);
+        for(int j=0;j<8;j++) {
+            float a=n*.045f+j*.785398f;
+            int r=n>100?12:9;
+            s.fillRect(x-1+int(r*std::cos(a)),y-1+int(r*std::sin(a)),3,3,c);
+        }
+        int r=2+std::min(4,n/24);
+        s.fillRect(x-r,y-r,2*r+1,2*r+1,n>95 && n%10<5?white:pink);
+        s.fillRect(x-1,y-1,3,3,gold);
+    } else {
+        for(int d:{-1,1}) for(int j=0;j<=15;j++) {
+            int a=x+d*j,b=y-8+int(4*std::sin(j*.32f));
+            s.vline(a,b,14-j/2,ink);
+            s.vline(a,b+1,11-j/2,c);
+            s.vline(a,b+3,3,pink);
+        }
+        s.roundRect(x-5,y-6,11,16,ink,white);
+        s.fillRect(x-2,y-3,5,8,c);
+        s.text(x-4,y-19,"★",gold,ink);
+    }
+}
 inline void enemy(Screen& s,const Enemy& e,int stage) {
     int x=e.x,y=e.y;
+    if(e.type>=Dive) { specialArt(s,e); return; }
     Color flash=e.flash?white:kClear;
     if(e.type==3) {
         Color armor[]={blue,pink,purple};
@@ -197,7 +246,11 @@ inline void render(Screen& s,const Flight& g,int t) {
         s.fillRect(0,19,240,12,ink);
         mid(s,21,std::string(codes[m])+" > "+b.name+"  "+b.effect,colors[m]);
     }
-    if(g.counter) mid(s,37,"COUNTER +2000",gold);
+    if(int raid=g.upcoming()) {
+        s.fillRect(0,32,240,13,ink);
+        mid(s,35,std::string(raidNames[raid-Dive])+"   "+tips[raid-Dive],gold);
+    } else if(g.aceBonus) mid(s,37,"ACE +3000",gold);
+    else if(g.counter) mid(s,37,"COUNTER +2000",gold);
     else if(g.used==3 && (g.notice || g.blast)) mid(s,37,g.burst().effect,ice);
     if(g.used<3 && g.tick<Flight::alarm) {
         for(int i=0;i<Flight::offers;i++) {
@@ -208,6 +261,10 @@ inline void render(Screen& s,const Flight& g,int t) {
     }
     if(g.tick<85) mid(s,59,g.stage==0?"01  BLUE REEF":g.stage==1?"02  IRON DUSK":"03  ZERO ORBIT",white);
     if(g.tick>=Flight::alarm && g.tick<Flight::arrival && t%32<24) mid(s,92,"WARNING",gold,2);
+    for(auto& e:g.foes) if(e.type==Ace && e.y>40) {
+        s.fillRect(int(e.x)-15,int(e.y)+12,30,4,ink);
+        s.hline(int(e.x)-14,int(e.y)+13,28*e.hp/g.aceHp(),gold);
+    }
     for(auto& e:g.foes) if(e.type==3) {
         s.fillRect(10,19,220,5,ink);
         s.fillRect(10,20,220*e.hp/g.armor(),3,pink);

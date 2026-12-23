@@ -15,9 +15,23 @@ class Play final:public Scene {
     bool title=true,paused=false;
     int t=0,best=0,wait=0;
     int release=0;
-    bool guide=false;
+    bool guide=false, enemies=false;
     void drawGuide(Screen& s) {
         s.roundRect(4,7,232,274,ink,blue);
+        if(enemies) {
+            mid(s,17,"RAID FILES",gold,2);
+            const char* desc[]={"ねらいを さだめて とつげき","よこぎりながら ましたに うつ",
+                "あかくなると たまが とびちる","ゲージも +30  ボスに そなえよう"};
+            for(int i=0;i<4;i++) {
+                int y=49+i*51;
+                specialArt(s,{29.f,float(y+16),24.f,Dive+i,4,50});
+                s.text(53,y,raidNames[i],gold);
+                s.text(53,y+13,tips[i],white);
+                s.text(53,y+26,desc[i],ice);
+            }
+            mid(s,260,"← → ブレイク   B もどる",white);
+            return;
+        }
         mid(s,18,"BREAK LAB",gold,2);
         legend(s,43);
         mid(s,58,"3つ そろえて B で はつどう",white);
@@ -33,7 +47,7 @@ class Play final:public Scene {
         }
         mid(s,231,"あかい せんから にげよう",gold);
         mid(s,245,"レーザーちゅう B で はんげき",white);
-        mid(s,264,"B もどる",ice);
+        mid(s,264,"← → てきずかん   B もどる",ice);
     }
     void launch(Console& c) {
         g={}; release=0;
@@ -49,6 +63,7 @@ class Play final:public Scene {
     void update(Console& c) override {
         auto& in=c.input(); auto& a=c.audio();
         if(guide) {
+            if(in.pressed(kLeft|kRight)) { enemies=!enemies; a.play(sfx::cursor()); }
             if(in.pressed(kB|kSelect)) guide=false;
             return;
         }
@@ -63,7 +78,7 @@ class Play final:public Scene {
             return;
         }
         if(title) {
-            if(in.pressed(kSelect)) { guide=true; a.play(sfx::cursor()); return; }
+            if(in.pressed(kSelect)) { guide=true; enemies=false; a.play(sfx::cursor()); return; }
             if(in.pressed(kA|kStart)) { title=false; launch(c); a.play(sfx::confirm()); }
             return;
         }
@@ -99,6 +114,7 @@ class Play final:public Scene {
             a.play({{0,{1,430,640,.22f,.22f}},{23,{1,550,910,.22f,.22f}}});
         if(g.laser==Flight::beam) a.play({{0,{1,1060,80,.36f,.24f,Wave::Pulse25}}});
         if(g.counter==48) a.play({{0,{1,523,1046,.18f,.32f}},{8,{1,1046,1568,.22f,.32f}}});
+        if(g.aceBonus==80) a.play({{0,{1,660,880,.11f,.22f}},{6,{1,1046,1320,.23f,.24f}}});
         if(g.fired) a.play({{0,{0,890,235,.055f,.075f,Wave::Pulse12}}});
         if(g.destroyed || g.hit || g.blast==34)
             a.play({{0,{2,2500,88,g.hit||g.blast==34?.45f:.16f,.34f,Wave::Noise}}});
@@ -117,7 +133,7 @@ class Play final:public Scene {
         skyfield(s,t,title?2:g.stage);
         if(title) {
             if(guide) { drawGuide(s); return; }
-            mid(s,21,"SELECT  ブレイクずかん",ice);
+            mid(s,21,"SELECT  ブレイク・てきずかん",ice);
             mid(s,44,"SKY",white,4);
             mid(s,80,"BREAKER",gold,3);
             fighter(s,120,134+int(4*std::sin(t*.08f)),t,4);
