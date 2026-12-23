@@ -23,6 +23,37 @@ void run(test::Context& ctx) {
            g.shots[0].damage!=1+2*counts[1]+(preview.main?3:0) ||
            (counts[0] && g.shots[1].damage!=(preview.wing?3:1))) ctx.fail("burst fire");
     }
+    // At warning time the approach must be empty and low hull must be repaired.
+    for(int health=1;health<=5;health++) {
+        g={}; in.reset(); g.hp=health; g.tick=Flight::alarm-1;
+        g.foes.push_back({g.x,g.y,120,0,2});
+        g.bullets.push_back({g.x,g.y,0,0});
+        g.step(in);
+        if(!g.foes.empty() || !g.bullets.empty() || g.hp!=std::max(3,health)
+            || g.repaired!=g.hp-health) ctx.fail("boss repairs or clear");
+        g.hp=health; g.next();
+        if(g.hp!=std::min(health+3,5)) ctx.fail("sector repair cap");
+    }
+    for(int st=0;st<=finale;st++) {
+        for(float x:{11.f,120.f,229.f}) {
+            g={}; in.reset(); g.x=x; g.stage=st; g.tick=Flight::arrival+117;
+            g.foes.push_back({120,65,120,3,g.armor(),117});
+            g.bullets.push_back({x+4,g.y,0,0});
+            g.step(in);
+            for(int i=0;i<Flight::warn+Flight::beam-1;i++) {
+                in.latch(i>=18 && i<29?(x<120?kRight:kLeft):0);
+                g.step(in);
+                if(g.hp!=5 || !g.bullets.empty()) ctx.fail("laser sidestep / overlapping fire");
+            }
+        }
+    }
+    g={}; in.reset();
+    g.bullets.push_back({g.x+Flight::hitRadius,g.y,0,0});
+    g.step(in);
+    if(g.hit || !g.near) ctx.fail("bullet edge should graze");
+    g.bullets.push_back({g.x+Flight::hitRadius-1,g.y,0,0});
+    g.step(in);
+    if(!g.hit || g.inv<120) ctx.fail("bullet damage recovery");
     for(int mode=0;mode<4;mode++) {
         g={}; in.reset(); g.charge=100; g.tick=Flight::arrival+117;
         g.foes.push_back({120,65,120,3,150,117});

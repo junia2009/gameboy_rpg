@@ -260,14 +260,14 @@ inline void legend(Screen& s,int y) {
 inline void render(Screen& s,const Flight& g,int t) {
     int dx=g.shake?t%5-2:0;
     if(g.laser) {
-        int a=g.lockX;
+        int a=g.lockX,r=Flight::laserRadius-1;
         if(g.lasing()) {
-            s.fillRect(a-10,26,21,247,pink);
-            s.fillRect(a-6,26,13,247,gold);
-            s.fillRect(a-3,26,7,247,white);
+            s.fillRect(a-r,26,2*r+1,247,pink);
+            s.fillRect(a-4,26,9,247,gold);
+            s.fillRect(a-2,26,5,247,white);
         } else {
             int left=g.laser-Flight::beam;
-            for(int d:{-10,10}) for(int j=26;j<273;j+=8)
+            for(int d:{-r,r}) for(int j=26;j<273;j+=8)
                 s.vline(a+d,j,5,t%10<5?gold:pink);
             s.fillRect(a-2,26,5,247*(Flight::warn-left)/Flight::warn,pink);
             s.text(a-4,30,"!",white,ink);
@@ -304,7 +304,7 @@ inline void render(Screen& s,const Flight& g,int t) {
     s.fillRect(x-1,y-1,3,3,g.focus?gold:ice);
     for(auto& p:g.bullets) {
         int a=p.x,b=p.y;
-        s.roundRect(a-4,b-4,9,9,pink,ink);
+        s.roundRect(a-3,b-3,7,7,pink,ink);
         s.fillRect(a-2,b-2,5,5,gold);
         s.fillRect(a-1,b-1,3,3,white);
     }
@@ -352,6 +352,7 @@ inline void render(Screen& s,const Flight& g,int t) {
         }
     }
     if(g.tick<85) mid(s,59,sectors[g.stage].name,white);
+    if(g.repaired && g.tick<Flight::arrival) mid(s,141,"REPAIR  HP +"+std::to_string(g.repaired),ice);
     if(g.tick>=Flight::alarm && g.tick<Flight::arrival) mid(s,119,sectors[g.stage].boss,white);
     if(g.tick>=Flight::alarm && g.tick<Flight::arrival && t%32<24) mid(s,92,"WARNING",gold,2);
     for(auto& e:g.foes) if(e.type==Ace && e.y>40) {

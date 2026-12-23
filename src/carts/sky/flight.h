@@ -77,7 +77,9 @@ struct Flight {
         return bursts[1+(3-w)*(4-w)/2+h];
     }
     int rapid=0,wing=0,mainBoost=0,sweep=0;
-    int laser=0, counter=0;
+    int laser=0, counter=0, repaired=0;
+    static constexpr int laserRadius=8;
+    static constexpr int hitRadius=4;
     float lockX=0;
     static constexpr int warn=60, beam=22;
     bool lasing() const { return laser>0 && laser<=beam; }
@@ -145,7 +147,7 @@ struct Flight {
     }
     void damage() {
         if(inv) return;
-        hit=true; shake=9; inv=112; combo=0;
+        hit=true; shake=9; inv=124; combo=0;
         add(25+10*count(Hull)); explode(x,y,24);
         if(--hp==0) phase=Lost;
     }
@@ -213,7 +215,7 @@ struct Flight {
             e.y+=e.type==2?0.88f:e.type==1?1.45f:1.92f;
             e.x=e.home+(e.type==1?37:12)*std::sin(n*.045f+e.home*.05f);
         }
-        if(e.y<30 || (e.type!=3 && e.y>y-18)) return;
+        if(e.y<30 || (e.type!=3 && e.y>y-42)) return;
         float aim=std::atan2(x-e.x,y-e.y);
         auto fan=[&](float dir,int count,float gap,float speed){
             for(int i=-count;i<=count;i++) {
@@ -223,19 +225,25 @@ struct Flight {
         };
         if(e.type<3) {
             if(stage==0 && (tick<1050 && e.type==0)) return;
-            if(n==48 || (e.type==2 && n==115)) fan(aim,e.type==2?1:0,.34f,1.56f+threat()*.24f);
+            if(n==48 || (e.type==2 && stage>=2 && n==115)) fan(aim,e.type==2?1:0,.34f,1.42f+threat()*.18f);
             return;
         }
         if(n<85) return;
         if(n%210==118 && !blast) {
             lockX=x;
             laser=warn+beam;
+            // Leave room for a sidestep when the warning appears.
+            std::erase_if(bullets,[&](const Dot& b){
+                return std::abs(b.x-lockX)<32 && std::abs(b.y-y)<38;
+            });
         }
+        // Stop laying new patterns while the laser is charging or firing.
+        if(laser) return;
         bool angry=e.hp<armor()/2;
         if(stage>=3) {
             if(n%(angry?68:94)==0) fan(aim,1,.26f,2.1f);
             auto curtain=[&](int gap) {
-                for(int i=0;i<11;i++) if(std::abs(i-gap)>1)
+                for(int i=0;i<11;i++) if(i%2==0 && std::abs(i-gap)>1)
                     bullets.push_back({10.f+22*i,28,0,1.68f});
             };
             auto twin=[&](float vx,float vy) {
@@ -251,25 +259,33 @@ struct Flight {
                 case 7: if(n%100==0) curtain(5);
                         if(n%44==0) twin(-.53f,1.86f);
                         break;
-                case 8: if(n%19==0) {
+                case 8: if(n%26==0) {
                     fan(.99f*std::sin(n*.041f),1,.32f,1.8f);
                     twin(.87f*std::cos(n*.041f),1.62f);
                 } break;
                 case finale:
-                    if(!angry && n%36==0) fan(.025f*n,7,.419f,1.69f);
+                    if(!angry && n%42==0) fan(.025f*n,5,.5712f,1.69f);
                     if(angry && n%100==0) curtain(1+(n/100*5)%9);
-                    if(angry && n%21==0) fan(.87f*std::sin(.05f*n),2,.32f,2.03f);
+                    if(angry && n%29==0) fan(.87f*std::sin(.05f*n),2,.32f,2.03f);
                     break;
             }
             return;
         }
-        if(n%(angry?43:58)==0) fan(aim,stage+1,.24f,2.05f);
-        if(stage==0 && n%84==0) fan(0,5,.245f,1.5f);
-        if(stage==1 && n%13==0) fan(1.13f*std::sin(n*.041f),1,.52f,1.66f);
-        if(stage==2 && n%34==0) fan(n*.043f,8,.37f,1.52f);
+        if(n%(angry?58:76)==0) fan(aim,stage==0?0:1,.32f,1.86f);
+        if(stage==0 && n%84==0) fan(0,3,.31f,1.5f);
+        if(stage==1 && n%21==0) fan(.86f*std::sin(n*.041f),1,.52f,1.66f);
+        if(stage==2 && n%49==0) fan(n*.043f,5,.5712f,1.52f);
     }
     void wave() {
         if(tick==1) plan();
+        if(tick==alarm) {
+            // Stop stragglers crossing the warning and make the boss entrance safe.
+            foes.clear();
+            bullets.clear();
+            int before=hp;
+            hp=std::max(hp,3);
+            repaired=hp-before;
+        }
         if(tick==arrival) foes.push_back({120,-32,120,3,armor()});
         if(tick>=1920) return;
         int wave=tick/160, offset=tick%160;
@@ -341,11 +357,11 @@ struct Flight {
                 if(e.type==Ace) { score+=3000; add(30); aceBonus=80; }
                 add(boss?50:4); explode(e.x,e.y,boss?86:21);
                 if(boss) { phase=stage==finale?Complete:Victory; bullets.clear(); laser=0; }
-            } else if(std::abs(x-e.x)<w && std::abs(y-e.y)<h) damage();
+            } else if(std::abs(x-e.x)<w-2 && std::abs(y-e.y)<h-2) damage();
         }
         std::erase_if(foes,[](auto& e){return e.hp<=0 || e.y>304;});
         std::erase_if(shots,[](auto& p){return p.y<16 || p.x<0 || p.x>240;});
-        if(lasing() && std::abs(x-lockX)<11) damage();
+        if(lasing() && std::abs(x-lockX)<laserRadius) damage();
         if(sweep) {
             for(auto& b:bullets) explode(b.x,b.y,3);
             bullets.clear();
@@ -353,7 +369,7 @@ struct Flight {
         for(auto& b:bullets) {
             b.x+=b.u; b.y+=b.v;
             float d=(b.x-x)*(b.x-x)+(b.y-y)*(b.y-y);
-            if(d<30) { damage(); b.y=400; }
+            if(d<hitRadius*hitRadius) { damage(); b.y=400; }
             else if(!b.grazed && !inv && d<225) {
                 b.grazed=near=true; add(6); score+=75; explode(b.x,b.y,4);
             }
@@ -364,7 +380,7 @@ struct Flight {
         Flight f;
         f.stage=stage+1; f.score=score; f.charge=charge; f.rng=rng; f.route=route;
         for(int i=0;i<used;i++) if(i!=remove) f.slots[f.used++]=slots[i];
-        f.hp=std::min(f.maxHp(),hp+2);
+        f.hp=std::min(f.maxHp(),hp+3);
         *this=std::move(f);
     }
 };
