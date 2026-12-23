@@ -321,7 +321,8 @@ int main(int argc, char** argv) {
     j += "]\n}\n";
     // かげの まき: みどころの がめん (かけら 3つと もんばん)
     {
-        ShadeSim m;
+        for (int stage = 0; stage < 2; ++stage) {
+        const ShadeSim m(stage);
         std::vector<float> cams;
         for (int x = 0; x < m.width(); ++x)
             for (int y = 0; y < ShadeSim::kRows; ++y)
@@ -333,7 +334,8 @@ int main(int argc, char** argv) {
             Image im{kScreenW, 170, {}};
             for (int y = 0; y < im.h; ++y)
                 for (int x = 0; x < im.w; ++x) im.px.push_back(s->get(x, y + 100));
-            writePpm(out + "/shade/" + std::to_string(k) + ".ppm", im);
+            writePpm(out + "/shade/" + std::to_string(stage * 4 + static_cast<int>(k)) + ".ppm", im);
+        }
         }
     }
 

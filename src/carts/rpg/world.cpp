@@ -168,9 +168,12 @@ bool showPostGame(const GameState& g) { return g.beat(kClearBit); }
 // ---- かげの まき (shade.h)
 bool showShade(const GameState& g) { return g.beat(kClearBit) && g.beat(kShadeIntroBit); }
 Talk talkShadeYasomaga(GameState& g) {
+    if (g.beat(kShadowBit))
+        return {"ヤソマガ「『あけがたの とう』…\nそこに ユラが いるのだな。」", "(つづきは ただいま せいさくちゅう！)"};
+    if (g.beat(kCityStageBit))
+        return {"ヤソマガ「じぶんの かげと むきあうか…\nおまえなら できる。」", "ヤソマガ「かげは おまえと おなじ\nちびがみを つかう。くふう しろ。」"};
     if (g.beat(kShadeStageBit))
-        return {"ヤソマガ「…ユラの なまえに\nむねを いためた むすめが いた、と？」", "ヤソマガ「みやこへの みちが ひらくまで\nちからを たくわえて おけ。」",
-                "(かげの まきの つづきは\nただいま せいさくちゅう！)"};
+        return {"ヤソマガ「…ユラの なまえに\nむねを いためた むすめが いた、と？」", "ヤソマガ「つぎは『オリュンの みやこ』。\nもんは もう ひらいて いる。」"};
     return {"ヤソマガ「…きたか、{N}。\nおまえも かげを とられたな。」", "ヤソマガ「この もんの さきは\n『かげの くに』。」",
             "ヤソマガ「われらの しらない\nかみがみが すむ くにだ。」", "ヤソマガ「わたしの いもうと ユラも\nむかし かげを おって あちらへ いった。」",
             "ヤソマガ「つれもどす とちゅう、わたしは\nいちどだけ ふりかえって しまった…」", "ヤソマガ「もんは もう わたしを\nとおしては くれぬ。」",

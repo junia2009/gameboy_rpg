@@ -587,4 +587,63 @@ const Song& shadeBoss() {
     return s;
 }
 
+// ---------------------------------------------------------------- オリュンの みやこ: くもの うえの まち
+const Song& shadeCity() {
+    static const Song s{126, true, {
+        "l8 @2 v12 q6"
+        "o5 g4. >c8 e4 d8 c8 |"
+        "o5 d4 b8 >c8 d2 |"
+        "o5 a4. >c8 e4 d8 c8 |"
+        "o5 a4 g8 f8 a2 |"
+        "o5 g4. >c8 e4 g8 e8 |"
+        "o6 f+4 e8 d8 c4 d4 |"
+        "o6 d4. e8 d8 c8< b8 a8 |"
+        "o5 b2. g4 |"
+        "o6 c4. < a8 >f4 e8 c8 |"
+        "o6 e4 c8 < g8 >c2 |"
+        "o6 c8 d8 f8 a8 g4 f4 |"
+        "o6 g4 d8 < b8 >d2 |"
+        "o6 e4. d8 c4< a8 b8 |"
+        "o6 c4 f4 e8 d8 c8 < a8 |"
+        "o5 b8 >c8 d8 e8 f8 d8 < b8 >d8 |"
+        "o6 c2. r4 |",
+        "v11"
+        "o2 c4 g4 o3 c4 o2 g4 |"
+        "o2 g4 o3 d4 g4 d4 |"
+        "o2 a4 o3 e4 a4 e4 |"
+        "o2 f4 o3 c4 f4 c4 |"
+        "o2 c4 g4 o3 c4 o2 g4 |"
+        "o2 d4 a4 o3 d4 o2 a4 |"
+        "o2 g4 o3 d4 g4 d4 |"
+        "o2 g4 o3 d4 g4 d4 |"
+        "o2 f4 o3 c4 f4 c4 |"
+        "o2 c4 g4 o3 c4 o2 g4 |"
+        "o2 f4 o3 c4 f4 c4 |"
+        "o2 g4 o3 d4 g4 d4 |"
+        "o2 a4 o3 e4 a4 e4 |"
+        "o2 f4 o3 c4 f4 c4 |"
+        "o2 g4 o3 d4 g4 d4 |"
+        "o2 c4 g4 o3 c4 o2 g4 |",
+        "v7 [k8 h8 h8 h8 s8 h8 k8 h8]16",
+        "@1 v6 q4"
+        "o4 c16 e16 g16 o5 c16 e16 c16 o4 g16 e16 c16 e16 g16 o5 c16 e16 c16 o4 g16 e16 |"
+        "o3 b16 o4 d16 g16 b16 o5 d16 o4 b16 g16 d16 o3 b16 o4 d16 g16 b16 o5 d16 o4 b16 g16 d16 |"
+        "o4 c16 e16 a16 o5 c16 e16 c16 o4 a16 e16 c16 e16 a16 o5 c16 e16 c16 o4 a16 e16 |"
+        "o4 c16 f16 a16 o5 c16 f16 c16 o4 a16 f16 c16 f16 a16 o5 c16 f16 c16 o4 a16 f16 |"
+        "o4 c16 e16 g16 o5 c16 e16 c16 o4 g16 e16 c16 e16 g16 o5 c16 e16 c16 o4 g16 e16 |"
+        "o4 d16 f+16 a16 o5 d16 f+16 d16 o4 a16 f+16 d16 f+16 a16 o5 d16 f+16 d16 o4 a16 f+16 |"
+        "o3 b16 o4 d16 g16 b16 o5 d16 o4 b16 g16 d16 o3 b16 o4 d16 g16 b16 o5 d16 o4 b16 g16 d16 |"
+        "o3 b16 o4 d16 g16 b16 o5 d16 o4 b16 g16 d16 o3 b16 o4 d16 g16 b16 o5 d16 o4 b16 g16 d16 |"
+        "o4 c16 f16 a16 o5 c16 f16 c16 o4 a16 f16 c16 f16 a16 o5 c16 f16 c16 o4 a16 f16 |"
+        "o4 c16 e16 g16 o5 c16 e16 c16 o4 g16 e16 c16 e16 g16 o5 c16 e16 c16 o4 g16 e16 |"
+        "o4 c16 f16 a16 o5 c16 f16 c16 o4 a16 f16 c16 f16 a16 o5 c16 f16 c16 o4 a16 f16 |"
+        "o3 b16 o4 d16 g16 b16 o5 d16 o4 b16 g16 d16 o3 b16 o4 d16 g16 b16 o5 d16 o4 b16 g16 d16 |"
+        "o4 c16 e16 a16 o5 c16 e16 c16 o4 a16 e16 c16 e16 a16 o5 c16 e16 c16 o4 a16 e16 |"
+        "o4 c16 f16 a16 o5 c16 f16 c16 o4 a16 f16 c16 f16 a16 o5 c16 f16 c16 o4 a16 f16 |"
+        "o3 b16 o4 d16 g16 b16 o5 d16 o4 b16 g16 d16 o3 b16 o4 d16 g16 b16 o5 d16 o4 b16 g16 d16 |"
+        "o4 c16 e16 g16 o5 c16 e16 c16 o4 g16 e16 c16 e16 g16 o5 c16 e16 c16 o4 g16 e16 |",
+    }};
+    return s;
+}
+
 }  // namespace uri::rpg::music

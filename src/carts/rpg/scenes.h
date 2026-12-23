@@ -18,6 +18,6 @@ std::unique_ptr<Scene> makeEvolve(const GameState& g, std::vector<int> who, Fiel
 // エンディング (おわると ねっこむらの いえへ)
 std::unique_ptr<Scene> makeEnding(const GameState& g);
 // かげの まき: よこスクロールの アクション (おわると ねっこむらの もんの まえへ)
-std::unique_ptr<Scene> makeShade(const GameState& g);
+std::unique_ptr<Scene> makeShade(const GameState& g, int stage = -1, int tale = 0);  // stage -1 = えらぶ、tale 1/2 = かげに かった/まけた あと
 
 }  // namespace uri::rpg

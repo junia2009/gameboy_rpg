@@ -634,6 +634,16 @@ def shade_pages():
          f'</div><div class="tips"><b>もんばん ケルベ</b><ul>{li(C.SHADE_BOSS)}</ul></div>', "data", None, "たそがれの しんでん")
 
 
+def city_pages():
+    li = lambda xs: "".join(f"<li>{x}</li>" for x in xs)
+    page("city", head(None, "オリュンの みやこ", "かげの まき 2") + f'<p class="lead small">{C.CITY_STORY}</p><div class="shgrid">' +
+         "".join(f'<div class="shcard"><img src="img/shade/{k + 4}.png" alt="{n}"><b>{n}</b><p>{x}</p></div>' for k, (n, x) in enumerate(C.CITY_SPOTS)) + '</div>', "data", None, "オリュンの みやこ")
+    page("city2", head(None, "みやこの しかけ", "かげの まき 2") +
+         "".join(f'<div class="hcard"><b>{n}</b><p>{x}</p></div>' for n, x in C.CITY_TRICKS) +
+         f'<div class="tips"><b>せいどうの きょじん タロ</b><ul>{li(C.CITY_BOSS)}</ul></div>'
+         f'<div class="tips"><b>じぶんの かげ</b><ul>{li(C.CITY_SHADOW)}</ul></div>', "data", None, "みやこの しかけ")
+
+
 def where_found():
     w = {}
     for mi, m in enumerate(D["maps"]):
@@ -732,6 +742,7 @@ def build():
     legend_pages()
     extra_pages()
     shade_pages()
+    city_pages()
     zukan_pages()
     move_pages()
     back_pages()

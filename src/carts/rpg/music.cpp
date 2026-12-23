@@ -192,7 +192,7 @@ const Song& forMap(MapId id) {
 
 std::vector<const Song*> all() {
     return {&title(), &village(), &home(), &shrine(), &route(), &forest(), &wildBattle(), &trainerBattle(), &victory(),
-            &boss(), &magatsu(), &rival(), &legend(), &lastBoss(), &ending(), &matsuri(), &mountain(), &mine(), &wind(), &snow(), &moon(), &yomi(), &dawn(), &heaven(), &tower(), &shade(), &shadeBoss()};
+            &boss(), &magatsu(), &rival(), &legend(), &lastBoss(), &ending(), &matsuri(), &mountain(), &mine(), &wind(), &snow(), &moon(), &yomi(), &dawn(), &heaven(), &tower(), &shade(), &shadeCity(), &shadeBoss()};
 }
 
 }  // namespace uri::rpg::music

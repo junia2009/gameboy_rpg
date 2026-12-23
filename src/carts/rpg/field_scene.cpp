@@ -120,10 +120,17 @@ public:
                           g_.map == MapId::Home ? "いえの そとから\nたてごとの ねが きこえる…" : "ねっこむらの ほうから\nたてごとの ねが きこえる…"});
                 return;
             case FieldEvent::ShadeWon:
-                openTalk({"ヤソマガ「…もどったか、{N}。」", "ヤソマガ「『オリュンの みやこ』…\nそこに かげを あつめる おうが いるのだな。」",
-                          "ヤソマガ「そして ユラの なまえに\nむねを いためた むすめ… まさか。」", "ー かげの まき だい1まく おわり ー",
-                          "つづきは ただいま せいさくちゅう！\nもんからは なんどでも いけるよ。"});
+                openTalk({"ヤソマガ「…もどったか、{N}。」", "ヤソマガ「『オリュンの みやこ』…\nかげを あつめる おう、か。」",
+                          "ヤソマガ「そして ユラの なまえに\nむねを いためた むすめ… まさか。」", "ー かげの まき だい1まく ー",
+                          "もんを しらべると『オリュンの\nみやこ』へ いけるように なった！"});
                 return;
+            case FieldEvent::CityWon:
+                openTalk({"ヤソマガ「ユラが…\nユラが いきて いたのか！」", "ヤソマガ「あの こは むかしから\nうたが すきな こ だった…」",
+                          "ヤソマガ「こんどは ふりかえらぬ。\nかならず つれて かえる。」", "ー かげの まき だい2まく ー",
+                          "つづき『あけがたの とう』は\nただいま せいさくちゅう！"});
+                return;
+            case FieldEvent::ShadowWon:
+            case FieldEvent::ShadowLost: return;
             case FieldEvent::RivalWon:
             case FieldEvent::RivalLost:
                 g_.set(kFlagGotStarter);
@@ -164,6 +171,12 @@ public:
     }
 
     void update(Console& c) override {
+        if (event_ == FieldEvent::ShadowWon || event_ == FieldEvent::ShadowLost) {  // みやこの つづきへ
+            const int tale = event_ == FieldEvent::ShadowWon ? 1 : 2;
+            event_ = FieldEvent::None;
+            c.goTo(makeShade(g_, 1, tale), 16);
+            return;
+        }
         ++g_.playFrames;
         now_ = c.localTime();
         g_.tod = todOf(now_.tm_hour);

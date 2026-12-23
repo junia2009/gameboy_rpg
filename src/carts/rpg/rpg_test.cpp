@@ -1845,7 +1845,7 @@ bool searchShade(ShadeNode& best, const std::vector<uint16_t>& acts, size_t keep
         for (auto& q : next) {
             const bool dup = std::any_of(now.begin(), now.end(), [&](const ShadeNode& z) {
                 return std::abs(z.s.x - q.s.x) < 3 && std::abs(z.s.y - q.s.y) < 4 && std::abs(z.s.vy - q.s.vy) < 0.5 && z.s.bhp == q.s.bhp &&
-                       z.s.bubbled == q.s.bubbled && z.s.foes.size() == q.s.foes.size();
+                       z.s.bubbled == q.s.bubbled;
             });
             if (!dup) now.push_back(std::move(q));
             if (now.size() >= keep) break;
@@ -1947,8 +1947,7 @@ void checkBoons(Context& ctx) {
             if (std::string(boonName(static_cast<Boon>(i))) == boonName(static_cast<Boon>(j))) ctx.fail("two types share a boon");
 }
 
-void shade(Context& ctx) {
-    checkBoons(ctx);
+void checkLines(Context& ctx) {
     // もじの はば
     for (const auto& page : shadeLines()) {
         size_t from = 0;
@@ -1963,6 +1962,139 @@ void shade(Context& ctx) {
         }
         if (lines > 2) ctx.fail("shade page too long: " + page);
     }
+}
+
+// みつけた とおりに ほんものの がめんで うごかす
+bool replayShade(Context& ctx, const std::vector<uint16_t>& keys, char tag, int every) {
+    int shots = 0, idle = 0;
+    for (int i = 0; i < 20000 && shadeLive() && shadeLive()->boss != ShadeSim::Boss::Down; ++i) {
+        const ShadeSim& m = *shadeLive();
+        if (shadeTalking()) {
+            if (++idle == 40) ctx.shot((std::string(1, tag) + "_talk" + std::to_string(m.t)).c_str());
+            ctx.play({{kA, i % 2, (i + 1) % 2, nullptr}});
+            continue;
+        }
+        idle = 0;
+        if (m.t >= (shots + 1) * every) {
+            char b[24];
+            std::snprintf(b, sizeof b, "%c%02d_run", tag, shots++);
+            ctx.shot(b);
+        }
+        const size_t k = static_cast<size_t>(m.t);
+        ctx.play({{k < keys.size() ? keys[k] : uint16_t{0}, 1, 0, nullptr}});
+    }
+    if (shadeLive() && shadeLive()->boss == ShadeSim::Boss::Down) return true;
+    ctx.shot("y99_fail");
+    ctx.fail("replay did not clear the stage: t " + std::to_string(shadeLive() ? shadeLive()->t : -1));
+    return false;
+}
+
+// ちからなし (ジャンプだけ) で さいごまで いける やりかたを さがす
+bool clearShade(ShadeNode& n, size_t keep) {
+    return searchShade(
+        n, {kRight, kRight | kA, 0, kA, kLeft, kLeft | kA}, keep, 1100,
+        [](const ShadeSim& s) {
+            const bool fight = s.boss != ShadeSim::Boss::Off;
+            return (s.ground ? 45 : 0) + s.x - s.falls * 400 + s.life * 12 +
+                   (fight ? 9000 + (s.bossHp() - s.bhp) * 1500 - s.x + (s.boss == ShadeSim::Boss::Stun ? 200 - std::abs(s.x - s.bx) : 0) : 0);
+        },
+        [](const ShadeSim& s) { return s.boss == ShadeSim::Boss::Down; });
+}
+
+struct ShardWay { int bit; Boon boon; int fromX, fromY; };  // かけらから みた はじめの ばしょ (マス)
+void checkShards(Context& ctx, int stage, const std::vector<ShardWay>& ways) {
+    for (const auto& w : ways) {
+        ShadeNode n;
+        n.s = ShadeSim(stage);
+        n.s.setBoon(w.boon, 60);
+        int sx = 0, sy = 0, no = 0;
+        for (int i = 0; i < n.s.width(); ++i)
+            for (int j = 0; j < ShadeSim::kRows; ++j)
+                if (n.s.at(i, j) == 'S' && no++ == w.bit) sx = i, sy = j;
+        n.s.checkX = (sx + w.fromX) * 16.f + 8;
+        n.s.checkY = w.fromY * 16.f;
+        n.s.respawn(true);
+        const bool ok = searchShade(
+            n, {kRight, kRight | kA, kRight | kB, kRight | kA | kB, kA, kB, 0, kLeft}, 60, 110,
+            [&](const ShadeSim& s) {
+                return -std::abs(s.x - sx * 16 - 8) - 0.6 * std::abs(s.y - sy * 16 - 16) - s.falls * 500 + s.life * 5 + (s.at(sx - 3, sy) == 'T' ? 0 : 60) + (s.phase > 0 ? 30 : 0);
+            },
+            [&](const ShadeSim& s) { return ((s.shards >> w.bit) & 1) != 0; });
+        std::printf("  stage %d shard %d with %s: %s\n", stage, w.bit, boonName(w.boon), ok ? "ok" : "NO");
+        if (!ok) ctx.fail("shard is not reachable");
+    }
+}
+
+// オリュンの みやこ と じぶんの かげ
+void city(Context& ctx) {
+    checkShards(ctx, 1, {{0, Boon::Fire, -11, 15}, {0, Boon::Night, -11, 15}, {1, Boon::Wind, -15, 9}, {1, Boon::Water, -15, 9}, {1, Boon::Light, -15, 9}, {1, Boon::Grass, -9, 15},
+                         {2, Boon::Metal, -13, 15}, {2, Boon::Night, -13, 15}});
+    ShadeNode n;
+    n.s = ShadeSim(1);
+    if (!clearShade(n, 80)) {
+        ctx.fail("city is not clearable by jumping only");
+        return;
+    }
+    std::printf("  city clear: %d frames, %d falls, life %d\n", n.s.t, n.s.falls, n.s.life);
+    if (!ctx.bootCart("やおよろず")) return;
+    GameState g;
+    g.name = "ウリ";
+    g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+    for (int b : {kClearBit, kShadeIntroBit, kShadeEchoBit, kShadeStageBit}) g.beaten.set(static_cast<size_t>(b));
+    g.party = {lead(SpeciesId::Honoko, 50), lead(SpeciesId::Raiji, 50), lead(SpeciesId::Shirahime, 50)};
+    ctx.console.goTo(makeShade(g), 1);
+    ctx.play({{0, 0, 60, "a0_select"}, {kA, 2, 60, "a1_city"}});
+    if (!replayShade(ctx, n.keys, 'c', 330)) return;
+    ctx.play({{0, 0, 120, "d0_down"}});
+    for (int i = 0; i < 30 && shadeLive(); ++i) {
+        char b[24];
+        std::snprintf(b, sizeof b, "d1_%02d", i);
+        ctx.play({{kA, 2, 60, b}});
+    }
+    if (shadeLive()) ctx.fail("did not go on to the shadow");
+    for (int i = 0; i < 20 && !inBattle(ctx); ++i) ctx.play({{0, 0, 20, nullptr}});
+    if (!inBattle(ctx)) {
+        ctx.fail("no battle with the shadow");
+        return;
+    }
+    ctx.play({{0, 0, 60, "e0_shadow"}, {kA, 2, 60, "e1_shadow"}, {kA, 2, 100, "e2_shadow"}, {kA, 2, 100, "e3_shadow"}, {kA, 2, 60, "e4_shadow"}});
+    // かった あと・まけた あと
+    for (int won = 1; won >= 0; --won) {
+        GameState h = g;
+        h.beaten.set(kCityStageBit);
+        h.beaten.set(kCityIntroBit);
+        BattleSetup b;
+        b.kind = BattleKind::Last;
+        b.trainer = b.shade = true;
+        b.trainerName = "ウリの かげ";
+        b.trainerLook = Look::Hero;
+        h.party = {lead(SpeciesId::Raiji, won ? 90 : 3)};
+        b.enemies = {lead(SpeciesId::Honoko, won ? 3 : 90)};
+        ctx.console.goTo(makeBattle(h, b), 1);
+        ctx.play({{0, 0, 30, nullptr}});
+        for (int i = 0; i < 80 && inBattle(ctx); ++i) ctx.play({{kA, 2, 40, nullptr}});
+        ctx.play({{0, 0, 60, nullptr}});
+        if (inBattle(ctx) || !shadeLive()) {
+            ctx.shot("e9_fail");
+            ctx.fail(won ? "no tale after winning" : "no tale after losing");
+            return;
+        }
+        for (int i = 0; i < 24 && shadeLive(); ++i) {
+            char nm[24];
+            std::snprintf(nm, sizeof nm, "%c_%02d", won ? 'f' : 'g', i);
+            ctx.play({{kA, 2, 60, nm}});
+        }
+        if (shadeLive()) ctx.fail("tale did not end");
+        ctx.play({{0, 0, 60, won ? "h0_after_win" : "h1_after_lose"}});
+        const auto it = ctx.storage.find(kAutoKey);
+        GameState back;
+        if (it == ctx.storage.end() || !back.deserialize(it->second) || back.beat(kShadowBit) != (won == 1)) ctx.fail("shadow result is not saved");
+    }
+}
+
+void shade(Context& ctx) {
+    checkBoons(ctx);
+    checkLines(ctx);
     // かげの かけら: その ちからが あれば とれる
     const struct { int bit; Boon boon; } ways[] = {{0, Boon::Fire}, {0, Boon::Night}, {1, Boon::Wind}, {1, Boon::Water}, {1, Boon::Grass}, {1, Boon::Light}, {2, Boon::Earth}, {2, Boon::Night}};
     for (const auto& w : ways) {
@@ -1990,15 +2122,8 @@ void shade(Context& ctx) {
         std::printf("  shard %d with %s: %s\n", w.bit, boonName(w.boon), ok ? "ok" : "NO");
         if (!ok) ctx.fail("shard is not reachable");
     }
-    // ちからなし (ジャンプだけ) で さいごまで いける
     ShadeNode run0;
-    if (!searchShade(
-            run0, {kRight, kRight | kA, 0, kA, kLeft, kLeft | kA}, 40, 900,
-            [](const ShadeSim& s) {
-                const bool fight = s.boss != ShadeSim::Boss::Off;
-                return s.x - s.falls * 400 + s.life * 12 + (fight ? 9000 + (3 - s.bhp) * 1500 - s.x + (s.boss == ShadeSim::Boss::Stun ? 200 - std::abs(s.x - s.bx) : 0) : 0);
-            },
-            [](const ShadeSim& s) { return s.boss == ShadeSim::Boss::Down; })) {
+    if (!clearShade(run0, 60)) {
         ctx.fail("stage is not clearable by jumping only");
         return;
     }
@@ -2037,31 +2162,7 @@ void shade(Context& ctx) {
         return;
     }
     ctx.play({{0, 0, 40, "x7_enter"}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}, {kA, 2, 60, "x8_echo"}});
-    // みつけた とおりに うごかす
-    int shots = 0, idle = 0;
-    const int at[] = {300, 700, 1100, 1500, 1800, 2150, 2500, 2850, 3150, 3400, 3650, 3850, 4100};
-    for (int i = 0; i < 20000 && shadeLive() && shadeLive()->boss != ShadeSim::Boss::Down; ++i) {
-        const ShadeSim& m = *shadeLive();
-        if (shadeTalking()) {
-            if (++idle == 40) ctx.shot(("xt_talk" + std::to_string(m.t)).c_str());
-            ctx.play({{kA, i % 2, (i + 1) % 2, nullptr}});
-            continue;
-        }
-        idle = 0;
-        if (shots < 13 && m.t >= at[shots]) {
-            char b[24];
-            std::snprintf(b, sizeof b, "y%02d_run", shots++);
-            ctx.shot(b);
-        }
-        const size_t k = static_cast<size_t>(m.t);
-        const uint16_t key = k < run0.keys.size() ? run0.keys[k] : uint16_t{0};
-        ctx.play({{key, 1, 0, nullptr}});
-    }
-    if (!shadeLive() || shadeLive()->boss != ShadeSim::Boss::Down) {
-        ctx.shot("y99_fail");
-        ctx.fail("replay did not clear the stage: t " + std::to_string(shadeLive() ? shadeLive()->t : -1));
-        return;
-    }
+    if (!replayShade(ctx, run0.keys, 'y', 330)) return;
     ctx.play({{0, 0, 60, "z0_down"}, {0, 0, 60, "z1_win"}});
     for (int i = 0; i < 24 && shadeLive(); ++i) {
         char b[24];
@@ -2092,9 +2193,10 @@ void shade(Context& ctx) {
 
 }  // namespace
 
-// ながいので 8つに わけて、べつべつに (いっしょに) はしらせられるように している
+// ながいので 9つに わけて、べつべつに (いっしょに) はしらせられるように している
 URI_CART_TEST("rpg", run);
 URI_CART_TEST("rpg8", shade);
+URI_CART_TEST("rpg9", city);
 URI_CART_TEST("rpg2", runForest);
 URI_CART_TEST("rpg7", [](Context& ctx) {
     if (ctx.bootCart("やおよろず")) comfort(ctx);

@@ -10,6 +10,7 @@
 #include "learn_prompt.h"
 #include "music.h"
 #include "scenes.h"
+#include "shade.h"
 #include "ui.h"
 #include "world.h"
 
@@ -1083,7 +1084,7 @@ private:
         }
         over_ = true;
         result_ = Result::Lost;
-        if (setup_.rival) {
+        if (setup_.rival || setup_.shade) {
             call([this] { trainerOut_ = false; trainerBack_ = true; });
             msg(setup_.trainerName + "との\nうでくらべに まけた…");
         } else {
@@ -1102,7 +1103,10 @@ private:
             if (m.status == Status::Sleep) m.cure();  // ねむりは バトルが おわると さめる
         GameState g = g_;
         FieldEvent ev = FieldEvent::None;
-        if (setup_.rival) {
+        if (setup_.shade) {
+            ev = result_ == Result::Won ? FieldEvent::ShadowWon : FieldEvent::ShadowLost;
+            g.healParty();
+        } else if (setup_.rival) {
             ev = result_ == Result::Won ? FieldEvent::RivalWon : FieldEvent::RivalLost;
         } else if (setup_.tower > 0) {
             const bool won = result_ == Result::Won;
@@ -1135,6 +1139,15 @@ private:
 
     // ------------------------------------------------------------ 描画
     void drawField(Screen& s) const {
+        if (setup_.shade) {
+            drawShadeArena(s, static_cast<uint32_t>(t_));
+            for (int k = 0; k < 9; ++k) {  // だいりせきの だい
+                const int hw = static_cast<int>(50 * std::sqrt(1.0 - (k - 4) * (k - 4) / 20.0));
+                s.hline(176 - hw, 102 + k, hw * 2, k < 2 ? kWhite : hex(0xC8D4E4));
+                s.hline(66 - hw - 6, 183 + k, hw * 2 + 12, k < 2 ? kWhite : hex(0xC8D4E4));
+            }
+            return;
+        }
         drawBattleBg(s, setup_.map, static_cast<uint32_t>(t_));
         if (setup_.map != MapId::Lake) drawTod(s, setup_.tod, {}, 0, 0, kScreenW, 200);  // みずうみは いつも つきよ
     }
@@ -1153,11 +1166,24 @@ private:
         }
     }
 
+    void drawFoePerson(Screen& s, int x, int y) const {
+        if (!setup_.shade) return drawPersonBig(s, setup_.trainerLook, x, y, 3, false);
+        static thread_local Screen tmp;  // まっくろな じぶん
+        tmp.clear(hex(0xFF00FF));
+        drawPersonBig(tmp, setup_.trainerLook, 20, 20, 3, false);
+        for (int j = 0; j < 70; ++j)
+            for (int i = 0; i < 56; ++i) {
+                if (tmp.get(16 + i, 16 + j) == hex(0xFF00FF)) continue;
+                const bool rim = tmp.get(15 + i, 16 + j) == hex(0xFF00FF) || tmp.get(16 + i, 15 + j) == hex(0xFF00FF);
+                s.pset(x - 4 + i, y - 4 + j, rim ? hex(0x9068D8) : hex(0x180C30));
+            }
+    }
+
     void drawMons(Screen& s) const {
         const int slide = phase_ == Phase::Intro ? std::max(0, 40 - introT_) * 5 : 0;
         // あいて (トレーナーは ちびがみを だす前と しょうぶの あと に うつる)
         if (setup_.trainer && !disp_[kFoe].visible && (!trainerOut_ || trainerBack_))
-            drawPersonBig(s, setup_.trainerLook, 152 + slide, 30, 3, false);
+            drawFoePerson(s, 152 + slide, 30);
         // なかまに なるときは ぴょんぴょん はねる
         const int hop = heartsT_ > 0 ? -static_cast<int>(6 * std::fabs(std::sin(heartsT_ * 0.2f))) : 0;
         const int lf = lunge(kFoe);
@@ -1461,6 +1487,11 @@ private:
         // たおれるときは 下に しずみながら 台の線で きえる
         // みかたは うしろすがた (あいてを みている)、あいては こちらを むく
         if (back) drawChibiBack(s, d.sp, x, y + d.drop + bob, 2, kClear, y + 64, d.kira);
+        else if (setup_.shade) {  // かげえ (ふちだけ むらさき)
+            drawChibi(s, d.sp, x - 2, y + d.drop + bob, 2, false, hex(0x9068D8), y + 64);
+            drawChibi(s, d.sp, x, y + d.drop + bob, 2, false, hex(0x180C30), y + 64);
+            if ((t_ / 40) % 5) for (int e : {24, 36}) s.fillRect(x + e, y + d.drop + bob + 28, 4, 4, hex(0xF0E0FF));
+        }
         else drawChibi(s, d.sp, x, y + d.drop + bob, 2, false, kClear, y + 64, d.kira);
         if (d.kira && d.drop == 0) drawKira(s, x, y, d.age);
     }

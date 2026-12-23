@@ -23,14 +23,19 @@ constexpr int kShadeIntroBit = 224;   // かげが ないことに きづいた
 constexpr int kShadeStageBit = 225;   // たそがれの しんでんを こえた
 constexpr int kShadeShardBit = 226;   // かげの かけら 226〜228
 constexpr int kShadeEchoBit = 229;    // エコーに あった
+constexpr int kCityStageBit = 230;    // オリュンの みやこを こえた (かげと たたかえる)
+constexpr int kCityShardBit = 231;    // 231〜233
+constexpr int kShadowBit = 234;       // じぶんの かげに かった
+constexpr int kCityIntroBit = 235;
 
 struct Foe {
-    enum Kind { Amphora, Harpy, Gorgon, Orb, Flame, Bark } kind;
+    enum Kind { Amphora, Harpy, Archer, Statue, Gorgon, Orb, Flame, Bark } kind;
     float x, y, vx, vy;   // あしもとの まんなか
     float homeX, homeY;
     int t = 0;
     bool dead = false;
     int ice = 0;          // こおっている じかん (うえに のれる)
+    bool stone = false;   // みられて いる せきぞう (うごかない・いたくない・のれる)
 };
 // らくらいの えんしゅつ・ひかりの はし
 struct Flash { float x, y; int t; };
@@ -39,6 +44,8 @@ struct Lift {
     float x, y, homeX;    // ひだりうえ
     float dx = 0;
     int phase;
+    float endX = 0;       // てんまの くるま: のると ここまで はしる
+    bool run = false;
 };
 
 struct ShadeSim {
@@ -48,11 +55,12 @@ struct ShadeSim {
     enum Event { EvJump = 1, EvHurt = 2, EvStomp = 4, EvOlive = 8, EvShard = 16, EvCheck = 32, EvHeal = 64, EvFlame = 128, EvDash = 256,
                  EvBubble = 512, EvBreak = 1024, EvFall = 2048, EvBossHit = 4096, EvBossRoar = 8192, EvBossDown = 16384, EvArena = 32768,
                  EvGust = 1 << 16, EvBolt = 1 << 17, EvIce = 1 << 18, EvBridge = 1 << 19, EvPhase = 1 << 20, EvSoul = 1 << 21, EvVine = 1 << 22, EvClang = 1 << 23,
-                 EvEmpty = 1 << 24 };
+                 EvEmpty = 1 << 24, EvCart = 1 << 25, EvSlam = 1 << 26 };
+    static constexpr int kCityBossHp = 4;
     static constexpr int kBridgeW = 64;
     enum class Boss { Off, Idle, Aim, Charge, Stun, Bark, Down };
 
-    ShadeSim();
+    explicit ShadeSim(int stage = 0);  // 0 たそがれの しんでん / 1 オリュンの みやこ
     void step(uint16_t held, uint16_t pressed);  // uri::Button
     void setBoon(Boon b, int gaugeMax);
     void respawn(bool full);
@@ -61,6 +69,7 @@ struct ShadeSim {
     char at(int cx, int cy) const;
     bool solidAt(int cx, int cy) const;
 
+    int stage = 0;
     std::vector<std::string> rows;
     std::vector<Foe> foes;
     std::vector<Lift> lifts;
@@ -100,6 +109,11 @@ struct ShadeSim {
     int arena = 0;                // ひだりの はしの マス
     float bx = 0, by = 0, bvx = 0;
     int bt = 0, bhp = 3, bdir = -1;
+    bool combo = false;           // きょじんの 2れんぞく
+    int bossHp() const { return stage == 1 ? kCityBossHp : 3; }
+    // いろの ゆか (1 と 2 が こうたいで あらわれる)。きえる まえは ちかちか する
+    bool beatOn(char c) const { return (t + (c == '2' ? 110 : 0)) % 220 < 126; }
+    bool beatWarn(char c) const { return (t + (c == '2' ? 110 : 0)) % 220 >= 98; }
 
 private:
     void hurt(int n);
@@ -112,6 +126,8 @@ private:
     bool blocks(int cx, int cy) const;      // しゅじんこうに とっての かべ (かげぬけ ちゅうは いばらと ひびを とおる)
     bool river(int cx) const { return at(cx, kRows - 1) == '~'; }
     void stepBoss();
+    void stepGiant();
+    void resetBoss();
     void touchTiles();
     void breakCell(int cx, int cy, char what);
     bool overlap(float fx, float fy, float hw, float h) const;
@@ -120,10 +136,11 @@ private:
 // えと シーン (shade_scene.cpp)
 void drawShadeGate(Screen& s, int x, int y, uint32_t frame);  // むらに たつ いしの もん (x,y は マスの ひだりうえ)
 void drawShadeWorld(Screen& s, const ShadeSim& m, float cam, int t, bool actors);
+void drawShadeArena(Screen& s, uint32_t t);  // かげとの しょうぶの はいけい
 const ShadeSim* shadeLive();           // いま あそんでいる ステージ (テスト用。なければ nullptr)
 bool shadeTalking();                   // かいわ などで とまっている (テスト用)
 std::vector<std::string> shadeLines(); // もじの はばの チェック用
 
-const std::vector<std::string>& shadeStage();  // たそがれの しんでん
+const std::vector<std::string>& shadeStage(int stage = 0);
 
 }  // namespace uri::rpg

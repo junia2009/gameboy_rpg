@@ -12,7 +12,7 @@
 namespace uri::rpg {
 
 // バトルのあと フィールドで おこること
-enum class FieldEvent : int { None = 0, RivalWon, RivalLost, Blackout, TowerWon, TowerLost, ShadeWon };
+enum class FieldEvent : int { None = 0, RivalWon, RivalLost, Blackout, TowerWon, TowerLost, ShadeWon, CityWon, ShadowWon, ShadowLost };
 
 // しょうぶの しゅるい: きょくと はじまりの えんしゅつが かわる
 enum class BattleKind : int { Wild = 0, Trainer, Rival, Magatsu, Boss, Legend, Last };
@@ -33,6 +33,7 @@ struct BattleSetup {
     std::string prizeLine;            // かったら でる「○○を もらった！」 (しるし)
     bool boss = false;                // やしろの ぬしなど: ピンチに くすりを つかう
     int tower = 0;                    // ためしの とうの なんかいめ (0 = とうでは ない)
+    bool shade = false;               // じぶんの かげとの しょうぶ (かげえで うつる。まけても へいき)
     int legendBit = -1;               // でんせつの ちびがみ (かつか なかまに すると beaten に きろく)
 };
 
