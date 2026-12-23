@@ -183,7 +183,7 @@ struct Match {
         return direction?direction*(strong?68.f:54.f):0.f;
     }
     float length() const {
-        if(!serving && queued==Slice && depth>0) return -24.f;
+        if(!serving && queued==Drop) return -24.f;
         if(!serving && queued==Lob) return -97.f;
         return depth>0?-45.f:depth<0?-95.f:-76.f; }
     Event hit() {
@@ -191,8 +191,7 @@ struct Match {
              std::abs(ball.x-me.x)<=24 && !dive;
         if(just) ++stars;
         Stroke k=queued;
-        if(!serving && k==Slice && depth>0) k=Drop;
-        else if(!serving && ball.z>28 && k!=Lob) k=Smash;
+        if(!serving && ball.z>28 && k!=Lob && k!=Drop) k=Smash;
         else if(!serving && me.y<60 && shot.age<shot.duration && k==Spin) k=Volley;
         else if(powered() && !serving && !dive) k=Drive;
         bool power=k==Drive || k==Smash;
@@ -231,10 +230,7 @@ struct Match {
         bool held=in.held(kA|kB);
         if(tap) pressedAgo=0;
         else pressedAgo=std::min(100,pressedAgo+1);
-        if(tap || (held && buffer)) {
-            if(in.held(kA) && in.held(kB)) queued=Lob;
-            else if(tap) queued=in.held(kB)?Slice:Spin;
-        }
+        if(tap) queued=in.pressed(kB)?Slice:Spin;
         if(serving) {
             if(cpuServe()) {
                 if(++toss<60) {
@@ -254,7 +250,6 @@ struct Match {
             if(!toss) { aim=dx; depth=dy; }
             if(dx) aim=dx;
             if(dy) depth=dy;
-            if(in.held(kA)&&in.held(kB)) queued=Lob;
             ++toss;
             float u=toss/26.f;
             ball.z=17+34*u+76*u*(1-u);
@@ -277,6 +272,10 @@ struct Match {
             if(dx==releaseX) dx=0;
             if(dy==releaseY) dy=0;
         }
+        // Keep the chosen stroke when the thumb rolls from vertical to horizontal.
+        // A fresh B press without a vertical direction always starts a slice.
+        if((tap || buffer) && queued!=Spin && in.held(kB) && dy)
+            queued=dy<0?Lob:Drop;
         // A new press sets the feet immediately, even before the CPU strikes.
         // Holding through our own contact never starts a second swing.
         if(tap) {
@@ -294,7 +293,7 @@ struct Match {
             charge=0;
         }
         if(buffer && held) buffer=prepare+2;
-        planted=!dive && buffer && (loading || (held && (queued==Lob || (queued==Slice && dy>0))) || (eta<=prepare && reachable()));
+        planted=!dive && buffer && (loading || (in.held(kB) && (queued==Lob || queued==Drop)) || (eta<=prepare && reachable()));
         if(planted) {
             if(dx) aim=dx;
             if(dy) depth=dy;
