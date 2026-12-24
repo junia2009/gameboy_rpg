@@ -311,6 +311,16 @@ int main(int argc, char** argv) {
             j += std::string(k ? "," : "") + "[" + std::to_string(I(e.species)) + "," + std::to_string(e.minLevel) + "," +
                  std::to_string(e.maxLevel) + "," + std::to_string(e.weight) + "]";
         }
+        // じっさいに でる わりあい: じかんたいごとに [ちびがみ, Lv, Lv, おもさ] (そらの ない ばしょは いつも おなじ)
+        j += "],\"sky\":" + std::string(hasSky(static_cast<MapId>(mi)) ? "true" : "false") + ",\"encTod\":[";
+        for (int t = 0; t < 4; ++t) {
+            j += t ? ",[" : "[";
+            const auto table = encountersAt(static_cast<MapId>(mi), static_cast<Tod>(t));
+            for (size_t k = 0; k < table.size(); ++k)
+                j += std::string(k ? "," : "") + "[" + std::to_string(I(table[k].species)) + "," + std::to_string(table[k].minLevel) + "," +
+                     std::to_string(table[k].maxLevel) + "," + std::to_string(table[k].weight) + "]";
+            j += "]";
+        }
         j += "],\"legends\":[";
         for (size_t k = 0; k < m.legends.size(); ++k) {
             const auto& L = m.legends[k];

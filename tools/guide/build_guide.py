@@ -252,16 +252,31 @@ def trainer_rows(mi):
     return rows
 
 
+def enc_table(mi):
+    """ゲームが じっさいに つかう ひょう: {ちびがみ: (さいしょうLv, さいだいLv, [あさ, ひる, ゆうがた, よるの %])}"""
+    w = {}
+    for k, table in enumerate(D["maps"][mi]["encTod"]):
+        tot = sum(e[3] for e in table) or 1
+        for s_, lo, hi, wgt in table:
+            a, b, r = w.get(s_, (lo, hi, [0, 0, 0, 0]))
+            r[k] += wgt / tot * 100
+            w[s_] = (min(a, lo), max(b, hi), r)
+    return w
+
+
 def enc_cards(mi):
-    m = D["maps"][mi]
-    tot = sum(e[3] for e in m["enc"]) or 1
+    sky = D["maps"][mi]["sky"]
+    pct = lambda v: "ー" if v <= 0 else f"{max(1, round(v))}"
     cards = []
-    for s_, lo, hi, wgt in sorted(m["enc"], key=lambda e: -e[3]):
-        rate = round(wgt / tot * 100)
-        rare = ' rare' if rate <= 8 else ''
-        cards.append(f'<div class="enc{rare}">{chibi(s_)}<strong>{flat(sp(s_)["name"])}</strong>'
-                     f'{tchip(sp(s_)["type"])}<span>Lv{lo}{"〜" + str(hi) if hi != lo else ""}</span>'
-                     f'<span class="rate">{rate}%</span></div>')
+    for s_, (lo, hi, r) in sorted(enc_table(mi).items(), key=lambda e: (min(e[1][2]) == 0, next((k for k in range(4) if e[1][2][k]), 0) if min(e[1][2]) == 0 else 0, -sum(e[1][2]))):
+        when = [k for k in range(4) if r[k] > 0]
+        guest = sky and len(when) < 4
+        cls = " guest" if guest else " rare" if max(r) <= 8 else ""
+        tag = f'<em>{"・".join(TODS[k][0] for k in when)}だけ</em>' if guest else ""
+        rate = ('<span class="tods">' + "".join(f'<i style="background:{TODS[k][2]}"{"" if r[k] else " class=no"}>{pct(r[k])}</i>' for k in range(4)) + "</span>"
+                if sky else f'<span class="rate">{pct(r[0])}%</span>')
+        cards.append(f'<div class="enc{cls}">{tag}{chibi(s_)}<strong>{flat(sp(s_)["name"])}</strong>'
+                     f'{tchip(sp(s_)["type"])}<span>Lv{lo}{"〜" + str(hi) if hi != lo else ""}</span>{rate}</div>')
     return cards
 
 
@@ -287,7 +302,7 @@ def area_pages(ch, mi):
         return
     blocks = []
     if enc:
-        blocks.append(("enc", 34 + ((len(enc) + 3) // 4) * 92))
+        blocks.append(("enc", 34 + ((len(enc) + 3) // 4) * (118 if m["sky"] else 92)))
     for r in rows:
         blocks.append(("tr", r, 170 if "rival" in r else 66 + (20 if "prize" in r else 0)))
     budget = 492
@@ -297,11 +312,12 @@ def area_pages(ch, mi):
         nonlocal cur, used, n
         if not cur:
             return
-        html_ = head(ch, mapname(mi) + (" つづき" if n else ""), "" if n else "でてくる ちびがみ と みちの ひと")
+        html_ = head(ch, mapname(mi) + (" つづき" if n else ""), "" if n else "ちびがみ と みちの ひと")
         tr_open = False
         for b in cur:
             if b[0] == "enc":
-                html_ += '<h3 class="sec">やせいの ちびがみ <small>(%は でやすさ)</small></h3><div class="encs">' + "".join(enc) + "</div>"
+                key = ("(でやすさ%: " + "".join(f'<i class="tkey" style="background:{c}">{n}</i>' for n, _, c in TODS) + ")") if m["sky"] else "(%は でやすさ)"
+                html_ += f'<h3 class="sec">やせいの ちびがみ <small>{key}</small></h3><div class="encs{" sky" if m["sky"] else ""}">' + "".join(enc) + "</div>"
             else:
                 if not tr_open:
                     html_ += '<h3 class="sec">みちの ひと <small>(ばんごうは マップの ●)</small></h3><ul class="trainers">'
@@ -675,7 +691,7 @@ def where_found():
         for L in m["legends"]:
             w.setdefault(L["species"], []).append(mapname(mi) + " (でんせつ)")
     for mi, k, s_, _, _ in D["guests"]:
-        if len(w.get(s_, [])) < 3:
+        if mapname(mi) not in w.get(s_, []):
             w.setdefault(s_, []).append(f"{mapname(mi)} ({TODS[k][0]})")
     for i in (0, 1, 2):
         w.setdefault(i, []).append("さいしょの 3びき")
