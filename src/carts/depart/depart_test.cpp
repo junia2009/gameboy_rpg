@@ -5,6 +5,7 @@
 #include "book.h"
 #include "bot.h"
 #include "sound.h"
+#include "story.h"
 
 namespace uri::depart {
 namespace {
@@ -12,7 +13,7 @@ namespace {
 // テスト用: ひろい へやを 1つ だけ もつ フロア
 Game bare(int floor = 1) {
     Game g;
-    g.start(7, 0, false);
+    g.start(7);
     g.enterFloor(floor);
     g.foes.clear(), g.drops.clear(), g.danger.clear();
     g.shopX = g.shopY = g.saleRoom = -1;
@@ -25,6 +26,24 @@ Game bare(int floor = 1) {
     g.x = g.ox = 12, g.y = g.oy = 12, g.face = 3;
     g.maxHp = g.hp = 500;
     return g;
+}
+// そだった おみせから 3たい つれて でかける
+Loadout kit() {
+    Loadout l;
+    l.cart = 4, l.hp = 16, l.perks = 1, l.food = 2, l.luck = 1;
+    for (int k : {Fan, Armor, Robot}) {
+        Ally a;
+        a.kind = k;
+        l.guests.push_back(a);
+    }
+    return l;
+}
+Ally& ally(Game& g, int kind) {
+    Ally a;
+    a.kind = kind, a.star = 2, a.hp = 60, a.charge = talents[kind].turns;
+    g.party.push_back(a);
+    g.gather();
+    return g.party.back();
 }
 Foe& put(Game& g, int kind, int x, int y) {
     Foe f;
@@ -41,7 +60,7 @@ void rules(test::Context& ctx) {
     auto check = [&](bool ok, const char* what) { if (!ok) ctx.fail(what); };
 
     // きょくの トラックは ぜんぶ おなじ ながさ (くりかえしても ずれない)
-    for (const Song* s : {&sound::title, &sound::food, &sound::toys, &sound::wear, &sound::volt, &sound::antique, &sound::boss, &sound::dawn}) {
+    for (const Song* s : {&sound::title, &sound::food, &sound::toys, &sound::wear, &sound::volt, &sound::antique, &sound::boss, &sound::dawn, &sound::home}) {
         const auto t = compileSong(*s);
         for (auto& k : t)
             if (k.total != t[0].total || k.total % 192)
@@ -51,14 +70,18 @@ void rules(test::Context& ctx) {
     auto fits = [&](const char* text, int width) { check(Screen::textWidth(text) <= width * 8, text); };
     for (auto& s : stuff) fits(s.desc, 27);
     for (auto& b : breeds) fits(b.desc, 26);
-    for (auto& s : skills) fits(s.desc, 23);
+    for (auto& s : skills) fits(s.desc, 24);
     for (auto* n : news) fits(n, 26);
+    for (auto& t : talents) fits(t.skill, 14), fits(t.desc, 22), fits(t.join, 26), fits(t.home1, 21), fits(t.home2, 21);
+    for (auto& c : combos) fits(c.name, 14), fits(c.desc, 24);
+    for (auto& w : works) for (auto* d : w.desc) fits(d, 25);
+    for (auto& t : tales) for (int i = 0; i < t.pages; ++i) fits(t.text[i], 26);
 
     // フロア: かいだんは 1つ、しかけを ふまずに たどりつける
     for (int f = 1; f < kRoof; ++f)
         for (uint32_t seed = 1; seed <= 150; ++seed) {
             Game g;
-            g.start(seed * 977, 0, false);
+            g.start(seed * 977);
             g.enterFloor(f);
             std::vector<std::pair<int, int>> q{{g.x, g.y}};
             std::set<std::pair<int, int>> seen{q[0]};
@@ -79,11 +102,11 @@ void rules(test::Context& ctx) {
 
     {  // おなじ たねなら、とちゅうの こうどうが ちがっても おなじ フロア (きょうの デパート)
         Game a, b;
-        a.start(20261224, 0, false), b.start(20261224, 0, false);
+        a.start(20261224), b.start(20261224);
         for (int i = 0; i < 30; ++i) b.rest();
         a.enterFloor(2), b.enterFloor(2);
         check(a.tile == b.tile && a.x == b.x && a.drops.size() == b.drops.size(), "daily floors differ");
-        b.start(20261225, 0, false), b.enterFloor(2);
+        b.start(20261225), b.enterFloor(2);
         check(a.tile != b.tile, "seeds look alike");
     }
 
@@ -202,7 +225,7 @@ void rules(test::Context& ctx) {
     }
     {  // セーブは ぴったり もどる。こわれた データは うけつけない
         Game g;
-        g.start(4242, 1, true);
+        g.start(4242, kit()), g.dark = 1;
         for (int i = 0; i < 150 && g.phase == Phase::Play; ++i) Bot::act(g);
         if (g.phase == Phase::Play) {
             const std::string text = g.encode();
@@ -216,37 +239,107 @@ void rules(test::Context& ctx) {
             ctx.fail("save scenario died");
         }
         Book b;
-        b.best = 7, b.recipes = 0x3FFF, b.foes = 0x7FFF, b.clears = 2;
+        b.best = 7, b.recipes = 0x3FFF, b.foes = 0x7FFF, b.coins = 120, b.fac[AtBell] = 2;
+        Ally a;
+        a.kind = Tv, a.star = 3, a.shiny = 1;
+        b.take(a);
         Book c;
         c.decode(b.encode());
-        check(c.encode() == b.encode(), "book round trip");
+        check(c.encode() == b.encode() && c.count[Tv] == 1 && c.star[Tv] == 3 && c.missing() == kNeeded - 1, "book round trip");
+        c.decode("1 7 2 0 900 12 0 0 5 77");
+        check(c.recipes == 5 && c.nights == 0, "old book keeps recipes");
         c.decode("junk");
         check(c.best == 0, "broken book");
     }
-    // じどう プレイヤー: とまらない・クリアできる・かんたん すぎない
-    int won = 0, stuck = 0, deep = 0;
-    const int runs = 60;
-    for (int i = 0; i < runs; ++i) {
-        Game g;
-        g.start(static_cast<uint32_t>(500 + i * 7919), i % 3, false);
-        for (int n = 0; n < 9000 && g.phase == Phase::Play; ++n) Bot::act(g);
-        won += g.phase == Phase::Won, stuck += g.phase == Phase::Play, deep += g.floor >= 5;
+    {  // なかま: であう・ほしが ふえる・いれかわる
+        Game g = bare();
+        g.waiting.push_back(Ally{});
+        g.welcome(-1);
+        check(g.party.size() == 1 && g.party[0].x >= 0 && g.allyAt(g.party[0].x, g.party[0].y), "joins and stands nearby");
+        Ally& a = g.party[0];
+        a.x = 13, a.y = 12;
+        g.move(3);
+        check(g.x == 13 && !(a.x == 13 && a.y == 12), "swap places");
+        g.perks[Lucky] = 1;
+        for (int i = 0; i < 40 && g.party[0].star < 3; ++i) {
+            g.foes.clear();
+            put(g, Shrimp, g.x + 1, g.y).hp = 1;
+            if (Ally* o = g.allyAt(g.x + 1, g.y)) o->x = g.x, o->y = g.y + 1;
+            g.hp = 500, g.move(3);
+        }
+        check(g.party.size() == 1 && g.party[0].star == 3, "duplicates raise stars");
+        for (int k : {Melon, Mochi, Robot, Bear, Heel}) {
+            Ally w;
+            w.kind = k;
+            g.waiting.push_back(w), g.welcome(-1);
+        }
+        check(static_cast<int>(g.party.size()) == kTeam + g.cart && g.room4() == 0, "cart is full");
+        Ally w;
+        w.kind = Tv;
+        g.waiting.push_back(w), g.welcome(1);
+        check(g.party[1].kind == Tv && static_cast<int>(g.party.size()) == kTeam + g.cart, "replace");
+        g.trade(0, 4);
+        check(g.party[4].x < 0 && g.party[0].x >= 0, "trade");
     }
-    std::printf("  depart bot: %d/%d won, %d reached 5F\n", won, runs, deep);
+    // わざは ぜんぶ なにかを おこし、つかうと からに なる
+    for (int k = 0; k < kFriends; ++k) {
+        Game g = bare(3);
+        g.hp = 100;
+        ally(g, k);
+        put(g, Robot, 15, 12), put(g, Robot, 12, 15);
+        const int hp = g.foes[0].hp + g.foes[1].hp;
+        check(g.skill(0) && g.party[0].charge <= 1, "skill spends charge");
+        check(!g.skill(0), "skill needs charge");
+        int now = 0;
+        bool dazed = false;
+        for (auto& f : g.foes) now += f.hp, dazed = dazed || f.stun > 0;
+        if (!(now < hp || dazed || g.hp > 110 || g.hidden)) ctx.fail(std::string("skill does nothing: ") + talents[k].skill);
+    }
+    for (int i = 0; i < kCombos; ++i) {
+        Game g = bare(3);
+        ally(g, combos[i].b), ally(g, combos[i].a), ally(g, Guard);
+        put(g, Robot, 15, 12), put(g, Robot, 12, 15);
+        g.drops.push_back({20, 20, {Anpan, 0}});
+        g.hp = 10;
+        check(g.comboReady() == i && g.combo() && (g.bookCombos >> i & 1) && g.hold > 0, "combo fires");
+        check(g.comboReady() != i, "combo cannot loop");
+    }
+    {  // ひじょうぐち と くらい みち
+        Game g = bare(2);
+        check(g.gate(), "gate on 2F");
+        g.climb(true);
+        check(g.floor == 3 && g.dark && !g.gate(), "dark way");
+        Foe f;
+        f.kind = Bear;
+        const int hard = g.foeMaxHp(f);
+        g.dark = 0;
+        check(hard > g.foeMaxHp(f), "dark is harder");
+    }
+    // じどう プレイヤー: とまらない・クリアできる・かんたん すぎない
+    int won[2] = {}, stuck = 0, deep = 0;
+    const int runs = 40;
+    for (int mode = 0; mode < 2; ++mode)
+        for (int i = 0; i < runs; ++i) {
+            Game g;
+            g.start(static_cast<uint32_t>(500 + i * 7919), mode ? kit() : Loadout{});
+            if (!mode) g.waiting.push_back(Ally{});
+            for (int n = 0; n < 9000 && g.phase == Phase::Play; ++n) Bot::act(g);
+            won[mode] += g.phase == Phase::Won, stuck += g.phase == Phase::Play, deep += g.floor >= 5;
+        }
+    std::printf("  depart bot: first night %d/%d won, grown shop %d/%d won, %d/%d reached 5F\n", won[0], runs, won[1], runs, deep, runs * 2);
     check(!stuck, "bot stuck");
-    check(won >= runs / 6 && won <= runs * 4 / 5 && deep >= runs / 2, "balance drifted");
+    check(won[0] <= runs * 2 / 5 && won[1] > won[0] && won[1] >= runs / 5 && deep >= runs, "balance drifted");
 }
 
 void run(test::Context& ctx) {
     rules(ctx);
     if (!ctx.bootCart("よふかしデパート")) return;
-    ctx.play({{0, 0, 30, "01_title"}, {kA, 2, 20, "02_kit"}, {kA, 2, 60, nullptr}, {kA, 2, 10, "03_intro"}, {kStart, 2, 150, "04_news"},
-              {kA, 2, 4, nullptr}, {kA, 2, 20, "05_floor1"}, {kSelect, 2, 6, "06_map"}, {kB, 2, 6, nullptr}, {kB, 2, 6, "07_bag"},
-              {kDown, 2, 4, nullptr}, {kA, 2, 4, "08_action"}, {kDown, 2, 4, nullptr}, {kDown, 2, 4, nullptr}, {kA, 2, 4, nullptr}, {kDown, 2, 4, nullptr}, {kA, 2, 30, "09_recipe"},
-              {kB, 2, 10, nullptr}, {kStart, 2, 6, "10_pause"}, {kDown, 2, 4, nullptr}, {kA, 2, 6, "11_help"}, {kB, 2, 4, nullptr}, {kDown, 2, 4, nullptr}, {kA, 2, 60, "12_resume"}});
+    auto bookNow = [&] { Book b; b.decode(ctx.storage["depart.book"]); return b; };
+    // はじめての よる: おはなし → エビフライが なかまに なる
+    ctx.play({{0, 0, 30, "01_title"}, {kA, 2, 100, "02_intro"}, {kA, 2, 5, nullptr}, {kA, 2, 100, "03_intro2"}, {kStart, 2, 150, "04_news"}, {kA, 2, 4, nullptr}, {kA, 2, 50, "05_join"}, {kA, 2, 30, "06_floor1"},
+              {kA, 2, 6, "07_skill"}, {kB, 2, 6, nullptr}, {kB, 2, 6, "08_bag"}, {kRight, 2, 6, "09_team"}, {kB, 2, 6, nullptr}, {kSelect, 2, 6, "10_map"}, {kB, 2, 30, nullptr}});
     Game probe;
-    if (!probe.decode(ctx.storage["depart.run"]) || !(probe.bookRecipes >> 1 & 1)) ctx.fail("suspend save missing");
-    if (ctx.storage["depart.book"].empty()) ctx.fail("book missing");
+    if (!probe.decode(ctx.storage["depart.run"]) || probe.party.size() != 1) ctx.fail("shrimp should be saved in the run");
 
     // つくった ばめんを セーブに いれて つづきから ひらく
     auto open = [&](const Game& g, const std::string& name, std::vector<test::Step> steps = {}) {
@@ -256,63 +349,87 @@ void run(test::Context& ctx) {
         ctx.play({{kA, 2, 60, name.c_str()}});
         ctx.play(steps);
     };
-    for (int f : {2, 3, 5, 7, 9, kRoof}) {
+    {  // ひじょうぐちから かえる → おはなし → おみせ
+        Game g = bare(2);
+        g.coins = 400;
+        ally(g, Shrimp), ally(g, Mochi), ally(g, Melon), ally(g, Fan).shiny = 1;
+        g.tile[Game::id(g.x, g.y)] = Stairs;
+        open(g, "11_stairs", {{kA, 2, 30, "12_gate"}, {kDown, 2, 4, nullptr}, {kDown, 2, 4, "13_dark"}, {kUp, 2, 4, nullptr}, {kUp, 2, 4, nullptr}, {kA, 2, 60, "14_parade"}});
+        for (int i = 0; i < 4; ++i) ctx.play({{kA, 2, 30, i == 2 ? "15_shiny" : nullptr}});
+        ctx.play({{0, 0, 5, "16_summary"}, {kA, 2, 120, "17_story"}, {kStart, 2, 60, "18_home"}});
+        if (bookNow().rescued() != 4 || bookNow().coins < 500 || !(bookNow().shiny >> Fan & 1) || bookNow().story != 1) ctx.fail("rescue not recorded");
+        if (!ctx.storage["depart.run"].empty()) ctx.fail("run should end after going home");
+        ctx.play({{kLeft, 40, 4, nullptr}, {kUp, 10, 4, nullptr}, {kA, 2, 10, "19_works"}, {kDown, 2, 4, nullptr}, {kA, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
+        if (bookNow().fac[AtBell] != 1) ctx.fail("bell not bought");
+        ctx.play({{kUp, 12, 4, nullptr}, {kA, 2, 10, "1a_ready"}, {kA, 2, 5, nullptr}, {kStart, 2, 150, nullptr}, {kA, 2, 4, nullptr}, {kA, 2, 40, "1b_night2"}});
+        Game n;
+        if (!n.decode(ctx.storage["depart.run"]) || n.party.size() != 1 || !n.party[0].guest) ctx.fail("guest should come along");
+    }
+    for (int f : {3, 5, 7, 9}) {
         Game g;
-        g.start(static_cast<uint32_t>(f * 31), 0, false);
-        while (g.floor != f) g.enterFloor(f);
-        for (int i = 0; i < 25 && f < kRoof; ++i) Bot::act(g);
-        g.maxHp = 80, g.hp = 62, g.coins = 500, g.phase = Phase::Play, g.level = f, g.sleepy = f * 80;
-        if (f == kRoof) for (int i = 0; i < 4; ++i) g.move(1);
-        g.pending = 0;
+        g.start(static_cast<uint32_t>(f * 31), kit());
+        g.enterFloor(f);
+        for (int i = 0; i < 25; ++i) Bot::act(g);
+        g.maxHp = 80, g.hp = 62, g.coins = 500, g.phase = Phase::Play, g.level = f, g.sleepy = f * 80, g.pending = 0, g.waiting.clear();
         open(g, "20_floor" + std::to_string(f));
-        if (f == 3) {
-            g.x = g.shopX, g.y = g.shopY + 1, g.face = 1;
-            g.foes.clear();
-            open(g, "21_shop_room", {{kA, 2, 20, "22_shop"}, {kA, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
-        }
     }
-    {  // しかけと よこくの みため
-        Game g = bare(7);
-        const Tile kinds[] = {Wet, BeltD, BeltU, BeltL, BeltR, Shock, Fit, Shelf, Stairs};
-        for (int i = 0; i < 9; ++i)
-            for (int y = 14; y < 17; ++y) g.tile[Game::id(8 + i, y)] = kinds[i];
-        put(g, Melon, 9, 10), put(g, Tv, 16, 9), put(g, Armor, 14, 10), put(g, Guard, 10, 8), put(g, Fan, 17, 11);
-        for (auto& f : g.foes) f.how = Dizzy, f.stun = 9;
-        g.foes[0].how = Awake, g.foes[0].stun = 0, g.foes[0].y = 12;
-        g.turns = 2, g.sleepy = 950, g.hidden = 3, g.saleRoom = -1;
-        g.hidden = 0;
-        for (int k = 0; k < KindCount - 1; ++k) g.drops.push_back({5 + k % 14, 6 + k / 14, {k + 1, 0}});
-        open(g, "23_gimmicks", {{kL, 2, 10, "24_shock"}, {kB, 2, 6, nullptr}, {kDown, 2, 4, nullptr}, {kA, 2, 4, nullptr}, {kDown, 2, 4, nullptr}, {kA, 2, 6, "25_aim"}, {kRight, 2, 5, "26_throw"}});
-        Game b = bare(kRoof);
-        b.known.fill(1);
-        put(b, Boss, 12, 9);
-        open(b, "27_roof", {{kL, 2, 12, "28_danger"}, {kL, 2, 8, "29_strike"}});
+    {
+        Game g = bare(9);
+        ally(g, Tv), ally(g, Robot);
+        g.tile[Game::id(g.x, g.y)] = Stairs;
+        open(g, "21_top", {{kA, 2, 30, "22_top_gate"}});
     }
-    {  // レベルアップ・たおれる・クリア
+    // わざと がったいわざ
+    for (int i = 0; i < kCombos; ++i) {
+        Game g = bare(3);
+        g.known.fill(1);
+        ally(g, combos[i].a), ally(g, combos[i].b), ally(g, Guard);
+        for (int k = 0; k < 6; ++k) put(g, k % 4, 9 + k % 3 * 3, 9 + k / 3 * 6).hp = 60;
+        const std::string n = std::to_string(i);
+        open(g, "30_pre" + n, {{kA, 2, 6, i == 0 ? "31_ready" : nullptr}, {kDown, 2, 30, i % 3 == 0 ? ("32_cut" + n).c_str() : nullptr}, {0, 0, 38, nullptr}});
+        ctx.shot(("33_hit" + n).c_str());
+        ctx.play({{0, 0, 18, ("33_later" + n).c_str()}, {0, 0, 82, nullptr}});
+    }
+    {
         Game g = bare(5);
-        g.hp = g.maxHp = 60;
-        put(g, Heel, 13, 12).hp = 1;
-        put(g, Mannequin, 12, 9), put(g, Hanger, 16, 14), put(g, Bear, 9, 13).how = Sleep;
-        g.foes.back().stun = 900;
-        g.foes[2].how = Dance, g.foes[2].stun = 30;
-        g.exp = g.expNext() - 1;
-        open(g, "30_fight", {{kRight, 2, 4, "31_hit"}, {0, 0, 60, "32_perk"}, {kA, 2, 30, nullptr}, {0, 0, 10, "33_after"}});
+        g.known.fill(1);
+        ally(g, Melon), ally(g, Hanger);
+        put(g, Heel, 15, 12), put(g, Bear, 17, 12), put(g, Mannequin, 9, 9).shiny = 1;
+        Ally w;
+        w.kind = Heel, w.shiny = 1;
+        open(g, "34_shiny", {{kA, 2, 6, nullptr}, {kLeft, 2, 14, "35_solo"}, {0, 0, 20, "36_roll"}});
+        g.waiting.push_back(w);
+        for (int k : {Bear, Robot, Shrimp}) ally(g, k);
+        open(g, "37_full_join", {{0, 0, 30, "38_full_join"}});
+        g.waiting.clear(), g.level = 3, g.pending = 1, g.offer[0] = Bomber, g.offer[1] = Chain, g.offer[2] = Guts;
+        open(g, "39_perk", {{0, 0, 20, "39_perk"}});
+    }
+    {  // たおれても ひとりは つれて かえる
+        const int before = bookNow().rescued();
         Game d = bare(3);
-        d.hp = 1, d.maxHp = 30;
-        put(d, Robot, 13, 12), put(d, Bear, 11, 12);
-        open(d, "34_danger", {{kL, 2, 40, nullptr}, {kL, 2, 40, nullptr}, {kL, 2, 40, nullptr}, {kL, 2, 160, "35_dead"}, {kA, 2, 60, nullptr}});
-        if (!ctx.storage["depart.run"].empty()) ctx.fail("dead run should be erased");
+        d.hp = 1, d.maxHp = 30, d.coins = 100;
+        ally(d, Bear), ally(d, Jack);
+        put(d, Robot, 13, 12), put(d, Robot, 11, 12), put(d, Robot, 12, 13), put(d, Robot, 12, 11);
+        open(d, "40_danger", {{kL, 2, 40, nullptr}, {kL, 2, 40, nullptr}, {kL, 2, 40, nullptr}, {kL, 2, 200, "41_last"}, {kDown, 2, 6, nullptr}, {kA, 2, 80, nullptr}, {kA, 2, 30, nullptr}, {kA, 2, 80, nullptr}});
+        if (bookNow().rescued() != before + 1 || !bookNow().count[Jack]) ctx.fail("one friend should be saved");
+    }
+    {  // おおどけい: みんな いない ときは よるが つづく。そろっていれば エンディング
         Game w = bare(kRoof);
+        w.level = 9;
+        ally(w, Melon);
+        w.x = w.ox = 12, w.y = w.oy = 12;
         put(w, Boss, 13, 12).hp = 1;
-        open(w, "36_boss", {{kRight, 2, 20, nullptr}, {kRight, 2, 160, nullptr}});
-        std::vector<test::Step> pages;
-        for (int i = 0; i < 6; ++i) pages.push_back({0, 0, 250, i == 0 ? "40_end1" : i == 3 ? "41_end4" : i == 5 ? "42_end6" : nullptr}), pages.push_back({kA, 2, 6, nullptr});
-        ctx.play(pages);
-        ctx.play({{0, 0, 10, "43_clear"}, {kA, 2, 60, "44_title_cleared"}});
-        Book b;
-        b.decode(ctx.storage["depart.book"]);
-        if (b.clears != 1 || b.best != kRoof) ctx.fail("clear not recorded");
-        ctx.play({{kDown, 2, 4, nullptr}, {kDown, 2, 4, nullptr}, {kDown, 2, 4, nullptr}, {kA, 2, 10, "50_recipes"}, {kRight, 2, 10, "51_goods"}, {kB, 2, 10, nullptr}});
+        open(w, "50_boss", {{kRight, 2, 200, nullptr}, {kA, 2, 30, nullptr}, {kA, 2, 80, "51_not_yet"}});
+        if (bookNow().ending || bookNow().wins != 1) ctx.fail("must not end before everyone is rescued");
+        Book b = bookNow();
+        for (int k = 0; k < kNeeded; ++k) b.count[k] = 1, b.star[k] = 1 + k % 3;
+        for (int& f : b.fac) f = 3;
+        ctx.storage["depart.book"] = b.encode();
+        open(w, "52_boss", {{kRight, 2, 200, nullptr}, {kA, 2, 30, nullptr}, {kA, 2, 80, nullptr}});
+        for (int i = 0; i < 6; ++i) ctx.play({{0, 0, 250, i == 1 ? "53_end" : i == 4 ? "54_end" : nullptr}, {kA, 2, 6, nullptr}});
+        ctx.play({{0, 0, 60, "55_home_full"}});
+        if (!bookNow().ending || !bookNow().count[Boss]) ctx.fail("ending not recorded");
+        ctx.play({{kRight, 60, 4, nullptr}, {kUp, 20, 4, nullptr}, {kA, 2, 10, "56_album"}, {kR, 2, 10, "57_combos"}, {kR, 2, 10, "58_recipes"}, {kB, 2, 10, nullptr}, {kUp, 20, 4, nullptr}, {kA, 2, 10, "59_ready"}, {kA, 2, 4, nullptr}, {kRight, 2, 4, nullptr}, {kA, 2, 4, nullptr}, {kRight, 2, 4, "5a_ready"}, {kB, 2, 4, nullptr}, {kB, 2, 80, "5b_title"}, {kDown, 2, 4, nullptr}, {kA, 2, 10, "5c_help"}, {kA, 2, 10, "5d_help"}, {kA, 2, 10, "5e_help"}, {kB, 2, 10, nullptr}, {kUp, 2, 4, nullptr}, {kA, 2, 60, nullptr}, {kDown, 25, 4, nullptr}, {kA, 2, 10, "5f_talk"}, {0, 0, 1, nullptr}});
     }
 }
 }  // namespace

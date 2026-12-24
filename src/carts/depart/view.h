@@ -37,7 +37,7 @@ inline const Theme& theme(int floor) {
     return t[std::clamp(floor >= kRoof ? 5 : (floor - 1) / 2, 0, 5)];
 }
 inline unsigned grain(int x, int y) {
-    unsigned h = static_cast<unsigned>(x * 73856093) ^ static_cast<unsigned>(y * 19349663);
+    unsigned h = static_cast<unsigned>(static_cast<uint32_t>(x) * 73856093u) ^ static_cast<unsigned>(static_cast<uint32_t>(y) * 19349663u);
     return (h ^ (h >> 13)) * 1274126177u >> 8;
 }
 
@@ -212,6 +212,11 @@ inline void hud(Screen& s, const Game& g, int t) {
     s.text(24, 3, floorNames[g.floor], paper);
     const std::string c = std::to_string(g.coins);
     s.text(236 - Screen::textWidth(c), 3, c, gold);
+    if (!g.party.empty()) {
+        const std::string p = std::to_string(g.party.size()) + "/" + std::to_string(kTeam + g.cart);
+        s.text(166 - Screen::textWidth(p), 3, p, mint);
+        s.fillRect(130, 5, 7, 4, mint), s.pset(131, 10, mint), s.pset(135, 10, mint), s.pset(137, 4, mint);
+    }
     const int cx = 236 - Screen::textWidth(c) - 9;
     s.fillRect(cx + 1, 4, 5, 6, gold), s.fillRect(cx, 5, 7, 4, gold), s.fillRect(cx + 3, 5, 1, 4, hex(0xb07020));
     s.text(4, 16, "Lv" + std::to_string(g.level + 1), sky);
@@ -268,6 +273,8 @@ inline void field(Screen& s, const Game& g, const std::vector<Live>& live, int t
     }
     struct Body { int y; const Foe* f; int what; };
     std::vector<Body> order;
+    for (size_t i = 0; i < g.party.size(); ++i)
+        if (g.active(i) && g.party[i].x >= 0) order.push_back({slide(g.party[i].oy, g.party[i].y), nullptr, 10 + static_cast<int>(i)});
     for (auto& f : g.foes)
         if (g.visible(f.x, f.y) || g.visible(f.ox, f.oy)) order.push_back({slide(f.oy, f.y), &f, 0});
     order.push_back({slide(g.oy, g.y), nullptr, 1});
@@ -281,6 +288,20 @@ inline void field(Screen& s, const Game& g, const std::vector<Live>& live, int t
     };
     auto shadow = [&](int x, int y, int w) { s.blendRect(x + 8 - w / 2, y + 13, w, 3, ink, 6); };
     for (auto& o : order) {
+        if (o.what >= 10) {
+            const Ally& a = g.party[static_cast<size_t>(o.what - 10)];
+            int x = slide(a.ox, a.x) - camX, y = slide(a.oy, a.y) - camY - 2;
+            bump(a.lunge, a.lungeAt, x, y);
+            s.blendRect(x + 1, y + 13, 14, 4, mint, 9);  // なかまの しるしは みどりの わ
+            const bool full = g.ready(static_cast<size_t>(o.what - 10));
+            s.blit(art::pal(a.kind, a.shiny), x, y - ((t / 10 + o.what) % 2));
+            if (full && t % 30 < 20) s.text(x + 4, y - 9, "♪", gold, ink);
+            if (a.hp < g.allyMax(a)) {
+                s.fillRect(x + 1, y + 16, 14, 3, ink);
+                s.fillRect(x + 2, y + 17, std::max(1, a.hp * 12 / g.allyMax(a)), 1, mint);
+            }
+            continue;
+        }
         if (o.what == 2) {
             const int x = g.shopX * 16 - camX, y = g.shopY * 16 - camY;
             shadow(x, y, 14);
@@ -305,6 +326,11 @@ inline void field(Screen& s, const Game& g, const std::vector<Live>& live, int t
             if (g.hidden) {  // ふろしきを かぶる
                 s.blit(art::icon(Cloth), x + 2, y + 3);
                 if (g.hidden < 5 && t % 10 < 5) s.blit(art::hero(pose, 0), x, y, b);
+                continue;
+            }
+            if (g.giant) {  // ロボむしゃ
+                if (g.giant < 4 && t % 8 < 4) s.blit(art::hero(pose, 0), x, y, b);
+                else s.blit(art::foe(Armor), x - 16, y - 31, {b.flipX, 3, kClear}), s.blit(art::foe(Robot), x, y - 14, {false, 1, kClear});
                 continue;
             }
             s.blit(art::hero(pose, walk ? t / 4 : t / 24), x, y - (walk && t % 8 < 4 ? 1 : 0), b);
@@ -338,11 +364,13 @@ inline void field(Screen& s, const Game& g, const std::vector<Live>& live, int t
         shadow(x, y + 2, 12);
         BlitOpts b;
         b.flipX = f.dir == 3 && (f.kind == Heel || f.kind == Vacuum || f.kind == Shrimp);
-        s.blit(art::foe(f.kind), x + (f.how == Dance ? (t / 6 % 2 ? 2 : -2) : 0), y - bob, b);
+        s.blit(art::pal(f.kind, f.shiny), x + (f.how == Dance ? (t / 6 % 2 ? 2 : -2) : 0), y - bob, b);
+        if (f.shiny)
+            for (int i = 0; i < 3; ++i) s.text(x + static_cast<int>(grain(i, t / 9) % 16) - 2, y + static_cast<int>(grain(t / 9, i) % 14) - 4, i ? "・" : "☆", i ? paper : gold);
         if (f.how == Sleep) s.text(x + 9, y - 6 - (t / 14 % 3), "Z", sky, ink);
         if (f.how == Dizzy) s.text(x + 1 + (t / 6 % 3) * 3, y - 7, "★", gold, ink);
         if (f.how == Dance) s.text(x + 9, y - 6 - (t / 8 % 3), "♪", hex(0xff98b8), ink);
-        const int most = g.foeMaxHp(f.kind);
+        const int most = g.foeMaxHp(f);
         if (f.hp < most) {
             s.fillRect(x + 1, y + 16, 14, 3, ink);
             s.fillRect(x + 2, y + 17, std::max(1, f.hp * 12 / most), 1, red);
@@ -371,6 +399,16 @@ inline void field(Screen& s, const Game& g, const std::vector<Live>& live, int t
         } else if (l.f.type == Fx::Blast && k < 14) {
             const int r = std::min(8, 2 + k);
             s.blendRect(x + 8 - r, y + 8 - r, r * 2, r * 2, k < 5 ? paper : hex(0xff8030), 14 - k);
+        } else if (l.f.type == Fx::Fire && k < 22) {
+            for (int i = 0; i < 7; ++i) {
+                const int a = x + static_cast<int>(grain(l.f.x * 9 + i, l.f.y) % 13), b = y + 12 - k * (2 + i % 3) / 4, q = std::max(1, 6 - k / 4);
+                s.fillRect(a, b, q, q, k < 5 ? paper : k < 11 ? gold : k < 17 ? hex(0xff8030) : red);
+            }
+        } else if (l.f.type == Fx::Heart && k < 26) {
+            for (int i = 0; i < 3; ++i) {
+                const int a = x + 1 + i * 5 + (k / 4 + i) % 2, b = y + 6 - k / 2 - i * 3;
+                s.fillRect(a, b, 2, 2, hex(0xff88b0)), s.fillRect(a + 3, b, 2, 2, hex(0xff88b0)), s.fillRect(a, b + 2, 5, 1, hex(0xff88b0)), s.fillRect(a + 1, b + 3, 3, 1, hex(0xff88b0)), s.pset(a + 2, b + 4, hex(0xff88b0));
+            }
         } else if (l.f.type == Fx::Shot) {
             const int far = std::abs(l.f.x2 - l.f.x) + std::abs(l.f.y2 - l.f.y), len = 4 + far * 2;
             if (k > len) continue;
@@ -384,21 +422,79 @@ inline void field(Screen& s, const Game& g, const std::vector<Live>& live, int t
     }
     if (const Foe* b = g.boss()) {
         s.text(6, kTop + 5, breeds[Boss].name, paper, ink);
-        bar(s, 76, kTop + 5, 158, b->hp, g.foeMaxHp(Boss), hex(0xe050a0));
+        bar(s, 76, kTop + 5, 158, b->hp, g.foeMaxHp(*b), hex(0xe050a0));
     } else if (g.floor < kRoof) {
         minimap(s, g, 166, kTop + 2, 2, t, false);
     }
 }
 
-inline void messages(Screen& s, const Game& g, int fresh) {
+// メッセージと なかまの まど
+inline void messages(Screen& s, const Game& g, int fresh, int t) {
     s.fillRect(0, kMsgY, 240, 52, ink);
     s.hline(0, kMsgY, 240, dusk);
-    const int n = static_cast<int>(g.log.size()), from = std::max(0, n - 4);
-    for (int i = from; i < n; ++i) s.text(5, kMsgY + 4 + (i - from) * 12, g.log[static_cast<size_t>(i)], i >= fresh ? paper : dim);
+    const int n = static_cast<int>(g.log.size()), from = std::max(0, n - 3);
+    for (int i = from; i < n; ++i) s.text(5, kMsgY + 3 + (i - from) * 10, g.log[static_cast<size_t>(i)], i >= fresh ? paper : dim);
+    for (int i = 0; i < kTeam; ++i) {
+        const int x = 1 + i * 80, y = 268;
+        const auto k = static_cast<size_t>(i);
+        if (k >= g.party.size()) {
+            s.rect(x, y, 78, 19, navy);
+            continue;
+        }
+        const Ally& a = g.party[k];
+        const bool full = g.ready(k);
+        s.fillRect(x, y, 78, 19, full ? hex(0x4c3c18) : navy);
+        s.rect(x, y, 78, 19, full && t % 24 < 14 ? gold : dusk);
+        BlitOpts o;
+        if (a.tired) o.solid = dusk;
+        s.blit(art::pal(a.kind, a.shiny), x + 2, y + 1, o);
+        for (int q = 0; q < a.star; ++q) s.fillRect(x + 21 + q * 5, y + 2, 3, 3, gold);
+        if (a.tired) s.text(x + 22, y + 8, "へとへと", dim);
+        else {
+            s.fillRect(x + 20, y + 7, 55, 3, ink), s.fillRect(x + 20, y + 7, 55 * std::min(a.hp, g.allyMax(a)) / g.allyMax(a), 3, mint);
+            s.fillRect(x + 20, y + 12, 55, 4, ink), s.fillRect(x + 20, y + 12, 55 * a.charge / talents[a.kind].turns, 4, full ? gold : hex(0x9868e0));
+        }
+    }
+}
+
+// わざの カットイン。k = はじまってからの フレーム
+inline void cutin(Screen& s, const Game& g, int k) {
+    if (g.hold <= 0 || k < 0 || k >= g.hold) return;
+    const bool big = g.cutB >= 0;
+    const int open = std::min({k * 14, (g.hold - k) * 14, big ? 104 : 46});
+    const int cy = kTop + 104;
+    if (big) s.blendRect(0, kTop, 240, kViewH, night, 12);
+    s.fillRect(0, cy - open, 240, open * 2, big ? hex(0x8c1848) : navy);
+    for (int i = 0; i < 26; ++i) {  // ながれる せん
+        const int y = cy - open + static_cast<int>(view::grain(i, 5) % static_cast<unsigned>(std::max(1, open * 2)));
+        const int x = 240 - (k * (9 + i % 7) + i * 37) % 330;
+        s.hline(x, y, 40 + i % 30, big ? (i % 2 ? hex(0xf06040) : gold) : dusk);
+    }
+    s.hline(0, cy - open, 240, gold), s.hline(0, cy + open, 240, gold);
+    auto shiny = [&](int kind) {
+        for (auto& a : g.party)
+            if (a.kind == kind) return a.shiny;
+        return 0;
+    };
+    if (open < 40) return;
+    if (big) {
+        const int in = std::max(0, 14 - k) * 14;
+        s.blit(art::pal(g.cutA, shiny(g.cutA)), 14 - in, cy - 74 + (k / 3 % 2), {false, 6, kClear});
+        s.blit(art::pal(g.cutB, shiny(g.cutB)), 130 + in, cy - 74 - (k / 3 % 2), {true, 6, kClear});
+        if (k > 14) {
+            const int z = 2;
+            mid(s, cy + 34 + (k < 18 ? (18 - k) * 4 : 0), "がったいわざ", paper);
+            mid(s, cy + 50, g.cutName, gold, Screen::textWidth(g.cutName) * z > 236 ? 1 : z);
+        }
+    } else {
+        s.blit(art::pal(g.cutA, shiny(g.cutA)), 10 - std::max(0, 6 - k) * 16, cy - 32, {false, 4, kClear});
+        const int z = Screen::textWidth(g.cutName) * 2 > 150 ? 1 : 2;
+        s.bigText(84, cy - 4 * z, g.cutName, gold, ink, z);
+    }
 }
 
 // よるの デパート (タイトル・おはなし)。lights = まどの あかり、dawn = 0〜16
-inline void facade(Screen& s, int t, int dawn) {
+inline void facade(Screen& s, int t, int dawn, int lamp = 0) {
     s.gradientV(0, 0, 240, 288, mix(hex(0x0c1038), hex(0x78b8f0), dawn), mix(hex(0x483878), hex(0xffd0a0), dawn));
     if (dawn < 10)
         for (int i = 0; i < 60; ++i) s.pset(i * 97 % 240, i * 53 % 150, (i + t / 16) % 7 ? hex(0x9098d0) : paper);
@@ -453,6 +549,9 @@ inline void facade(Screen& s, int t, int dawn) {
     for (int i = 0; i < 24; i += 3) s.hline(100, 246 + i, 40, hex(0x8088b0));
     for (int i = 0; i < 12; ++i) s.fillRect(92 + i * 5, 238, 5, 8, i % 2 ? red : paper);
     s.fillRect(0, 270, 240, 18, mix(hex(0x141230), hex(0x788098), dawn));
+    // ちいさな おみせ
+    s.fillRect(4, 238, 32, 32, hex(0x584038)), s.fillRect(1, 232, 38, 7, lamp ? red : hex(0x483850));
+    s.fillRect(8, 243, 14, 14, lamp ? hex(0xffe090) : ink), s.fillRect(25, 246, 8, 24, hex(0x302028));
 }
 
 }  // namespace uri::depart::view

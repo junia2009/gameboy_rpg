@@ -13,12 +13,13 @@ public:
     // 1 かい こうどうする
     static void act(Game& g) {
         while (g.pending) {
-            static constexpr int like[PerkCount] = {9, 10, 4, 7, 6, 3, 2, 1, 5, 2};
+            static constexpr int like[PerkCount] = {2, 7, 8, 9, 6, 10, 4, 3, 6, 5, 1, 8};
             int best = 0;
             for (int i = 1; i < 3; ++i)
                 if (like[g.offer[i]] > like[g.offer[best]]) best = i;
             g.choose(best);
         }
+        while (!g.waiting.empty()) g.welcome(g.room4() > 0 ? -1 : -2);
         const int t = g.turns;
         if (manage(g)) return;
         const bool danger = g.threatened();
@@ -32,6 +33,19 @@ public:
         if (danger && (near >= 3 || (hurt && near))) {
             if (eat(g, {Rocket, Rock, Strobe, Camera, Radio})) return;
             if (hurt && !boss && eat(g, {Ninja, Cloth, Ticket})) return;
+        }
+        // なかまの わざ
+        int close = 0;
+        for (auto& f : g.foes)
+            if (g.visible(f.x, f.y) && f.alert && std::abs(f.x - g.x) + std::abs(f.y - g.y) <= 5) ++close;
+        if (close) {
+            if (g.comboReady() >= 0 && (close >= 2 || boss) && g.combo()) return;
+            for (int i = 0; i < kTeam; ++i) {
+                if (!g.ready(static_cast<size_t>(i))) continue;
+                const int k = g.party[static_cast<size_t>(i)].kind;
+                const bool mend = k == Mochi || k == Bear || k == Mannequin;
+                if (mend ? g.hp * 100 < g.maxHp * 55 : (close >= 2 || boss || g.hp * 2 < g.maxHp)) { g.skill(i); return; }
+            }
         }
         if (boss && near && eat(g, {Rocket, Rock})) return;
         // なげる

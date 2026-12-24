@@ -49,6 +49,12 @@ inline const Song dawn{84, true, {
     "v7 q7 o2 l4 c g >c <g | f >c <c g | c g e b | f >c <f >c | <c g <a >e | <g >d <g >d | <f >c <g >d | <c g c r",
     "v1 l4 [r r r r]8"}};
 
+// ちいさな おみせ: なかまが ふえるほど にぎやかに きこえる ように みじかい くりかえしに
+inline const Song home{104, true, {
+    "@2 v7 q6 o5 l8 c4 e g e4 c4 | d4 f a f4 d4 | e g >c4 <b g e4 | d4 g4 c4 r4 | a4 >c <a g4 e4 | f4 a f e4 c4 | d e f d b4 g4 | >c4 <g4 c4 r4",
+    "v8 q5 o2 l4 c >e <g >e < | d >f <a >f < | c >e <a >e < | g >d <c g | f >c <c >c < | f >c <a >e < | d a g b | c g c r",
+    "v2 l8 [k r h r s r h h]8"}};
+
 inline const Song* forFloor(int f) {
     static const Song* zone[] = {&food, &toys, &wear, &volt, &antique};
     return f >= kRoof ? &boss : zone[(f - 1) / 2];
@@ -79,6 +85,11 @@ inline Sfx make(Snd s) {
         case Snd::Miss: return {{0, {0, 900, 600, .07f, .14f, P}}};
         case Snd::Zap: return {{0, {0, 2400, 200, .1f, .22f, Wave::Pulse12}}, {4, {0, 2000, 300, .1f, .2f, Wave::Pulse12}}};
         case Snd::Reveal: return {{0, {0, 300, 1400, .1f, .32f, Q}}, {6, {0, 1400, 900, .2f, .26f, Q}}};
+        case Snd::Join: return {{0, {0, 523, 0, .1f, .3f, P}}, {7, {0, 659, 0, .1f, .3f, P}}, {7, {0, 784, 0, .1f, .3f, P}}, {7, {0, 659, 0, .08f, .26f, P}}, {5, {0, 1047, 0, .4f, .34f, P}}};
+        case Snd::StarUp: return {{0, {0, 784, 0, .06f, .3f, Q}}, {5, {0, 988, 0, .06f, .3f, Q}}, {5, {0, 1175, 0, .06f, .3f, Q}}, {5, {0, 1568, 0, .3f, .32f, Q}}};
+        case Snd::Shiny: return {{0, {0, 2093, 0, .06f, .22f, Wave::Pulse12}}, {5, {0, 2637, 0, .06f, .22f, Wave::Pulse12}}, {5, {0, 3136, 0, .06f, .22f, Wave::Pulse12}}, {5, {0, 4186, 0, .3f, .22f, Wave::Pulse12}}};
+        case Snd::Cutin: return {{0, {2, 400, 6000, .5f, .22f, N}}, {0, {1, 98, 392, .5f, .4f, T}}, {24, {0, 784, 0, .07f, .3f, P}}, {6, {0, 1047, 0, .07f, .3f, P}}, {6, {0, 1319, 0, .35f, .34f, P}}};
+        case Snd::Burst: return {{0, {2, 1500, 60, .7f, .55f, N}}, {0, {1, 220, 35, .6f, .6f, T}}, {5, {0, 900, 120, .4f, .3f, Q}}};
     }
     return {};
 }

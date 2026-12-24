@@ -58,14 +58,14 @@ bool Game::threatened() const {
     return false;
 }
 int Game::attack() const {
-    int a = 4 + level + might + perks[Power] * 2;
+    int a = 4 + level + might;
     if (hand >= 0) a += stuff[bag[static_cast<size_t>(hand)].kind].power + bag[static_cast<size_t>(hand)].plus;
-    return a;
+    return giant ? a * 3 : a;
 }
 int Game::defense() const {
     return body < 0 ? 0 : stuff[bag[static_cast<size_t>(body)].kind].power + bag[static_cast<size_t>(body)].plus;
 }
-bool Game::free(int px, int py) { return open(px, py) && !(px == x && py == y) && !foeAt(px, py); }
+bool Game::free(int px, int py) { return open(px, py) && !(px == x && py == y) && !foeAt(px, py) && !allyAt(px, py); }
 
 // ---------------------------------------------------------------- フロアを つくる
 bool Game::carve() {
@@ -73,7 +73,7 @@ bool Game::carve() {
     room.fill(kHall);
     known.fill(0);
     rooms.clear();
-    const int cols = floor <= 2 ? 2 : 3, rows = 3;
+    const int cols = floor <= 6 ? 2 : 3, rows = 3;
     const int cw = kMap / cols, ch = kMap / rows;
     struct Node { int x, y; };
     std::vector<Node> node(static_cast<size_t>(cols * rows));
@@ -227,7 +227,9 @@ int Game::randomBreed() {
 }
 void Game::spawn(int kind, int px, int py, bool asleep) {
     Foe f;
-    f.kind = kind, f.x = f.ox = px, f.y = f.oy = py, f.hp = foeMaxHp(kind);
+    f.kind = kind, f.x = f.ox = px, f.y = f.oy = py;
+    if (kind < Guard) f.shiny = rng.pct((3 + std::max(0, luck - 1) * 3 + (dark ? 7 : 0)) * (perks[Lucky] ? 3 : 1));
+    f.hp = foeMaxHp(f);
     if (asleep) f.how = Sleep, f.stun = 999;
     foes.push_back(f);
 }
@@ -250,7 +252,9 @@ void Game::arena() {
 }
 
 void Game::enterFloor(int f) {
-    floor = f, floorTurns = 0, held = 0, hidden = 0;
+    floor = f, floorTurns = 0, held = 0, hidden = 0, giant = 0, gutsUsed = 0;
+    waiting.clear();
+    for (auto& a : party) a.x = a.y = -1;
     foes.clear(), born_.clear(), drops.clear(), danger.clear(), stock.clear(), fx.clear();
     shopX = shopY = saleRoom = -1;
     known.fill(0);
@@ -314,7 +318,7 @@ void Game::enterFloor(int f) {
                 if (randomSpot(a, b, -1)) drops.push_back({a, b, i == 0 ? Item{rng.pct(55) ? Anpan : Coffee, 0} : randomLoot()});
             for (int i = 0; i < 2; ++i)
                 if (randomSpot(a, b, -1)) drops.push_back({a, b, {Coin, 12 + rng(14) + floor * 6}});
-            const int n = 4 + floor / 3 + rng(3);
+            const int n = 5 + floor * 2 / 3 + rng(3);
             for (int i = 0; i < n; ++i)
                 if (randomSpot(a, b, start) && roomAt(a, b) != shopRoom) spawn(randomBreed(), a, b, rng.pct(45));
             if (floor >= 3)
@@ -345,24 +349,31 @@ void Game::enterFloor(int f) {
     }
     ox = x, oy = y, face = 0, lunge = -1;
     if (floor == kRoof) face = 1;
-    if (perks[Sense]) survey(false);
+    for (auto& a : party) {
+        if (a.tired) a.tired = 0, a.hp = allyMax(a) / 2;
+        a.hp = std::min(allyMax(a), a.hp + allyMax(a) / 2);
+    }
+    gather();
     look();
     say(std::string(floor == kRoof ? "R" : std::to_string(floor)) + "かい " + floorNames[floor] + " に ついた");
 }
 
-void Game::start(uint32_t runSeed, int starter, bool hardMode) {
+void Game::start(uint32_t runSeed, const Loadout& kit) {
     *this = Game{};
     seed = static_cast<int>(runSeed);
-    hard = hardMode;
-    const Starter& s = starters[std::clamp(starter, 0, 3)];
-    for (int k : s.items)
-        if (k != None) bag.push_back({k, 0});
-    coins = s.coins;
-    for (size_t i = 0; i < bag.size(); ++i) {
-        if (stuff[bag[i].kind].cls == Hand && hand < 0) hand = static_cast<int>(i);
-        if (stuff[bag[i].kind].cls == Body && body < 0) body = static_cast<int>(i);
-    }
+    rng.s = runSeed * 2654435761u + 99u;
+    if (!rng.s) rng.s = 1;
+    cart = kit.cart, luck = kit.luck, saved = static_cast<int>(kit.saved);
+    maxHp += kit.hp, hp = maxHp;
+    bag = {{kit.pan ? Pan : Umbrella, 0}, {Anpan, 0}, {Coffee, 0}};
+    hand = 0;
+    if (kit.food >= 1) bag.push_back({Anpan, 0});
+    if (kit.food >= 2) bag.push_back({Morning, 0});
+    if (kit.food >= 3) bag.push_back({Stirfry, 0});
+    party = kit.guests;
+    for (auto& a : party) a.guest = 1, a.hp = allyMax(a), a.charge = talents[a.kind].turns / 2;
     enterFloor(1);
+    if (kit.perks) pending = kit.perks, rollOffer();
 }
 
 // ---------------------------------------------------------------- ターン
@@ -371,6 +382,8 @@ void Game::begin() {
     clock = 0;
     ox = x, oy = y, lunge = -1;
     for (auto& f : foes) f.ox = f.x, f.oy = f.y, f.lunge = -1;
+    for (auto& a : party) a.ox = a.x, a.oy = a.y, a.lunge = -1;
+    hold = 0, cutA = cutB = -1, flash_ = false;
 }
 
 void Game::measure() {
@@ -398,8 +411,15 @@ void Game::finish() {
             const int d = t - BeltD;
             if (free(f.x + DX[d], f.y + DY[d])) f.x += DX[d], f.y += DY[d];
         }
+    for (size_t i = 0; i < party.size(); ++i)
+        if (active(i) && party[i].x >= 0)
+            if (const Tile t = at(party[i].x, party[i].y); t >= BeltD && t <= BeltR && free(party[i].x + DX[t - BeltD], party[i].y + DY[t - BeltD]))
+                party[i].x += DX[t - BeltD], party[i].y += DY[t - BeltD];
     if (x != ox || y != oy) clock = std::max(clock, 8);
     measure();
+    friends();
+    if (phase == Phase::Won) return;
+    if (!flash_)
     for (size_t i = 0; i < foes.size() && phase == Phase::Play; ++i)
         if (foes[i].hp > 0) think(i);
     // おおどけいの はりが さした ゆか
@@ -407,6 +427,7 @@ void Game::finish() {
         if (--d.fuse == 0) {
             effect(Fx::Blast, d.x, d.y, clock);
             if (d.x == x && d.y == y && phase == Phase::Play) hurtMe(d.power, "おおどけいの はり", clock + 3);
+            else if (Ally* a = allyAt(d.x, d.y)) hurtAlly(*a, d.power / 2, clock + 3);
         }
     if (std::any_of(danger.begin(), danger.end(), [](auto& d) { return d.fuse <= 0; })) sound(Snd::Tock, clock), clock += 10;
     std::erase_if(danger, [](auto& d) { return d.fuse <= 0; });
@@ -431,9 +452,10 @@ void Game::finish() {
     if (phase != Phase::Play) return;
     // ねむけと たいりょく
     if (held > 0) --held;
+    if (giant > 0 && --giant == 0) say("ロボむしゃは もとの すがたに もどった");
     if (hidden > 0 && --hidden == 0) say("ふろしきが はらりと おちた");
     const int before = sleepy;
-    sleepy = std::min(1000, sleepy + ((perks[Owl] ? (turns % (perks[Owl] + 1) != 0 ? 1 : 2) : 2)) +
+    sleepy = std::min(1000, sleepy + ((2)) +
                                 (body >= 0 && bag[static_cast<size_t>(body)].kind == Jacket && turns % 4 == 0 ? 1 : 0));
     if (before < 700 && sleepy >= 700) say("ふわぁ… ねむく なってきた");
     if (before < 900 && sleepy >= 900) say("まぶたが おもい… なにか のまないと");
@@ -448,7 +470,7 @@ void Game::finish() {
     // あたらしい しょうひんが やってくる
     if (floor < kRoof) {
         int a, b;
-        if (floorTurns % 45 == 0 && foes.size() < static_cast<size_t>(7 + floor / 2) && randomSpot(a, b, roomAt(x, y)) && !visible(a, b))
+        if (floorTurns % 45 == 0 && foes.size() < static_cast<size_t>(8 + floor / 2) && randomSpot(a, b, roomAt(x, y)) && !visible(a, b))
             spawn(randomBreed(), a, b, false);
         if (floorTurns == 420) say("コツ… コツ… だれかの あしおとが する"), sound(Snd::Alarm, clock);
         if (floorTurns == 500) {
@@ -522,8 +544,18 @@ void Game::hurtFoe(Foe& f, int dmg, int at) {
         say("おおどけいの はりが とまった…");
         return;
     }
-    if (seen) say(std::string(breeds[f.kind].name) + "を おとなしく させた");
-    gain(breeds[f.kind].exp);
+    if (seen) say(std::string(breeds[f.kind].name) + "は おちついた みたい");
+    gain(breeds[f.kind].exp * (f.shiny ? 2 : 1));
+    befriend(f, at);
+    if (perks[Sweet]) hp = std::min(maxHp, hp + 2 + maxHp / 25);
+    if (perks[Chain] && seen) {
+        sound(Snd::Boom, at + 4);
+        for (int b = f.y - 1; b <= f.y + 1; ++b)
+            for (int a = f.x - 1; a <= f.x + 1; ++a) {
+                if (open(a, b)) effect(Fx::Fire, a, b, at + 5);
+                if (Foe* o = foeAt(a, b); o && !(o->kind == Jack && !o->state)) hurtFoe(*o, 8 + level * 2, at + 7);
+            }
+    }
     Item drop = f.loot;
     if (drop.kind == None && rng.pct(14)) drop = randomLoot();
     if (drop.kind != None && floor < kRoof) {
@@ -555,13 +587,20 @@ void Game::strike(Foe& f) {
     }
     const int weapon = hand >= 0 ? bag[static_cast<size_t>(hand)].kind : None;
     int dmg = attack() * (88 + rng(25)) / 100;
-    if (nap) dmg = dmg * 3 / 2;
+    if (nap) dmg = perks[Sneak] ? dmg * 4 : dmg * 3 / 2;
     if (weapon == HotPan && edible(f.kind)) dmg *= 2;
     dmg = std::max(1, dmg - breeds[f.kind].def);
     const int fx0 = f.x, fy0 = f.y;
     sound(Snd::Hit, 5);
     hurtFoe(f, dmg, 5);
     clock = 12;
+    if (perks[Twin] && f.hp > 0) hurtFoe(f, dmg * 7 / 10, 12), sound(Snd::Hit, 12), clock = 18;
+    if (giant) {  // きょだい: まわりも まとめて
+        effect(Fx::Shake, x, y, 5);
+        for (int d = 0; d < 4; ++d)
+            if (Foe* o = foeAt(x + DX[d], y + DY[d]); o && o != &f) hurtFoe(*o, dmg / 2, 8);
+    }
+    if (perks[Flash] && f.hp <= 0) flash_ = true;
     if (f.hp > 0) {
         if (weapon == Thunder && rng.pct(34)) daze(f, Dizzy, 3), sound(Snd::Zap, 8), say("ビリビリ! " + std::string(breeds[f.kind].name) + "は しびれた");
         if (weapon == HomeRun && f.kind != Boss) {
@@ -581,11 +620,20 @@ void Game::hurtMe(int dmg, const std::string& by, int at, bool pierce) {
     if (!pierce) {
         const int d = defense();
         dmg = std::max(1, dmg * 100 / (100 + d * 9) - d / 3);
+        if (giant) dmg = std::max(1, dmg / 3);
+        if (perks[Circle])
+            for (int k = 0; k < 4; ++k)
+                if (allyAt(x + DX[k], y + DY[k])) dmg = std::max(1, dmg * 8 / 10);
     }
     hp -= dmg;
     pop(x, y, std::to_string(dmg), 1, at);
     sound(Snd::Hurt, at);
     if (dmg * 4 >= maxHp) effect(Fx::Shake, x, y, at);
+    if (hp <= 0 && perks[Guts] && !gutsUsed) {
+        gutsUsed = 1, hp = maxHp / 2;
+        pop(x, y, "まだ ねない!", 3, at + 8), sound(Snd::Level, at + 8);
+        say("「まだ ねない!」 ぐっと おきあがった");
+    }
     if (hp <= 0) {
         hp = 0;
         phase = Phase::Dead;
@@ -597,19 +645,12 @@ void Game::bite(Foe& f, int dmg) {
     if (phase != Phase::Play) return;
     f.lunge = f.dir, f.lungeAt = clock;
     const std::string name = breeds[f.kind].name;
-    if (perks[Quick] && rng.pct(perks[Quick] * 11)) {
-        pop(x, y, "ひらり", 4, clock + 4), sound(Snd::Miss, clock + 4);
-        clock += 9;
-        return;
-    }
     hurtMe(dmg * (88 + rng(25)) / 100, name, clock + 4);
     clock += 10;
     if (phase != Phase::Play) return;
     if (body >= 0 && bag[static_cast<size_t>(body)].kind == Volt) hurtFoe(f, 4, clock), sound(Snd::Zap, clock);
-    if (f.hp > 0 && perks[Counter] && rng.pct(perks[Counter] * 20)) hurtFoe(f, attack() / 2, clock);
 }
 void Game::heal(int n) {
-    if (perks[Glutton]) n = n * 3 / 2;
     n = std::min(n, maxHp - hp);
     hp += n;
     pop(x, y, "+" + std::to_string(n), 2, 0);
@@ -617,7 +658,11 @@ void Game::heal(int n) {
 void Game::rollOffer() {
     int bag2[PerkCount], n = 0;
     for (int i = 0; i < PerkCount; ++i)
-        if (perks[i] < skills[i].max) bag2[n++] = i;
+        if (!perks[i]) bag2[n++] = i;
+    if (n < 3) {
+        pending = 0;
+        return;
+    }
     for (int i = 0; i < 3; ++i) {
         const int j = i + rng(n - i);
         std::swap(bag2[i], bag2[j]);
@@ -630,8 +675,7 @@ void Game::gain(int n) {
         exp -= expNext();
         ++level;
         maxHp += 4, hp = std::min(maxHp, hp + 8);
-        if (!pending) rollOffer();
-        ++pending;
+        if (level % 2 && ++pending == 1) rollOffer();
         say("レベルが " + std::to_string(level + 1) + "に あがった!");
         pop(x, y, "レベルアップ", 3, clock + 8);
         sound(Snd::Level, clock + 8);
@@ -641,7 +685,6 @@ void Game::choose(int i) {
     if (pending <= 0) return;
     const int p = offer[std::clamp(i, 0, 2)];
     ++perks[p];
-    if (p == Tough) maxHp += 9, hp += 9;
     say(std::string("とくぎ「") + skills[p].name + "」を おぼえた");
     if (--pending) rollOffer();
 }
@@ -713,7 +756,7 @@ void Game::think(size_t i) {
     if (hidden) f.alert = 0, f.state = f.kind == Jack ? f.state : 0;
     else if (sees) f.alert = 1;
     else if (d > 14 && f.kind != Guard) f.alert = 0;
-    const int atk = foeAtk(f.kind);
+    const int atk = foeAtk(f);
     int dir = 0, len = 0;
     const bool aligned = f.alert && line(f, 6, dir, len);
     const bool next = aligned && len == 1;
@@ -788,7 +831,7 @@ void Game::think(size_t i) {
             }
             break;
         case Heel:
-            if (next) break;
+            if (next || beside(f)) break;
             chase(f);
             if (line(f, 1, dir, len)) {
                 f.dir = dir;
@@ -831,6 +874,7 @@ void Game::think(size_t i) {
             break;
         default: break;
     }
+    if ((!next || rng.pct(45)) && biteAlly(f, atk)) return;
     if (next) {
         f.dir = dir;
         bite(f, atk);
@@ -842,10 +886,10 @@ void Game::think(size_t i) {
 
 // おおどけい: はりの むき・きみの あしもとを よこくしてから うつ
 void Game::bossThink(Foe& f) {
-    const int maxB = foeMaxHp(Boss);
+    const int maxB = foeMaxHp(f);
     const bool rage = f.hp * 2 < maxB;
     const int t = f.state++;
-    const int power = foeAtk(Boss);
+    const int power = foeAtk(f);
     auto mark = [&](int a, int b) {
         if (!open(a, b) || std::any_of(danger.begin(), danger.end(), [&](auto& q) { return q.x == a && q.y == b && q.fuse == 2; })) return;
         danger.push_back({a, b, 2, power});
@@ -865,7 +909,7 @@ void Game::bossThink(Foe& f) {
             int a, b;
             if (!randomSpot(a, b, -1)) break;
             Foe g;
-            g.kind = team[rng(rage ? 5 : 3)], g.x = g.ox = a, g.y = g.oy = b, g.hp = foeMaxHp(g.kind), g.alert = 1;
+            g.kind = team[rng(rage ? 5 : 3)], g.x = g.ox = a, g.y = g.oy = b, g.hp = foeMaxHp(g), g.alert = 1;
             born_.push_back(g);
             effect(Fx::Poof, a, b, clock);
         }
@@ -891,6 +935,7 @@ void Game::bossThink(Foe& f) {
         return;
     }
     if (beat == 1) return;  // よけるための 1ターン
+    if ((!next || rng.pct(40)) && biteAlly(f, power)) return;
     if (next) {
         f.dir = dir;
         bite(f, power);
@@ -914,7 +959,7 @@ void Game::pick() {
         if (drops[i].x != x || drops[i].y != y) continue;
         const Item it = drops[i].item;
         if (it.kind == Coin) {
-            const int n = it.plus * (perks[Rich] ? 2 : 1);
+            const int n = it.plus * 1;
             coins += n;
             say(std::to_string(n) + "コイン ひろった");
             sound(Snd::Coin, 5);
@@ -956,6 +1001,7 @@ bool Game::move(int dir) {
         return true;
     }
     const int before = roomAt(x, y);
+    if (Ally* a = allyAt(nx, ny)) a->x = x, a->y = y;  // なかまとは いれかわる
     x = nx, y = ny;
     sound(Snd::Step, 0);
     if (at(x, y) == Wet) {
@@ -988,8 +1034,9 @@ bool Game::rest() {
     finish();
     return true;
 }
-bool Game::climb() {
-    if (at(x, y) != Stairs) return false;
+bool Game::climb(bool darkWay) {
+    if (floor >= kRoof) return false;
+    if (gate()) dark = darkWay;
     enterFloor(floor + 1);
     return true;
 }
@@ -1043,7 +1090,13 @@ bool Game::toss(int slot, int dir) {
     sound(Snd::Throw, 0);
     const int land = 4 + (std::abs(cx - x) + std::abs(cy - y)) * 2;
     clock = land + 10;
-    const int boost = perks[Pitcher] ? 3 : 2;
+    const int boost = 2;
+    if (perks[Bomber] && it.kind != Marbles && it.kind != Cracker) {
+        blast(cx, cy, 12 + level * 3 + (it.kind == Firework ? 16 : 0), 2, land);
+        effect(Fx::Shake, x, y, land);
+        finish();
+        return true;
+    }
     say(label(it) + "を なげた");
     if (it.kind == Marbles) {
         blast(cx, cy, s.power, 5, land);
@@ -1131,7 +1184,7 @@ bool Game::use(int slot, int dir) {
             effect(Fx::Shake, x, y, 4);
             inRoom([&](Foe& f) {
                 effect(Fx::Blast, f.x, f.y, 6);
-                hurtFoe(f, s.power * (perks[Pitcher] ? 3 : 2) / 2, 9);
+                hurtFoe(f, s.power + level, 9);
             });
             break;
         case Tape: {
@@ -1147,6 +1200,8 @@ bool Game::use(int slot, int dir) {
             return true;
         default: break;
     }
+    if (s.cls == Food && perks[Feast])
+        for (auto& a : party) a.charge = talents[a.kind].turns;
     if (s.cls == Food) sound(Snd::Eat, 0);
     else if (it.kind == Camera || it.kind == Strobe || it.kind == Search || it.kind == Torch) sound(Snd::Flash, 0), effect(Fx::White, x, y, 0);
     else if (it.kind == Rocket) sound(Snd::Boom, 6);
@@ -1165,7 +1220,7 @@ int Game::combine(int a, int b) {
     begin();
     Item out{recipes[r].out, 0};
     const Class c = stuff[out.kind].cls;
-    if (c == Hand || c == Body) out.plus = p.plus + q.plus + perks[Craft];
+    if (c == Hand || c == Body) out.plus = p.plus + q.plus;
     const bool worn = a == hand || b == hand || a == body || b == body;
     takeAway(std::max(a, b));
     takeAway(std::min(a, b));
@@ -1220,21 +1275,26 @@ template <class A> void item(A& a, Item& it) {
 
 template <class A> void Game::archive(A& a) {
     int dice = static_cast<int>(rng.s), ph = static_cast<int>(phase);
-    int bf = static_cast<int>(bookFoes), br = static_cast<int>(bookRecipes);
-    for (int* v : {&dice, &seed, &level, &floor, &turns, &floorTurns, &coins, &kills, &hard, &daily, &x, &y, &face, &hp, &maxHp, &exp, &might,
-                   &sleepy, &held, &hidden, &regen, &hand, &body, &pending, &ph, &shopX, &shopY, &saleRoom, &bf, &br})
+    int bf = static_cast<int>(bookFoes), br = static_cast<int>(bookRecipes), bc = static_cast<int>(bookCombos);
+    for (int* v : {&dice, &seed, &level, &floor, &turns, &floorTurns, &coins, &kills, &dark, &cart, &luck, &saved, &giant, &gutsUsed, &x, &y, &face, &hp, &maxHp, &exp, &might,
+                   &sleepy, &held, &hidden, &regen, &hand, &body, &pending, &ph, &shopX, &shopY, &saleRoom, &bf, &br, &bc})
         a.num(*v);
     rng.s = static_cast<uint32_t>(dice), phase = static_cast<Phase>(ph);
-    bookFoes = static_cast<uint32_t>(bf), bookRecipes = static_cast<uint32_t>(br);
+    bookFoes = static_cast<uint32_t>(bf), bookRecipes = static_cast<uint32_t>(br), bookCombos = static_cast<uint32_t>(bc);
     for (int& p : perks) a.num(p);
     for (int& p : offer) a.num(p);
+    for (auto* v : {&party, &waiting})
+        list(a, *v, 14, [&](Ally& f) {
+            for (int* n : {&f.kind, &f.star, &f.shiny, &f.hp, &f.charge, &f.tired, &f.x, &f.y, &f.guest}) a.num(*n);
+            f.ox = f.x, f.oy = f.y;
+        });
     list(a, bag, 12, [&](Item& i) { item(a, i); });
     list(a, stock, 8, [&](Item& i) { item(a, i); });
     list(a, rooms, 9, [&](Room& r) { a.num(r.x), a.num(r.y), a.num(r.w), a.num(r.h); });
     list(a, drops, 200, [&](Drop& d) { a.num(d.x), a.num(d.y), item(a, d.item); });
     list(a, danger, 200, [&](Danger& d) { a.num(d.x), a.num(d.y), a.num(d.fuse), a.num(d.power); });
     list(a, foes, 99, [&](Foe& f) {
-        for (int* v : {&f.kind, &f.x, &f.y, &f.hp, &f.stun, &f.how, &f.state, &f.dir, &f.alert}) a.num(*v);
+        for (int* v : {&f.kind, &f.x, &f.y, &f.hp, &f.stun, &f.how, &f.state, &f.dir, &f.alert, &f.shiny}) a.num(*v);
         item(a, f.loot);
         f.ox = f.x, f.oy = f.y;
     });
@@ -1248,18 +1308,18 @@ template <class A> void Game::archive(A& a) {
             std::fill_n(m->begin() + static_cast<long>(i), n, static_cast<uint8_t>(v));
             i += static_cast<size_t>(n);
         }
-    int mark = 20261;
+    int mark = 20262;
     a.num(mark);
-    if (mark != 20261) level = -1;
+    if (mark != 20262) level = -1;
 }
 std::string Game::encode() const {
     Game copy = *this;
     Writer w;
     copy.archive(w);
-    return "1 " + w.o.str();
+    return "2 " + w.o.str();
 }
 bool Game::decode(const std::string& text) {
-    if (text.compare(0, 2, "1 ") != 0) return false;
+    if (text.compare(0, 2, "2 ") != 0) return false;
     Game g;
     Reader r{std::istringstream(text.substr(2))};
     g.archive(r);
@@ -1267,6 +1327,8 @@ bool Game::decode(const std::string& text) {
     bool ok = r.ok() && g.level >= 0 && g.floor >= 1 && g.floor <= kRoof && g.phase == Phase::Play && in(g.x, g.y) && g.hp > 0 &&
               g.face >= 0 && g.face < 4 && g.hand >= -1 && g.hand < n && g.body >= -1 && g.body < n && !g.rooms.empty() && g.rng.s;
     for (auto& f : g.foes) ok = ok && f.kind >= 0 && f.kind < FoeCount && in(f.x, f.y) && f.dir >= 0 && f.dir < 4;
+    for (auto* v : {&g.party, &g.waiting})
+        for (auto& f : *v) ok = ok && f.kind >= 0 && f.kind < kFriends && f.star >= 1 && f.star <= 3 && ((f.x < 0 && f.y < 0) || in(f.x, f.y));
     for (int p : g.offer) ok = ok && p >= 0 && p < PerkCount;
     for (int i = 0; i < kMap * kMap; ++i) {
         const auto k = static_cast<size_t>(i);

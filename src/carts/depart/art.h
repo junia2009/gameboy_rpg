@@ -111,6 +111,25 @@ inline const Sprite& foe(int kind) {
     };
     return s[kind];
 }
+// きんいろに ひかる すがた
+inline const Sprite& gold(int kind) {
+    static const std::vector<Sprite> v = [] {
+        static constexpr Color ramp[5] = {hex(0x8a4a10), hex(0xd08818), hex(0xf8c030), hex(0xffe878), hex(0xfffce0)};
+        std::vector<Sprite> r;
+        for (int k = 0; k < FoeCount; ++k) {
+            Sprite s = foe(k);
+            for (Color& c : s.px) {
+                if ((c & kClear) || c == kPal[0]) continue;
+                const int l = (c & 31) * 3 + ((c >> 5) & 31) * 5 + ((c >> 10) & 31) * 2;  // 0..310
+                c = ramp[l * 5 / 311];
+            }
+            r.push_back(std::move(s));
+        }
+        return r;
+    }();
+    return v[static_cast<size_t>(kind)];
+}
+inline const Sprite& pal(int kind, int shiny) { return shiny ? gold(kind) : foe(kind); }
 inline const Sprite& bossArt() {
     static const Sprite s = half({
         "...............0", "..............06", ".............066", "...........00d6", ".........00dddd", "......000dddddd",
