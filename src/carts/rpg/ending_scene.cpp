@@ -179,14 +179,16 @@ public:
 private:
     void finish(Console& c) {
         phase_ = 3;
+        const bool again = g_.beat(kClearBit);
         g_.beaten.set(kClearBit);
+        const bool back = reviveLegends(g_) > 0;
         g_.healParty();
         g_.map = kStartMap;
         g_.x = kStartX;
         g_.y = kStartY;
         g_.dir = Dir::Down;
         saveGame(c, g_);
-        c.goTo(makeField(g_, true), 3);
+        c.goTo(makeField(g_, true, again && back ? FieldEvent::LegendsBack : FieldEvent::None), 3);
     }
 
     GameState g_;

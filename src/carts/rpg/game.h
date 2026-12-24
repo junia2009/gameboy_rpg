@@ -85,6 +85,7 @@ struct GameState {
 
     uint32_t musubi = 0;      // むすびの まき (musubi.h の ビット)
     uint32_t threads = 0;     // いとむすび あそびで とけた もの
+    uint32_t legendBack = 0;  // たおした あと もどってきた でんせつ (kLegendBit からの ビット)
     int towerFloor = 0;       // ためしの とう: いま かっている かず (セーブ しない)
     int towerBest = 0;        // ためしの とうの きろく
     Tod tod = Tod::Day;       // いまの じかんたい (セーブ しない)

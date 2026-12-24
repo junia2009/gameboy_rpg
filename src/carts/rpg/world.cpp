@@ -207,11 +207,29 @@ Talk talkLegendOokuni(GameState&) { return {"しろい うさぎを つれた\n�
 Talk talkLegendSage(GameState& g) {
     int seen = 0;
     for (int i = 0; i < 12; ++i) seen += g.beat(kLegendBit + i) ? 1 : 0;
-    return {"ものしり「たびを おえた おまえに\nでんせつの うわさを おしえよう」",
+    Lines l = {"ものしり「たびを おえた おまえに\nでんせつの うわさを おしえよう」",
             "「ほのおの やま、かわせ、もりの おく、\nかざはや、かみなり とうげ…」",
             "「しらゆきの いただき、こうざんの おく、\nつくよの みずうみ、よみの そこ」",
             "「たかまがはらにも ねむる かみが いる。\nそして ちびがみを 150 なかまに すると…」",
             "「いままでに あった でんせつは\n" + std::to_string(seen) + "/12 じゃ。」"};
+    const auto miss = missingLegends(g, false);
+    if (miss.empty()) {
+        l.push_back("「なんと！ でんせつの ちびがみ\nみんなと えんを むすんだか！」");
+        return Talk(l, Action::None);
+    }
+    l.push_back("「まだ なかまに して いないのは…」");
+    for (size_t i = 0; i < miss.size(); i += 4) {  // 1ページに 4つ
+        std::string p;
+        for (size_t k = i; k < std::min(miss.size(), i + 4); ++k)
+            p += (k == i ? "" : k == i + 2 ? "\n" : "・") + std::string(speciesDef(miss[k]).name);
+        l.push_back(p);
+    }
+    if (!missingLegends(g, true).empty()) {
+        l.push_back("「たおして しまった ものも おるな。\nなに、あんずるな。」");
+        l.push_back("「ためしの とうで 1かい かつか\nさかきで あさひを もういちど みれば」");
+        l.push_back("「もとの ばしょに\nもどって くるぞ。」");
+    }
+    return Talk(l, Action::None);
 }
 
 MapDef makeKawase() {
@@ -2698,6 +2716,29 @@ const std::vector<BadgeDef>& badges() {
 int badgeCount(const GameState& g) {
     int n = 0;
     for (const auto& b : badges()) n += g.beat(b.trainer) ? 1 : 0;
+    return n;
+}
+
+bool legendGone(const GameState& g, int bit) { return g.beat(bit) && !((g.legendBack >> (bit - kLegendBit)) & 1u); }
+void legendBeaten(GameState& g, int bit) {
+    g.beaten.set(static_cast<size_t>(bit));
+    g.legendBack &= ~(1u << (bit - kLegendBit));
+}
+std::vector<SpeciesId> missingLegends(const GameState& g, bool gone) {
+    std::vector<SpeciesId> v;
+    for (int m = 0; m < static_cast<int>(MapId::Count); ++m)
+        for (const auto& L : mapDef(static_cast<MapId>(m)).legends)
+            if (!g.hasCaught(L.species) && (!gone || legendGone(g, L.bit))) v.push_back(L.species);
+    return v;
+}
+int reviveLegends(GameState& g) {
+    int n = 0;
+    for (int m = 0; m < static_cast<int>(MapId::Count); ++m)
+        for (const auto& L : mapDef(static_cast<MapId>(m)).legends)
+            if (!g.hasCaught(L.species) && legendGone(g, L.bit)) {
+                g.legendBack |= 1u << (L.bit - kLegendBit);
+                ++n;
+            }
     return n;
 }
 

@@ -152,9 +152,14 @@ public:
                 openTalk({"おばば「おや、だいじょうぶかい？\nちびがみは やすませておいたよ。」",
                           "おばば「むりは しないように\nするんだよ。」"});
                 break;
+            case FieldEvent::LegendsBack:
+                openTalk({"とおくで ふしぎな こえが した…", "たおした でんせつの ちびがみが\nもとの ばしょに もどってきた！"});
+                break;
+            case FieldEvent::TowerWonLegends:
             case FieldEvent::TowerWon: {
                 const int f = g_.towerFloor;
                 Lines l = {"{N}は " + std::to_string(f) + "かいを とっぱ した！"};
+                if (ev == FieldEvent::TowerWonLegends) l.push_back("たおした でんせつの ちびがみが\nもとの ばしょに もどってきた！");
                 if (f % kTowerRest == 0) {
                     const TowerPrize p = towerPrize(f);
                     g_.item(p.item) = std::min(kItemMax, g_.item(p.item) + p.count);
@@ -2485,7 +2490,7 @@ private:
     Action pendingAction_ = Action::None;
     int pendingLegend_ = -1;
     bool legendHere(const LegendDef& L) const {
-        return !g_.beat(L.bit) && (!L.show || L.show(g_));
+        return !legendGone(g_, L.bit) && (!L.show || L.show(g_));
     }
     bool askedLast_ = false;
     BattleSetup pendingBattle_;

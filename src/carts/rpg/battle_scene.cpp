@@ -1117,6 +1117,7 @@ private:
             if (won) {
                 g.towerFloor = setup_.tower;
                 g.towerBest = std::max(g.towerBest, setup_.tower);
+                if (reviveLegends(g) > 0) ev = FieldEvent::TowerWonLegends;
             } else {
                 g.healParty();
             }
@@ -1129,7 +1130,7 @@ private:
             ev = FieldEvent::Blackout;
         }
         if (setup_.legendBit >= 0 && (result_ == Result::Won || result_ == Result::Caught))
-            g.beaten.set(static_cast<size_t>(setup_.legendBit));
+            legendBeaten(g, setup_.legendBit);
         // レベルが あがって しんかできる ちびがみ (まけて やしろに もどる ときは しない)
         std::vector<int> evo;
         if (ev != FieldEvent::Blackout && ev != FieldEvent::TowerLost)
