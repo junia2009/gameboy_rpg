@@ -74,6 +74,9 @@ struct Book {
                 if (version >= 4) i >> b.lost >> b.back >> b.nightsTalk;
             }
         }
+        for (int* v : {&b.nights, &b.coins, &b.best, &b.wins}) *v = std::clamp(*v, 0, 100000000);
+        for (int& v : b.count) v = std::clamp(v, 0, 1000000);
+        b.ending = std::clamp(b.ending, 0, 1), b.story = std::clamp(b.story, 0, 10);
         *this = !i.fail() && version >= 1 && version <= 4 ? b : Book{};
     }
 };

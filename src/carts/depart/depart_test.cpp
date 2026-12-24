@@ -297,6 +297,18 @@ void rules(test::Context& ctx) {
             for (int i = 0; i < 40; ++i) Bot::act(g), Bot::act(h);
             check(h.encode() == g.encode(), "save keeps future");
             Game k;
+            {  // こわれた すうじは ありえる はんいに おさまる
+                Game bad = g, b;
+                for (int& p : bad.perks) p = 2147483647;
+                bad.perks[Cheer] = -1, bad.level = bad.might = bad.maxHp = bad.exp = 2147483647;
+                bad.foes.clear();
+                Foe m;
+                m.kind = Melon, m.hp = 50, m.state = m.alert = 1, m.x = bad.x, m.y = bad.y, m.loot.plus = 100000000;
+                bad.foes.push_back(m);
+                bad.danger.push_back({2147483647, 5, 1, 1});
+                check(b.decode(bad.encode()) && b.perks[Cheer] == 0 && b.perks[Echo] == 1 && b.level == 999 && b.maxHp == 99999 && b.foes[0].loot.plus == 3, "broken numbers are tamed");
+                for (auto& d : b.danger) check(Game::in(d.x, d.y), "danger on the map");
+            }
             for (size_t n = 0; n < text.size(); n += 97) check(!k.decode(text.substr(0, n)), "truncated save");
         } else {
             ctx.fail("save scenario died");

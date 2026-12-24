@@ -970,7 +970,7 @@ std::vector<Chibi> deserializeParty(const std::string& s, size_t max) {
             Chibi c;
             c.species = static_cast<SpeciesId>(v[0]);
             c.level = v[1];
-            c.exp = v[2];
+            c.exp = std::clamp(v[2], 0, 100000000);
             c.kira = v[9] == 1;
             if (n >= 13) {
                 c.bond = std::clamp(v[10], 0, 255);
@@ -979,7 +979,8 @@ std::vector<Chibi> deserializeParty(const std::string& s, size_t max) {
                 c.nick = nick.size() <= 20 ? nick : std::string();
             } else {  // まえからの なかま: もう すこし なかよし。せいかくは その こ らしく きまる
                 c.bond = 60;
-                c.nature = (v[0] * 7 + v[2] + v[4] * 3 + v[5]) % kNatureCount;
+                const auto u = [&](int k) { return static_cast<uint32_t>(std::max(0, v[k])); };
+                c.nature = static_cast<int>((u(0) * 7 + u(2) + u(4) * 3 + u(5)) % kNatureCount);
             }
             for (int k = 0; k < 4; ++k) {
                 const int m = v[4 + k];

@@ -84,6 +84,11 @@ void checkSpecies(Context& ctx) {
         if (!b.deserialize(a.serialize()) || b.box.size() != 2 || b.box[1].species != SpeciesId::Narukami ||
             b.box[1].level != 44)
             ctx.fail("box save roundtrip");
+        // こわれた セーブ: ちずの そと・マイナスの けいけんち
+        a.x = -2147483647 - 1;
+        if (!b.deserialize(a.serialize()) || b.x != -1 || b.y != -1) ctx.fail("position outside the map");
+        const auto old = deserializeParty("0.10.-1000.20.1.2.0.0", 6);
+        if (old.size() != 1 || old[0].nature < 0 || old[0].nature >= kNatureCount || old[0].exp < 0) ctx.fail("old save with broken exp");
     }
     // あいしょう: ひ → き → みず → ひ
     if (effectiveness(Type::Fire, Type::Grass) != 200 || effectiveness(Type::Grass, Type::Water) != 200 ||

@@ -93,11 +93,13 @@ public:
 
     // むかしの セーブの ばしょに たてものや つづらが できていたら、いちばん ちかい あいた マスへ
     void unstick() {
-        if (map_->indoor || !blocked(g_.x, g_.y, &player_)) return;
-        int best = 1 << 20, bx = g_.x, by = g_.y;
+        const bool outside = g_.x < 0 || g_.y < 0 || g_.x >= map_->w() || g_.y >= map_->h();
+        if (!outside && (map_->indoor || !blocked(g_.x, g_.y, &player_))) return;
+        const int fx = outside ? map_->w() / 2 : g_.x, fy = outside ? map_->h() / 2 : g_.y;
+        int best = 1 << 20, bx = fx, by = fy;
         for (int y = 0; y < map_->h(); ++y)
             for (int x = 0; x < map_->w(); ++x) {
-                const int d = std::abs(x - g_.x) + std::abs(y - g_.y);
+                const int d = std::abs(x - fx) + std::abs(y - fy);
                 if (d < best && !blocked(x, y, &player_) && !buildingAt(x, y)) {
                     best = d;
                     bx = x;

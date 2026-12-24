@@ -408,6 +408,8 @@
     window.focus();
   }
   window.addEventListener('message', (e) => {
+    // こうりゃくぼんの iframe からの あいずだけ うけとる
+    if (!guideEl || e.source !== guideEl.querySelector('iframe').contentWindow) return;
     if (e.data && e.data.type === 'uriboy-guide-close') closeGuide();
   });
   const guideOpen = () => guideEl && !guideEl.classList.contains('hidden');

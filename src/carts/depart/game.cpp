@@ -1442,6 +1442,52 @@ std::string Game::encode() const {
     copy.archive(w);
     return "4 " + w.o.str();
 }
+// こわれた セーブでも とまらないように する。ふつうに あそんで でる すうじは かわらない
+void Game::tidy() {
+    constexpr int kMany = 100000000, kStat = 99999;
+    const auto fit = [](int lo, int hi, std::initializer_list<int*> v) { for (int* n : v) *n = std::clamp(*n, lo, hi); };
+    const auto goods = [&](Item& i) { fit(0, kStat, {&i.plus}); };
+    fit(0, kMany, {&turns, &floorTurns, &coins, &kills, &exp});
+    fit(0, 999, {&level});
+    fit(0, kStat, {&might});
+    fit(1, kStat, {&maxHp});
+    hp = std::min(hp, maxHp);
+    fit(0, 1, {&dark, &gutsUsed});
+    fit(0, 99, {&cart, &luck, &giant, &held, &hidden, &pending});
+    fit(0, 1000, {&sleepy, &regen});
+    fit(0, EventCount - 1, {&event});
+    fit(0, 3, {&kid});
+    fit(-1, kMap - 1, {&kidX, &kidY, &shopX, &shopY});
+    fit(-1, static_cast<int>(rooms.size()) - 1, {&saleRoom});
+    for (int& p : perks) fit(0, 1, {&p});
+    for (auto* v : {&party, &waiting})
+        for (auto& f : *v) {
+            fit(0, 1, {&f.shiny, &f.tired, &f.guest});
+            fit(0, kStat, {&f.hp});
+            fit(0, 999, {&f.charge});
+            if (f.x < 0) f.x = f.y = f.ox = f.oy = -1;
+        }
+    for (auto* v : {&bag, &stock})
+        for (auto& i : *v) goods(i);
+    for (auto& r : rooms) {
+        fit(0, kMap - 1, {&r.x, &r.y});
+        fit(1, kMap - r.x, {&r.w});
+        fit(1, kMap - r.y, {&r.h});
+    }
+    std::erase_if(drops, [](auto& d) { return !in(d.x, d.y); });
+    for (auto& d : drops) goods(d.item);
+    std::erase_if(danger, [](auto& d) { return !in(d.x, d.y); });
+    for (auto& d : danger) fit(0, 99, {&d.fuse}), fit(0, kStat, {&d.power});
+    for (auto& f : foes) {
+        fit(0, kStat, {&f.hp});
+        fit(0, 999, {&f.stun});
+        fit(Awake, Dance, {&f.how});
+        fit(0, kMany, {&f.state});
+        fit(0, 1, {&f.alert, &f.shiny});
+        goods(f.loot);
+        if (f.kind == Melon && f.state) fit(0, 3, {&f.loot.plus});  // ころがる むき
+    }
+}
 bool Game::decode(const std::string& text) {
     if (text.compare(0, 2, "4 ") != 0) return false;
     Game g;
@@ -1459,6 +1505,7 @@ bool Game::decode(const std::string& text) {
         ok = ok && g.tile[k] <= Left && (g.room[k] == kHall || g.room[k] < g.rooms.size());
     }
     if (!ok) return false;
+    g.tidy();
     g.ox = g.x, g.oy = g.y;
     *this = g;
     return true;

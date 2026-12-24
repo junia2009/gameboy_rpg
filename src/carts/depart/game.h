@@ -237,6 +237,7 @@ private:
     std::vector<Foe*> seen();
     void push(Foe& f, int dir, int n);
     template <class A> void archive(A& a);
+    void tidy();  // よみこんだ すうじを ありえる はんいに おさめる
 };
 
 }  // namespace uri::depart

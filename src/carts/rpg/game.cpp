@@ -112,6 +112,7 @@ bool GameState::deserialize(const std::string& s) {
     map = static_cast<MapId>(m);
     x = std::atoi(kv["x"].c_str());
     y = std::atoi(kv["y"].c_str());
+    if (const MapDef& md = mapDef(map); x < 0 || y < 0 || x >= md.w() || y >= md.h()) x = y = -1;  // ちずの そと: フィールドが まんなかの ちかくへ もどす
     dir = static_cast<Dir>(std::atoi(kv["d"].c_str()) & 3);
     flags = static_cast<uint32_t>(std::strtoul(kv["f"].c_str(), nullptr, 10));
     playFrames = static_cast<uint32_t>(std::strtoul(kv["t"].c_str(), nullptr, 10));
