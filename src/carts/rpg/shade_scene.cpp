@@ -930,7 +930,7 @@ public:
             c.audio().playMusic(&music::shade());
             listChoices();
             // いちばん あたらしい ばしょに カーソルを あわせる
-            const int want = g_.beat(kDawnBit) ? 0 : g_.beat(kTowerBit) ? 3 : g_.beat(kTowerTopBit) ? 4 : g_.beat(kShadowBit) ? 2 : g_.beat(kCityStageBit) ? 5 : 1;
+            const int want = g_.beat(kDawnBit) ? 6 : g_.beat(kTowerBit) ? 3 : g_.beat(kTowerTopBit) ? 4 : g_.beat(kShadowBit) ? 2 : g_.beat(kCityStageBit) ? 5 : 1;
             for (size_t i = 0; i < choices_.size(); ++i)
                 if (choices_[i].to == want) select_ = static_cast<int>(i);
             return;
@@ -1129,6 +1129,7 @@ private:
         if (g_.beat(kTowerTopBit)) choices_.push_back({"とうの てっぺん", 4, -1});
         if (g_.beat(kTowerBit)) choices_.push_back({"かえりみち", 3, -1});
         if (g_.beat(kCityStageBit)) choices_.push_back({"じぶんの かげと しょうぶ", 5, -1});
+        if (g_.beat(kDawnBit)) choices_.insert(choices_.begin(), {"みやこを あるく", 6, -1});
         choices_.push_back({"むらへ もどる", -1, -1});
     }
     void choose(Console& c, Input& in) {
@@ -1140,19 +1141,27 @@ private:
         c.audio().play(to < 0 ? uri::sfx::cancel() : uri::sfx::confirm());
         if (to < 0) phase_ = Phase::Leave;
         else if (to == 5) { phase_ = Phase::Fight; stage_ = 1; }
+        else if (to == 6) {
+            g_.map = MapId::Olyun;
+            g_.x = 12;
+            g_.y = 19;
+            g_.dir = Dir::Down;
+            c.goTo(makeField(g_, true), 3);
+            g_live = nullptr;
+        }
         else if (to == 4) { begin(c, 2); toTop(); }
         else begin(c, to);
     }
     void drawSelect(Screen& s) const {
         const int n = static_cast<int>(choices_.size());
-        ui::window(s, 22, 50, 196, 30 + n * 26);
+        ui::window(s, 22, 42, 196, 26 + n * 26);
         for (int i = 0; i < n; ++i) {
             const Choice& o = choices_[static_cast<size_t>(i)];
-            const int y = 68 + i * 26;
+            const int y = 58 + i * 26;
             s.text(52, y, o.name, ui::kText, ui::kTextShadow);
             for (int k = 0; k < 3 && o.shards >= 0; ++k) shard(s, 160 + k * 16, y - 4, static_cast<int>(t_), g_.beat(o.shards + k));
         }
-        ui::cursor(s, 38, 68 + select_ * 26, t_);
+        ui::cursor(s, 38, 58 + select_ * 26, t_);
         if (fade_ > 0) s.blendRect(0, 0, kScreenW, kScreenH, hex(0x180C30), std::min(16, fade_));
     }
     // とうの てっぺんの おう

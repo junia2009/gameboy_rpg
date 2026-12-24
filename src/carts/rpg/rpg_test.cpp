@@ -12,6 +12,7 @@
 #include "music.h"
 #include "battle.h"
 #include "scenes.h"
+#include "musubi.h"
 #include "shade.h"
 #include "ui.h"
 #include "world.h"
@@ -200,6 +201,10 @@ void checkReach(Context& ctx) {
         for (const auto& d : doors) {
             if (!seen[static_cast<size_t>(d.second * W + d.first)]) q.push_back(d);
             seen[static_cast<size_t>(d.second * W + d.first)] = 1;
+        }
+        if (mi == static_cast<int>(MapId::Olyun)) {  // もんの まえから はじまる
+            seen[static_cast<size_t>(19 * W + 12)] = 1;
+            q.push_back({12, 19});
         }
         for (size_t i = 0; i < q.size(); ++i)
             for (int k = 0; k < 4; ++k) {
@@ -2328,14 +2333,172 @@ void shade(Context& ctx) {
     if (shadeLive()) ctx.fail("pause menu did not leave");
 }
 
+// むすびの まき: ぜんぶの いとむすびが とける、くみあわせ、おまつりの おしまいまで
+void musubiTest(Context& ctx) {
+    for (int no = 0; no < static_cast<int>(threadDefs().size()); ++no) {
+        ThreadBoard h(no);
+        for (int k = 0; k < h.colors(); ++k) h.help();
+        if (!h.solved()) ctx.fail("thread puzzle has no answer: " + std::to_string(no));
+        // じぶんで ひいても とける
+        ThreadBoard b(no);
+        for (int k = 0; k < h.colors(); ++k) {
+            const auto& w = h.path(k);
+            while (b.x != w[0] % b.n()) b.move(b.x < w[0] % b.n() ? 1 : -1, 0);
+            while (b.y != w[0] / b.n()) b.move(0, b.y < w[0] / b.n() ? 1 : -1);
+            b.grab();
+            for (size_t i = 1; i < w.size(); ++i)
+                if (!b.move(w[i] % b.n() - b.x, w[i] / b.n() - b.y)) ctx.fail("thread blocked");
+        }
+        if (!b.solved()) ctx.fail("thread puzzle by hand: " + std::to_string(no));
+    }
+    {  // いとは ほかの たまを こえない・よこぎると きれる・もどせる
+        ThreadBoard b(3);  // 2つの ちがう たまが となりあう ところを さがす
+        int at = -1;
+        for (int i = 0; i + 1 < b.n() * b.n() && at < 0; ++i)
+            if ((i + 1) % b.n() && b.bead(i) >= 0 && b.bead(i + 1) >= 0 && b.bead(i) != b.bead(i + 1)) at = i;
+        if (at < 0) ctx.fail("no neighbouring beads to test");
+        b.x = at % b.n();
+        b.y = at / b.n();
+        b.grab();
+        if (b.holding() != b.bead(at)) ctx.fail("bead not held");
+        if (b.move(1, 0)) ctx.fail("thread went through another bead");
+        b.erase();
+        if (b.filled() || b.holding() >= 0) ctx.fail("erase");
+    }
+    for (const auto& l : musubiTexts()) {
+        std::string_view v = l;
+        int n = 0;
+        while (!v.empty()) {
+            const size_t e = v.find('\n');
+            if (Screen::textWidth(expandName(v.substr(0, e), "ウリウリウ")) > 206) ctx.fail("musubi line too wide: " + l);
+            ++n;
+            if (e == std::string_view::npos) break;
+            v.remove_prefix(e + 1);
+        }
+        if (n > 2) ctx.fail("musubi page too long: " + l);
+    }
+    if (!ctx.bootCart("やおよろず")) return;
+    GameState g = shadeState({kZenosBit, kTowerBit, kDawnBit});
+    auto go = [&](MapId m, int x, int y, Dir d, const char* shot) {
+        g.map = m;
+        g.x = x;
+        g.y = y;
+        g.dir = d;
+        ctx.console.goTo(makeField(g, false), 1);
+        ctx.play({{0, 0, 50, shot}});
+    };
+    auto reload = [&](const char* key) {
+        const auto it = ctx.storage.find(key);
+        GameState b;
+        if (it == ctx.storage.end() || !b.deserialize(it->second)) ctx.fail("musubi: no save");
+        else g = b;
+    };
+    // もんの まえから はじまり、みやこの まちへ はいって もどる
+    go(MapId::Town, 14, 22, Dir::Up, "m0_yura");
+    for (int i = 0; i < 9; ++i) ctx.play({{kA, 2, 110, i == 2 ? "m0_talk" : nullptr}});
+    ctx.play({{kRight, 34, 10, nullptr}, {kUp, 3, 10, nullptr}});
+    for (int i = 0; i < 14 && !shadeLive(); ++i) ctx.play({{kA, 2, 50, nullptr}});
+    if (!shadeLive()) ctx.fail("gate did not open");
+    ctx.play({{0, 0, 40, "m1_menu"}, {kA, 2, 90, "m1_city"}, {kUp, 3, 10, nullptr}, {kA, 2, 60, nullptr}, {kA, 2, 60, nullptr}, {kA, 2, 100, "m1_back"}});
+    reload(kAutoKey);
+    if (g.map != MapId::Town || !musubiOn(g)) ctx.fail("city round trip: map " + std::to_string(static_cast<int>(g.map)));
+    // みやこの なかを みる
+    const MapDef& city = mapDef(MapId::Olyun);
+    int talked = 0;
+    for (const auto& n : city.npcs)
+        for (int i = 0; i < kPairs; ++i)
+            if (n.look == pairDef(i).lookB && !n.wander) {
+                const Talk a = n.talk(g);
+                if (!heardB(g, i) || a.action != Action::Got) ctx.fail("wish not heard");
+                ++talked;
+            }
+    if (talked != kPairs) ctx.fail("city people");
+    g.musubi &= ~0xFF00u;
+    go(MapId::Olyun, 12, 13, Dir::Up, "m2_fountain");
+    go(MapId::Olyun, 20, 9, Dir::Up, "m2_taro");
+    ctx.play({{kA, 2, 90, "m2_talk"}});
+    go(MapId::Olyun, 6, 12, Dir::Left, "m2_west");
+    go(MapId::Olyun, 19, 19, Dir::Up, "m2_south");
+    // むらの ぬしに きく (いちどめは ねがい、つぎは いつもの はなし)
+    for (int i = 0; i < kPairs; ++i) {
+        if (musubiLeaderTalk(g, pairDef(i).trainer).lines.empty() || !heardA(g, i)) ctx.fail("leader wish");
+        if (!musubiLeaderTalk(g, pairDef(i).trainer).lines.empty()) ctx.fail("leader wish twice");
+        g.musubi |= 1u << (8 + i);
+    }
+    {
+        GameState b;
+        if (!b.deserialize(g.serialize()) || b.musubi != g.musubi) ctx.fail("musubi save");
+    }
+    // えんむすびちょう
+    const int* order = musubiOrderB();
+    ctx.console.goTo(makeMusubi(g, false), 1);
+    ctx.play({{0, 0, 40, "m3_book"}, {kA, 2, 20, nullptr}, {kA, 2, 60, "m3_wrong"}, {kA, 2, 30, nullptr}, {kB, 2, 20, nullptr}});
+    auto phase = [&] { return musubiProbe().phase; };
+    auto solveNow = [&](const std::string& shot) {
+        for (int k = 0; k < 12 && (phase() == 1 || phase() == 11); ++k) {
+            ctx.play({{kStart, 2, 6, nullptr}, {kDown, 2, 6, nullptr}, {kA, 2, 6, (shot + std::to_string(k)).c_str()}});
+            if (musubiProbe().board->solved()) ctx.play({{0, 0, 80, nullptr}});
+        }
+    };
+    for (int i = 0; i < kPairs; ++i) {
+        for (int k = 0; k < 20 && musubiProbe().left != i; ++k) ctx.play({{kDown, 2, 6, nullptr}});
+        ctx.play({{kA, 2, 10, nullptr}});
+        for (int k = 0; k < 20 && musubiProbe().right != i; ++k) ctx.play({{kDown, 2, 6, nullptr}});
+        ctx.play({{kA, 2, 30, ("m4_thread" + std::to_string(i)).c_str()}});
+        if (phase() != 1) { ctx.fail("pair did not open the puzzle " + std::to_string(i)); return; }
+        solveNow("m4_s" + std::to_string(i) + "_");
+        if (phase() != 2) { ctx.fail("no meeting scene " + std::to_string(i)); return; }
+        ctx.play({{0, 0, 90, ("m5_tale" + std::to_string(i)).c_str()}});
+        for (int k = 0; k < 16 && phase() == 2; ++k) ctx.play({{kA, 2, 40, nullptr}});
+        if (i == 3) ctx.play({{0, 0, 10, "m5_book"}});
+    }
+    ctx.play({{0, 0, 80, "m6_field"}});
+    reload(kAutoKey);
+    if (tiedCount(g) != kPairs || order[0] < 0) ctx.fail("not all tied: " + std::to_string(tiedCount(g)));
+    g.opt.autosave = 1;
+    go(MapId::Olyun, 11, 14, Dir::Down, "m6_city");
+    go(MapId::Town, 18, 9, Dir::Up, "m6_stalls");
+    // おまつり
+    go(MapId::Town, 14, 22, Dir::Up, "m7_town");
+    for (int i = 0; i < 4 && phase() < 10; ++i) ctx.play({{kA, 2, 60, nullptr}});
+    ctx.play({{0, 0, 60, "m7_party"}});
+    if (phase() != 10) { ctx.fail("the festival did not start"); return; }
+    for (int i = 0; i < 24 && phase() == 10; ++i) ctx.play({{kA, 2, 50, i == 5 ? "m7_rumble" : nullptr}});
+    ctx.play({{0, 0, 20, "m8_big"}});
+    solveNow("m8_s");
+    ctx.play({{0, 0, 60, "m9_rope"}});
+    for (int i = 0; i < 24 && phase() == 12; ++i) ctx.play({{kA, 2, 60, nullptr}});
+    if (phase() != 13) { ctx.fail("no tug"); return; }
+    ctx.play({{kA, 2, 3, "m9_early"}, {0, 0, 150, nullptr}});
+    if (phase() != 13) ctx.fail("the tug must not be lost");
+    for (int i = 0; i < 4000 && phase() == 13; ++i) {
+        if (std::abs(musubiProbe().ring) <= 4) ctx.play({{kA, 1, 8, musubiProbe().tug == 5 ? "m9_pull" : nullptr}});
+        else ctx.play({{0, 0, 1, nullptr}});
+    }
+    ctx.play({{0, 0, 60, "n0_stop"}});
+    for (int i = 0; i < 30 && phase() == 14; ++i) ctx.play({{kA, 2, 60, nullptr}});
+    if (phase() != 15) ctx.fail("no credits");
+    ctx.play({{0, 0, 400, "n1_roll"}, {kA, 700, 160, "n2_end"}, {kA, 2, 100, "n3_field"}});
+    reload(kSaveKey);
+    if (!musubiDone(g)) ctx.fail("the festival is not saved");
+    // いとむすび あそび
+    ctx.console.goTo(makeMusubi(g, true), 1);
+    ctx.play({{0, 0, 40, "n4_list"}, {kDown, 2, 10, nullptr}, {kDown, 2, 10, nullptr}, {kA, 2, 30, "n4_play"}});
+    solveNow("n4_s");
+    ctx.play({{0, 0, 100, "n5_prize"}, {kA, 2, 30, nullptr}, {kB, 2, 60, nullptr}});
+    reload(kAutoKey);
+    if (!((g.threads >> 10) & 1u)) ctx.fail("free thread puzzle is not saved");
+}
+
 }  // namespace
 
-// ながいので 11に わけて、べつべつに (いっしょに) はしらせられるように している
+// ながいので 12に わけて、べつべつに (いっしょに) はしらせられるように している
 URI_CART_TEST("rpg", run);
 URI_CART_TEST("rpg8", shade);
 URI_CART_TEST("rpg9", city);
 URI_CART_TEST("rpg10", tower);
 URI_CART_TEST("rpg11", dawn);
+URI_CART_TEST("rpg12", musubiTest);
 URI_CART_TEST("rpg2", runForest);
 URI_CART_TEST("rpg7", [](Context& ctx) {
     if (ctx.bootCart("やおよろず")) comfort(ctx);

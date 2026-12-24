@@ -12,6 +12,7 @@
 #include "extras.h"
 #include "music.h"
 #include "name_entry.h"
+#include "musubi.h"
 #include "scenes.h"
 #include "shade.h"
 #include "ui.h"
@@ -133,6 +134,9 @@ public:
             case FieldEvent::ShadowLost:
             case FieldEvent::ZenosWon:
             case FieldEvent::ZenosLost: return;
+            case FieldEvent::MusubiDone:
+                openTalk({"『ひかり』『かげ』『むすび』\n3つの まきが ひとつに なった！", "ふたつの くにの もんは\nこれからも ずっと ひらいて いる。", "ユラに はなしかけると\n『いとむすび』で あそべるよ。"});
+                return;
             case FieldEvent::DawnDone:
                 openTalk({"かげの まきを さいごまで\nよみおわった！", "もんの まえに ユラと\nめずらしい おきゃくさんが いるよ。"});
                 return;
@@ -289,6 +293,7 @@ public:
                     if (p.kind == PropKind::Sign) drawSign(s, p.x * kTile - camX, p.y * kTile - camY);
                     else if (p.kind == PropKind::Stall) drawStall(s, p.x * kTile - camX, p.y * kTile - camY);
                     else if (p.kind == PropKind::Hokora) drawHokora(s, p.x * kTile - camX, p.y * kTile - camY);
+                    else if (p.kind == PropKind::Lantern) drawPoleLantern(s, p.x * kTile - camX, p.y * kTile - camY, frame_);
                     else if (p.kind == PropKind::Gate) drawShadeGate(s, p.x * kTile - camX, p.y * kTile - camY, frame_);
                     else if (p.kind == PropKind::Treasure) drawTreasure(s, p.x * kTile - camX, p.y * kTile - camY, g_.beat(kTreasureBit + p.treasure));
                     else drawMailbox(s, p.x * kTile - camX, p.y * kTile - camY);
@@ -332,14 +337,14 @@ public:
                         if (k != b.doorCol && k % 2 != b.doorCol % 2) lights.push_back({(b.x + k) * kTile + 8 - camX, by - 11, 16, 9});
                 }
                 for (const auto& p : map_->props)
-                    if (p.kind == PropKind::Stall || p.kind == PropKind::Hokora)
+                    if ((p.kind == PropKind::Stall || p.kind == PropKind::Hokora || p.kind == PropKind::Lantern) && (!p.show || p.show(g_)))
                         lights.push_back({p.x * kTile + 8 - camX, p.y * kTile + 4 - camY, 34, 8});
                 for (const auto& L : map_->legends)
                     if (legendHere(L)) lights.push_back({L.x * kTile + 8 - camX, L.y * kTile - camY, 36, 8});
                 lights.push_back({player_.px() + 8 - camX, player_.py() + 6 - camY, 40, 4});  // ちょうちん
             }
             drawTod(s, g_.tod, lights, 0, 0, kScreenW, kScreenH);
-            if (g_.tod == Tod::Night && g_.map != MapId::Shirayuki && g_.map != MapId::Yukimi && g_.map != MapId::FireMt)
+            if (g_.tod == Tod::Night && g_.map != MapId::Shirayuki && g_.map != MapId::Yukimi && g_.map != MapId::FireMt && g_.map != MapId::Olyun)
                 drawFireflies(s, camX, camY, frame_);
         }
 
@@ -738,6 +743,7 @@ private:
                 c.audio().play(sfx::talk());
                 if (n.def->trainer >= 0) {
                     if (!g_.partyAlive() && !g_.beat(n.def->trainer)) openTalk({"ちびがみが げんきに なったら\nまた おいで！"});
+                    else if (Talk w = g_.beat(n.def->trainer) ? musubiLeaderTalk(g_, n.def->trainer) : Talk{}; !w.lines.empty()) openTalkWithAction(w);
                     else beginTrainerTalk(n);
                 } else {
                     openTalkWithAction(n.def->talk(g_));
@@ -990,6 +996,13 @@ private:
             case Action::Shade:
                 c.audio().stopMusic();
                 c.goTo(makeShade(g_), 3);
+                break;
+            case Action::OlyunBack: startWarp(c, MapId::Town, 16, 22, Dir::Down, false); break;
+            case Action::Musubi: c.goTo(makeMusubi(g_, false), 3); break;
+            case Action::ThreadPlay: c.goTo(makeMusubi(g_, true), 3); break;
+            case Action::Matsuri:
+                c.audio().stopMusic();
+                c.goTo(makeMatsuri(g_), 3);
                 break;
             case Action::Ending:
                 c.audio().stopMusic();

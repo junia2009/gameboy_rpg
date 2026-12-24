@@ -652,6 +652,19 @@ def city_pages():
     page("dawn3", head(None, "かえりみち", "かげの まき 3") + '<div class="shgrid"><div class="shcard" style="grid-column:1/-1"><img src="img/shade/12.png" alt="かえりみち"></div></div>'
          f'<div class="tips"><b>ふりかえらずに はしれ！</b><ul>{li(C.DAWN_HOME)}</ul></div>', "data", None, "かえりみち")
 
+    mi = next(k for k, m in enumerate(D["maps"]) if m["name"] == "オリュンの みやこ")
+    page("musubi", head(None, "むすびの まき", "かげの まきの つづき") + f'<p class="lead small">{C.MUSUBI_STORY}</p>'
+         f'<div class="shgrid"><div class="shcard" style="grid-column:1/-1"><img src="img/maps/{mi}.png" alt="オリュンの まち" style="width:66%;margin:0 auto;display:block"><b>あるける ように なった オリュンの みやこ</b></div></div>'
+         f'<div class="tips"><b>すすめかた</b><ul>{li(C.MUSUBI_HOW)}</ul></div>', "data", None, "むすびの まき")
+    page("musubi2", head(None, "だれと だれ？", "むすびの まき (こたえ)") +
+         '<table class="moves"><tr><th>むらの ひと</th><th>みやこの ひと</th><th>ふたりの ねがい</th></tr>' +
+         "".join(f"<tr><td>{a}<br><small>{w}</small></td><td>{b}</td><td>{x}</td></tr>" for a, w, b, x in C.MUSUBI_PAIRS) + "</table>", "data", None, "だれと だれ？")
+    page("musubi3", head(None, "いとむすび", "むすびの まき") + '<div class="shgrid" style="grid-template-columns:repeat(3,1fr)">' +
+         "".join(f'<div class="shcard"><img src="img/shade/{13 + k}.png" alt="{n}"><b>{n}</b></div>' for k, n in enumerate(("もんだい", "とちゅう", "こたえ"))) + '</div>'
+         f'<div class="tips"><b>きまり</b><ul>{li(C.MUSUBI_RULE)}</ul></div><div class="tips"><b>コツ</b><ul>{li(C.MUSUBI_TIPS)}</ul></div>', "data", None, "いとむすび")
+    page("musubi4", head(None, "ふたつの くにの おまつり", "むすびの まき") +
+         f'<div class="tips"><b>むらが にぎやかに なる</b><ul>{li(C.MUSUBI_TOWN)}</ul></div><div class="tips"><b>おまつりの よる</b><ul>{li(C.MUSUBI_FEST)}</ul></div>', "data", None, "おまつり")
+
 
 def where_found():
     w = {}
@@ -727,7 +740,7 @@ def toc_html():
     for ci, ch in enumerate(C.CHAPTERS):
         items.append(row(f"だい{ci + 1}しょう　{html.escape(ch['title'])}", f"ch{ci + 1}", "chap"))
     items += [row("でんせつの ちびがみ", "legends", "chap"), row("おねがいごと", "quests", "chap"),
-              row("さいせん", "rematch"), row("ためしの とう", "tower"), row("かげの まき", "shade", "chap"), row("ちびがみ ずかん", "zukan", "chap"), row("わざ いちらん", "moves")]
+              row("さいせん", "rematch"), row("ためしの とう", "tower"), row("かげの まき", "shade", "chap"), row("むすびの まき", "musubi", "chap"), row("ちびがみ ずかん", "zukan", "chap"), row("わざ いちらん", "moves")]
     return head(None, "もくじ") + '<ul class="toc">' + "".join(items) + "</ul>"
 
 

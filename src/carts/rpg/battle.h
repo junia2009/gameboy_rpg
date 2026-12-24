@@ -12,7 +12,7 @@
 namespace uri::rpg {
 
 // バトルのあと フィールドで おこること
-enum class FieldEvent : int { None = 0, RivalWon, RivalLost, Blackout, TowerWon, TowerLost, ShadeWon, CityWon, ShadowWon, ShadowLost, ZenosWon, ZenosLost, DawnDone };
+enum class FieldEvent : int { None = 0, RivalWon, RivalLost, Blackout, TowerWon, TowerLost, ShadeWon, CityWon, ShadowWon, ShadowLost, ZenosWon, ZenosLost, DawnDone, MusubiDone };
 
 // しょうぶの しゅるい: きょくと はじまりの えんしゅつが かわる
 enum class BattleKind : int { Wild = 0, Trainer, Rival, Magatsu, Boss, Legend, Last };

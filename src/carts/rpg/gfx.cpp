@@ -427,6 +427,30 @@ Pal personPal(Look look) {
             skin = hex(0xE8C0A0); skinS = hex(0xC09878); hat = hex(0xF0C040); band = hex(0xD03050); hair = hex(0xF0F0F8);
             shirt = hex(0x3858B0); shirtS = hex(0x284080); pants = hex(0xF0C040); pantsS = hex(0xC89028); shoes = hex(0x282048);
             break;
+        case Look::Perio:
+            hair = hex(0x503020); band = hex(0xF0C040); shirt = hex(0xF8F8F8); shirtS = hex(0xC8C8D8); pants = hex(0xC04838); pantsS = hex(0x903028); shoes = hex(0xB88040);
+            break;
+        case Look::Dais:
+            hair = hex(0x383030); band = hex(0xF0C040); shirt = hex(0xB07840); shirtS = hex(0x805428); pants = hex(0x584030); pantsS = hex(0x403020); shoes = hex(0xB88040);
+            break;
+        case Look::Meria:
+            hair = hex(0xC05828); band = hex(0xF0C040); shirt = hex(0xF878A0); shirtS = hex(0xD05078); pants = hex(0xF8E8F0); pantsS = hex(0xD8B8C8); shoes = hex(0xB88040);
+            break;
+        case Look::Risa:
+            hair = hex(0xE8C060); band = hex(0xF0C040); shirt = hex(0xA878E0); shirtS = hex(0x8050B8); pants = hex(0xF8F0F8); pantsS = hex(0xD0C0E0); shoes = hex(0xB88040);
+            break;
+        case Look::Hippo:
+            hair = hex(0x805030); band = hex(0xF0C040); shirt = hex(0x78A8E0); shirtS = hex(0x5080B8); pants = hex(0xF0E8D8); pantsS = hex(0xC8B8A0); shoes = hex(0xB88040);
+            break;
+        case Look::Agro:
+            hair = hex(0x406030); band = hex(0xF0C040); shirt = hex(0x88B848); shirtS = hex(0x608830); pants = hex(0xE8D8B0); pantsS = hex(0xC0A880); shoes = hex(0xB88040);
+            break;
+        case Look::Astra:
+            hair = hex(0x283060); band = hex(0xF0C040); shirt = hex(0x384890); shirtS = hex(0x283468); pants = hex(0xC8D0F0); pantsS = hex(0x98A0D0); shoes = hex(0xB88040);
+            break;
+        case Look::Lyra:
+            hair = hex(0x282838); band = hex(0xF0C040); shirt = hex(0xF8D868); shirtS = hex(0xD0A838); pants = hex(0xF8F8F0); pantsS = hex(0xD8D0C0); shoes = hex(0xB88040);
+            break;
         case Look::Count: break;
     }
     return {kClear, out, skin, skinS, hair, hat, band, shirt, shirtS, pants, pantsS, kClear, shoes, kClear, kClear, kClear};
@@ -448,6 +472,7 @@ const std::array<std::array<Sprite, 6>, static_cast<size_t>(Look::Count)>& perso
                 down = &kHatDown; up = &kHatUp; side = &kHatSide;
             }
             if (look == Look::Zenos) { down = &kCrownDown; up = &kCrownUp; side = &kCrownSide; }
+            if (look == Look::Meria || look == Look::Risa || look == Look::Lyra || look == Look::Astra) { down = &kLongDown; up = &kLongUp; side = &kLongSide; }
             if (look == Look::Yura) { down = &kLongDown; up = &kLongUp; side = &kLongSide; }
             if (look == Look::Obaba) { down = &kBunDown; up = &kBunUp; side = &kBunSide; }
             auto& o = out[static_cast<size_t>(l)];
@@ -457,7 +482,7 @@ const std::array<std::array<Sprite, 6>, static_cast<size_t>(Look::Count)>& perso
             o[3] = makeSprite(concat(*up, kBodyFrontWalk), pal);
             o[4] = makeSprite(concat(*side, kBodySide), pal);
             o[5] = makeSprite(concat(*side, kBodySideWalk), pal);
-            if (look == Look::Yura) {  // せなかまで とどく かみ
+            if (down == &kLongDown && look != Look::Astra) {  // せなかまで とどく かみ
                 auto hang = [&](const Rows& head, const Rows& body, bool sideways) {
                     Rows r = concat(head, body);
                     std::array<std::string, 4> own;  // かきかえた ぎょう
@@ -1357,6 +1382,7 @@ bool tileSolid(char t) {
     switch (t) {
         case 'T': case '~': case '=': case '#': case 'o': case 'O': case '_':
         case 'w': case 'W': case 'k': case 'b': case 'p': case 'h': case 'u': case 'x': case ' ':
+        case '1': case '2': case '3':
         case 'R': case 'L': case 'U': case 'Z': case 'P': case 'K': case 'X': case 'C': case 'M':
             return true;
         default:
@@ -1364,7 +1390,44 @@ bool tileSolid(char t) {
     }
 }
 
+// オリュンの みやこ: 0 だいりせきの ゆか  1 てすり  2 ふんすい  3 オリーブの き  4 モザイクの みち
+void drawMarbleTile(Screen& s, char t, int x, int y, uint32_t frame) {
+    const Color floor = hex(0xF0ECF4), line = hex(0xD4D0E0);
+    s.fillRect(x, y, 16, 16, floor);
+    s.hline(x, y + 15, 16, line);
+    s.vline(x + 15, y, 16, line);
+    s.pset(x + 4, y + 5, hex(0xE0DCEC));
+    s.hline(x + 8, y + 10, 4, hex(0xE0DCEC));
+    if (t == '1') {
+        s.fillRect(x, y, 16, 5, hex(0xFFFFFF));
+        s.hline(x, y + 4, 16, hex(0xE8B848));
+        s.fillRect(x, y + 5, 16, 8, hex(0xB0B8D0));
+        for (int k = 1; k < 16; k += 5) { s.fillRect(x + k, y + 5, 3, 8, hex(0xE8E8F4)); s.vline(x + k + 2, y + 5, 8, hex(0xC0C4D8)); }
+        s.fillRect(x, y + 12, 16, 4, hex(0xD8D8E8));
+    } else if (t == '2') {
+        s.fillRect(x, y, 16, 16, hex(0x68C0E8));
+        for (int k = 0; k < 3; ++k) s.hline(x + (static_cast<int>(frame / 8) + k * 6) % 12, y + 3 + k * 5, 4, hex(0xD0F0FF));
+        for (int k = 0; k < 4; ++k) s.fillRect(x + 3 + k * 3, y + (static_cast<int>(frame / 3) + k * 5) % 14, 1, 3, hex(0xFFFFFF));
+        s.rect(x, y, 16, 16, hex(0x90D0F0));
+    } else if (t == '3') {
+        s.fillRect(x + 6, y + 9, 4, 6, hex(0x907050));
+        for (const auto& [cx, cy, r] : {std::array<int, 3>{8, 4, 7}, {3, 6, 4}, {13, 6, 4}})
+            for (int d = -r; d <= r; ++d) {
+                const int w = static_cast<int>(std::sqrt(static_cast<double>(r * r - d * d)));
+                s.hline(x + cx - w, y + cy + d, w * 2 + 1, d < 0 ? hex(0x90B070) : hex(0x688850));
+            }
+        for (int k = 0; k < 4; ++k) s.fillRect(x + 2 + k * 4, y + 3 + (k * 5) % 6, 2, 2, hex(0x405028));
+    } else if (t == '4') {
+        s.fillRect(x, y, 16, 16, hex(0xF4E0C0));
+        for (int j = 0; j < 4; ++j)
+            for (int i = 0; i < 4; ++i) s.fillRect(x + i * 4, y + j * 4, 3, 3, (i + j) % 2 ? hex(0xE8C890) : hex(0xF8ECD8));
+        s.fillRect(x + 6, y + 6, 4, 4, hex(0x58A0C8));
+        s.fillRect(x + 7, y + 7, 2, 2, hex(0xF0C040));
+    }
+}
+
 void drawTile(Screen& s, char t, int x, int y, uint32_t frame) {
+    if (t >= '0' && t <= '4') return drawMarbleTile(s, t, x, y, frame);
     const TileSet& ts = tiles();
     const Sprite* sp = nullptr;
     // 位置で模様を少し変える
@@ -1459,7 +1522,84 @@ void drawTreasure(Screen& s, int x, int y, bool open) {
     }
 }
 
+namespace {
+void roundTop(Screen& s, int cx, int base, int r, Color c, Color l) {
+    for (int k = 0; k < r; ++k) {
+        const int w = static_cast<int>(std::sqrt(static_cast<double>(r * r - k * k)));
+        s.hline(cx - w, base - k, w * 2, c);
+        s.hline(cx - w, base - k, w / 2, l);
+    }
+}
+// しろい かべに きんの やね / きゅうでん / なおりかけの タロ
+void drawCityBuilding(Screen& s, BuildingStyle style, int x, int y, int W, int H, int doorX) {
+    const Color wall = hex(0xE4E4F0), lit = hex(0xFFFFFF), dark = hex(0xA8B0C8), gold = hex(0xE8B040), goldL = hex(0xF8E090), out = hex(0x505878);
+    if (style == BuildingStyle::Taro) {
+        const Color m = hex(0xA87038), l = hex(0xE0A860), d = hex(0x684020), rust = hex(0x58A088);
+        const int cx = x + W / 2, b = y + H;
+        for (int k = 0; k < 6; ++k) s.hline(cx - 30 + k, b - 1 - k / 2, 60 - k * 2, hex(0xC8C4D8));
+        s.roundRect(cx - 29, b - 20, 24, 18, m, d);  // ひざ
+        s.roundRect(cx + 5, b - 20, 24, 18, m, d);
+        s.roundRect(cx - 22, b - 44, 44, 28, m, d);
+        s.fillRect(cx - 20, b - 42, 8, 22, l);
+        s.roundRect(cx - 32, b - 42, 13, 26, l, d);
+        s.roundRect(cx + 19, b - 42, 13, 26, m, d);
+        s.roundRect(cx - 11, b - 64, 22, 23, m, d);
+        s.fillRect(cx - 9, b - 62, 5, 18, l);
+        s.fillRect(cx - 8, b - 54, 16, 4, hex(0x281418));
+        s.fillRect(cx - 5, b - 53, 3, 2, hex(0xF8E060));
+        s.fillRect(cx + 3, b - 53, 3, 2, hex(0xF8E060));
+        for (int k = 0; k < 11; ++k) s.fillRect(cx - 11 + k * 2, b - 68 - (k * (10 - k)) / 6, 2, 5, hex(0xC03848));
+        for (int k = 0; k < 8; ++k) s.fillRect(cx - 16 + (k * 17) % 34, b - 38 + (k * 7) % 18, 3, 2, rust);
+        return;
+    }
+    const bool palace = style == BuildingStyle::Palace;
+    const int wallH = palace ? 40 : 30, top = y + H - wallH;
+    s.fillRect(x + 2, top, W - 4, wallH, wall);
+    s.rect(x + 2, top, W - 4, wallH, out);
+    if (palace) {
+        const int cx = x + W / 2;
+        for (int k = 0; k < 18; ++k) s.hline(x + k * W / 40, top - k, W - k * W / 20, k % 6 == 0 ? lit : wall);
+        roundTop(s, cx, top - 16, 22, gold, goldL);
+        s.fillRect(cx - 1, top - 48, 3, 11, goldL);
+        for (int d : {-46, 46}) { roundTop(s, cx + d, top - 1, 12, gold, goldL); s.vline(cx + d, top - 18, 6, goldL); }
+        for (int k = 0; k < 8; ++k) {
+            const int px = x + 6 + k * (W - 20) / 7;
+            s.fillRect(px, top + 4, 8, wallH - 4, lit);
+            s.vline(px + 5, top + 4, wallH - 4, dark);
+            s.fillRect(px - 1, top + 2, 10, 3, goldL);
+        }
+    } else {
+        const int r = std::min(W / 2 - 6, H - wallH - 5);
+        roundTop(s, x + W / 2, top - 1, r, gold, goldL);
+        s.vline(x + W / 2, top - r - 8, 8, goldL);
+        for (int wx : {10, W - 24}) {
+            s.fillRect(x + wx, top + 9, 14, 12, hex(0x4888A8));
+            s.fillRect(x + wx, top + 9, 14, 3, hex(0x98D0E0));
+            s.rect(x + wx, top + 9, 14, 12, out);
+        }
+    }
+    s.fillRect(x, top - 2, W, 5, lit);
+    s.hline(x, top + 2, W, gold);
+    s.fillRect(x + doorX + 1, y + H - 20, 14, 20, hex(0x385878));
+    s.rect(x + doorX + 1, y + H - 20, 14, 20, gold);
+    s.fillRect(x + doorX + 11, y + H - 10, 2, 3, goldL);
+    s.fillRect(x, y + H - 2, W, 2, dark);
+}
+}  // namespace
+
+void drawPoleLantern(Screen& s, int x, int y, uint32_t frame) {
+    const int sw = static_cast<int>(std::lround(std::sin(frame * 0.05 + x) * 1.2));
+    s.fillRect(x + 7, y - 14, 2, 29, hex(0x6A4028));
+    s.hline(x + 2, y - 14, 12, hex(0x6A4028));
+    s.fillRect(x + 4 + sw, y - 12, 8, 2, hex(0x302028));
+    s.roundRect(x + 2 + sw, y - 10, 12, 13, hex(0xE84038), hex(0x802020));
+    s.fillRect(x + 5 + sw, y - 8, 6, 9, hex(0xF8B848));
+    s.hline(x + 3 + sw, y - 5, 10, hex(0xC83030));
+    s.fillRect(x + 4 + sw, y + 3, 8, 2, hex(0x302028));
+}
+
 void drawBuilding(Screen& s, BuildingStyle style, int x, int y, int wTiles, int hTiles, int doorCol) {
+    if (style == BuildingStyle::Dome || style == BuildingStyle::Palace || style == BuildingStyle::Taro) return drawCityBuilding(s, style, x, y, wTiles * kTile, hTiles * kTile, doorCol * kTile);
     if (style == BuildingStyle::Tower) {
         // さんじゅうの とう: いちばん したは やしろと おなじ つくり。うえに 2だん かさねる
         const int W = wTiles * kTile, base = 3 * kTile, by = y + (hTiles - 3) * kTile;

@@ -393,7 +393,8 @@ figure.map .legend { position: absolute; height: auto; filter: drop-shadow(0 0 3
 .ncell span { color: var(--ink2); }
 .charms td { font-size: 10.5px; line-height: 1.25; padding-top: 2px; padding-bottom: 2px; }
 .charms td:first-child { white-space: nowrap; }
-.toc li { line-height: 1.1; }
+.toc li { line-height: 1.04; }
+.toc li a { padding: 0 4px; }
 .mkey { font-size: 9.5px; gap: 2px 7px; flex-wrap: nowrap; }
 .mkey span { white-space: nowrap; }
 .hcard { background: #fffaf0; border: 1.5px solid #b8d4c0; border-left: 6px solid #4f9a78; border-radius: 8px; padding: 5px 10px; margin: 6px 0; }

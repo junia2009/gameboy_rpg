@@ -1,3 +1,4 @@
+#include "musubi.h"
 #include "world.h"
 #include "shade.h"
 
@@ -184,9 +185,6 @@ Talk talkShadeYasomaga(GameState& g) {
             "ヤソマガ「たのむ、{N}。\nユラを さがして くれ。」"};
 }
 bool showDawn(const GameState& g) { return g.beat(kDawnBit); }
-Talk talkYura(GameState&) {
-    return {"ユラ「{N}！ みて みて！\nわたしの かげ、ちゃんと あるよ！」", "ユラ「あっちの くにで おぼえた うた\nこんど おしえて あげるね。」", "ユラ「もう ことばは くりかえさないよ。\n…くりかえさないよ。 なんてね！」"};
-}
 Talk talkZenos(GameState&) {
     return {"ゼノス「かげの ある ひるさがりとは\nよい ものだな。」", "ゼノス「この むらの おだんごを\nみやこにも もって かえりたい。」", "ゼノス「また もんを くぐるが よい。\nいつでも かんげいしよう。」"};
 }
@@ -2710,6 +2708,7 @@ const MapDef& mapDef(MapId id) {
                                    makeNarukami(), makeThunderTrial(), makeMine(), makeTatara(), makeMetalTrial(),
                                    makeKazahaya(), makeTsumuji(), makeWindTrial(), makeShirayuki(), makeYukimi(), makeSnowTrial(), makeTsukimi(), makeLake(), makeYomi(), makeNightTrial(), makeAsahi(), makeLightTrial(), makeKakehashi(), makeIwayado(), makeTakama()};
         addExtras(v);  // おねがいの ひと・つづら・とう
+        addMusubi(v);  // みやこの まち・おまつり
         return v;
     }();
     return maps[static_cast<size_t>(id)];
@@ -2765,7 +2764,7 @@ MapPos worldPos(MapId id) {
         case MapId::Kakehashi: return {62, 18};
         case MapId::Iwayado: return {76, 6};
         case MapId::Takama: return {90, 18};
-        case MapId::Count: break;
+        case MapId::Olyun: case MapId::Count: break;
     }
     return {};
 }

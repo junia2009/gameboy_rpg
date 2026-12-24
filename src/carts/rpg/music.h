@@ -37,6 +37,9 @@ const Song& shade();         // かげの くに (たてごと)
 const Song& shadeCity();     // オリュンの みやこ
 const Song& shadeTower();    // あけがたの とう
 const Song& shadeHome();     // かえりみち (ユラの うたを はしる はやさで)
+const Song& capital();       // オリュンの まちを あるく
+const Song& musubi();        // えんむすび
+const Song& greatMatsuri();  // ふたつの くにの おまつり (ユラの うたの おまつりばやし)
 const Song& yuraSong();      // ユラの うた
 const Song& shadeBoss();     // もんばん ケルベ
 

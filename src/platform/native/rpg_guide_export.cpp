@@ -21,6 +21,7 @@
 #include "../../carts/rpg/extras.h"
 #include "../../carts/rpg/game.h"
 #include "../../carts/rpg/gfx.h"
+#include "../../carts/rpg/musubi.h"
 #include "../../carts/rpg/shade.h"
 #include "../../carts/rpg/world.h"
 #include "../../core/screen.h"
@@ -99,6 +100,7 @@ Image renderMap(const MapDef& m) {
                     else if (p.kind == PropKind::Stall) drawStall(s, x, y);
                     else if (p.kind == PropKind::Hokora) drawHokora(s, x, y);
                     else if (p.kind == PropKind::Treasure) drawTreasure(s, x, y, false);
+                    else if (p.kind == PropKind::Gate) drawShadeGate(s, x, y, 0);
                     else drawMailbox(s, x, y);
                 }
             }
@@ -357,6 +359,19 @@ int main(int argc, char** argv) {
                 for (int x = 0; x < im.w; ++x) im.px.push_back(s->get(x, y + from));
             writePpm(out + "/shade/" + std::to_string(8 + k) + ".ppm", im);
         }
+    }
+
+    // むすびの まき: いとむすびの れい (もんだい・とちゅう・こたえ)
+    for (int k = 0; k < 3; ++k) {
+        ThreadBoard b(1);
+        for (int i = 0; i < (k == 0 ? 0 : k == 1 ? 2 : b.colors()); ++i) b.help();
+        auto s = std::make_unique<Screen>();
+        s->clear(hex(0xF8E0C8));
+        drawThreads(*s, b, 10, 10, 26, 0);
+        Image im{150, 150, {}};
+        for (int y = 0; y < im.h; ++y)
+            for (int x = 0; x < im.w; ++x) im.px.push_back(s->get(x, y));
+        writePpm(out + "/shade/" + std::to_string(13 + k) + ".ppm", im);
     }
 
     FILE* f = std::fopen((out + "/data.json").c_str(), "wb");

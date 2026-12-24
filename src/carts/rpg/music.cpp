@@ -185,6 +185,7 @@ const Song& forMap(MapId id) {
         case MapId::Yukimi: return snow();
         case MapId::SnowTrial: return shrine();
         case MapId::Tower: return tower();
+        case MapId::Olyun: return capital();
         case MapId::Count: break;
     }
     return village();
@@ -192,7 +193,7 @@ const Song& forMap(MapId id) {
 
 std::vector<const Song*> all() {
     return {&title(), &village(), &home(), &shrine(), &route(), &forest(), &wildBattle(), &trainerBattle(), &victory(),
-            &boss(), &magatsu(), &rival(), &legend(), &lastBoss(), &ending(), &matsuri(), &mountain(), &mine(), &wind(), &snow(), &moon(), &yomi(), &dawn(), &heaven(), &tower(), &shade(), &shadeCity(), &shadeTower(), &shadeHome(), &yuraSong(), &shadeBoss()};
+            &boss(), &magatsu(), &rival(), &legend(), &lastBoss(), &ending(), &matsuri(), &mountain(), &mine(), &wind(), &snow(), &moon(), &yomi(), &dawn(), &heaven(), &tower(), &shade(), &shadeCity(), &shadeTower(), &shadeHome(), &yuraSong(), &capital(), &musubi(), &greatMatsuri(), &shadeBoss()};
 }
 
 }  // namespace uri::rpg::music

@@ -29,6 +29,10 @@ enum class Action : int {
     BuyCharm,       // ひがわりの おまもりを かう
     RematchMinamo,  // クリアの あとの ミナモと しょうぶ
     Shade,          // かげの くにへ
+    OlyunBack,      // みやこから むらへ
+    Musubi,         // えんむすびちょう
+    ThreadPlay,     // いとむすび あそび
+    Matsuri,        // ふたつの くにの おまつり
 };
 
 struct Talk {
@@ -96,7 +100,7 @@ struct BadgeDef {
 const std::vector<BadgeDef>& badges();
 int badgeCount(const GameState& g);
 
-enum class PropKind { Sign, Mailbox, Hidden, Stall, Hokora, Treasure, Gate };  // Hokora = ちびがみの おやしろ  // Hidden = 絵はなく しらべられるだけ
+enum class PropKind { Sign, Mailbox, Hidden, Stall, Hokora, Treasure, Gate, Lantern };  // Hokora = ちびがみの おやしろ  // Hidden = 絵はなく しらべられるだけ
 struct PropDef {
     int x, y;
     PropKind kind;

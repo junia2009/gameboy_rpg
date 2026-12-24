@@ -32,6 +32,7 @@ enum class Look : int {
     Yukionna, // ゆきおんな (しろい きもの)
     Yura,     // ユラ (ヤソマガの いもうと)
     Zenos,    // ゼノス (オリュンの みやこの おう)
+    Perio, Dais, Meria, Risa, Hippo, Agro, Astra, Lyra,  // オリュンの みやこの ひと
     Count,
 };
 
@@ -67,13 +68,14 @@ bool tileSolid(char tile);
 void drawTallGrassFront(Screen& s, int x, int y);
 
 // 建物
-enum class BuildingStyle : int { House = 0, Farm, Shrine, Tower };
+enum class BuildingStyle : int { House = 0, Farm, Shrine, Tower, Dome, Palace, Taro };
 void drawBuilding(Screen& s, BuildingStyle style, int x, int y, int wTiles, int hTiles, int doorCol);
 
 // 鳥居 (2x3 マス相当)
 void drawTorii(Screen& s, int x, int y);
 // かんばん / ゆうびんうけ
 void drawSign(Screen& s, int x, int y);
+void drawPoleLantern(Screen& s, int x, int y, uint32_t frame);  // おまつりの ちょうちん
 void drawMailbox(Screen& s, int x, int y);
 
 // タイトルロゴなどに使う小物

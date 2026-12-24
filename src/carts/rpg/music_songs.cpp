@@ -823,4 +823,181 @@ const Song& yuraSong() {
     return s;
 }
 
+// ---------------------------------------------------------------- オリュンの まちを あるく
+const Song& capital() {
+    static const Song s{112, true, {
+        "l8 @0 v11 q7"
+        "o5 e4. g8 >c4< b8 a8 |"
+        "o5 g2 d4 g4 |"
+        "o5 a4. b8 >c4 e4 |"
+        "o6 d4 c8 < a8 f2 |"
+        "o5 g4 e4 g4 >c4< |"
+        "o5 a4. g8 f4 a4 |"
+        "o5 b4 >d4< g4 b4 |"
+        "o6 c2. r4 |"
+        "o5 e4. g8 >c4< b8 a8 |"
+        "o5 g2 d4 g4 |"
+        "o5 a4. b8 >c4 e4 |"
+        "o6 d4 c8 < a8 f2 |"
+        "o5 g4 e4 g4 >c4< |"
+        "o5 a4. g8 f4 a4 |"
+        "o5 b4 >d4< g4 b4 |"
+        "o6 c2. r4 |",
+        "v11"
+        "o2 c4 o3 c4 o2 c4 o3 c4 |"
+        "o2 g4 o3 g4 o2 g4 o3 g4 |"
+        "o2 a4 o3 a4 o2 a4 o3 a4 |"
+        "o2 f4 o3 f4 o2 f4 o3 f4 |"
+        "o2 c4 o3 c4 o2 c4 o3 c4 |"
+        "o2 f4 o3 f4 o2 f4 o3 f4 |"
+        "o2 g4 o3 g4 o2 g4 o3 g4 |"
+        "o2 c4 o3 c4 o2 c4 o3 c4 |"
+        "o2 c4 o3 c4 o2 c4 o3 c4 |"
+        "o2 g4 o3 g4 o2 g4 o3 g4 |"
+        "o2 a4 o3 a4 o2 a4 o3 a4 |"
+        "o2 f4 o3 f4 o2 f4 o3 f4 |"
+        "o2 c4 o3 c4 o2 c4 o3 c4 |"
+        "o2 f4 o3 f4 o2 f4 o3 f4 |"
+        "o2 g4 o3 g4 o2 g4 o3 g4 |"
+        "o2 c4 o3 c4 o2 c4 o3 c4 |",
+        "v4 [k4 h8 h8 s4 h8 h8]16",
+        "@1 v6 q5"
+        "o4 c8 e8 g8 e8 o4 c8 e8 g8 e8 |"
+        "o3 b8 o4 d8 g8 d8 o3 b8 o4 d8 g8 d8 |"
+        "o4 c8 e8 a8 e8 o4 c8 e8 a8 e8 |"
+        "o4 c8 f8 a8 f8 o4 c8 f8 a8 f8 |"
+        "o4 c8 e8 g8 e8 o4 c8 e8 g8 e8 |"
+        "o4 c8 f8 a8 f8 o4 c8 f8 a8 f8 |"
+        "o3 b8 o4 d8 g8 d8 o3 b8 o4 d8 g8 d8 |"
+        "o4 c8 e8 g8 e8 o4 c8 e8 g8 e8 |"
+        "o4 c8 e8 g8 e8 o4 c8 e8 g8 e8 |"
+        "o3 b8 o4 d8 g8 d8 o3 b8 o4 d8 g8 d8 |"
+        "o4 c8 e8 a8 e8 o4 c8 e8 a8 e8 |"
+        "o4 c8 f8 a8 f8 o4 c8 f8 a8 f8 |"
+        "o4 c8 e8 g8 e8 o4 c8 e8 g8 e8 |"
+        "o4 c8 f8 a8 f8 o4 c8 f8 a8 f8 |"
+        "o3 b8 o4 d8 g8 d8 o3 b8 o4 d8 g8 d8 |"
+        "o4 c8 e8 g8 e8 o4 c8 e8 g8 e8 |",
+    }};
+    return s;
+}
+
+// ---------------------------------------------------------------- えんむすび
+const Song& musubi() {
+    static const Song s{92, true, {
+        "l8 @0 v11 q7"
+        "o5 c4 f4 a4 g8 f8 |"
+        "o5 a2 f4 d4 |"
+        "o5 d4 f4 b-4 a8 g8 |"
+        "o5 g2. r4 |"
+        "o5 e4 a4 >c4< b8 a8 |"
+        "o5 >d2< a4 f4 |"
+        "o5 g4 b-4 a4 g4 |"
+        "o5 f2. r4 |"
+        "o5 c4 f4 a4 g8 f8 |"
+        "o5 a2 f4 d4 |"
+        "o5 d4 f4 b-4 a8 g8 |"
+        "o5 g2. r4 |"
+        "o5 e4 a4 >c4< b8 a8 |"
+        "o5 >d2< a4 f4 |"
+        "o5 g4 b-4 a4 g4 |"
+        "o5 f2. r4 |",
+        "v11"
+        "o2 f4 o3 f4 o2 f4 o3 f4 |"
+        "o2 d4 o3 d4 o2 d4 o3 d4 |"
+        "o2 b-4 o3 b-4 o2 b-4 o3 b-4 |"
+        "o2 c4 o3 c4 o2 c4 o3 c4 |"
+        "o2 a4 o3 a4 o2 a4 o3 a4 |"
+        "o2 d4 o3 d4 o2 d4 o3 d4 |"
+        "o2 b-4 o3 b-4 o2 b-4 o3 b-4 |"
+        "o2 f4 o3 f4 o2 f4 o3 f4 |"
+        "o2 f4 o3 f4 o2 f4 o3 f4 |"
+        "o2 d4 o3 d4 o2 d4 o3 d4 |"
+        "o2 b-4 o3 b-4 o2 b-4 o3 b-4 |"
+        "o2 c4 o3 c4 o2 c4 o3 c4 |"
+        "o2 a4 o3 a4 o2 a4 o3 a4 |"
+        "o2 d4 o3 d4 o2 d4 o3 d4 |"
+        "o2 b-4 o3 b-4 o2 b-4 o3 b-4 |"
+        "o2 f4 o3 f4 o2 f4 o3 f4 |",
+        "v3 [h4 h4 h4 h8 h8]16",
+        "@1 v6 q5"
+        "o4 c8 f8 a8 f8 o4 c8 f8 a8 f8 |"
+        "o4 d8 f8 a8 f8 o4 d8 f8 a8 f8 |"
+        "o3 b-8 o4 d8 f8 d8 o3 b-8 o4 d8 f8 d8 |"
+        "o4 c8 e8 g8 e8 o4 c8 e8 g8 e8 |"
+        "o4 c8 e8 a8 e8 o4 c8 e8 a8 e8 |"
+        "o4 d8 f8 a8 f8 o4 d8 f8 a8 f8 |"
+        "o3 b-8 o4 d8 f8 d8 o3 b-8 o4 d8 f8 d8 |"
+        "o4 c8 f8 a8 f8 o4 c8 f8 a8 f8 |"
+        "o4 c8 f8 a8 f8 o4 c8 f8 a8 f8 |"
+        "o4 d8 f8 a8 f8 o4 d8 f8 a8 f8 |"
+        "o3 b-8 o4 d8 f8 d8 o3 b-8 o4 d8 f8 d8 |"
+        "o4 c8 e8 g8 e8 o4 c8 e8 g8 e8 |"
+        "o4 c8 e8 a8 e8 o4 c8 e8 a8 e8 |"
+        "o4 d8 f8 a8 f8 o4 d8 f8 a8 f8 |"
+        "o3 b-8 o4 d8 f8 d8 o3 b-8 o4 d8 f8 d8 |"
+        "o4 c8 f8 a8 f8 o4 c8 f8 a8 f8 |",
+    }};
+    return s;
+}
+
+// ---------------------------------------------------------------- ふたつの くにの おまつり
+const Song& greatMatsuri() {
+    static const Song s{150, true, {
+        "l8 @1 v12 q7"
+        "o5 a4. g8 f4 >c4< |"
+        "o5 g4. f8 e4 c4 |"
+        "o5 f4. g8 a4 >d4< |"
+        "o5 >c2< a4 r4 |"
+        "o5 b-4. a8 g4 >d4< |"
+        "o5 >c4< a4 f4 a4 |"
+        "o5 g4. a8 b4 >d4< |"
+        "o5 >c2.< r4 |"
+        "o6 c8 c8 d8 c8 < a8 >c8< a4 |"
+        "o5 g8 g8 >c4 e8 d8 c4< |"
+        "o6 d8 d8 e8 f8 d4 < a4 |"
+        "o6 c8 c8 < a8 >c8 e2 |"
+        "o6 d8 d8 c8 < b-8 >d4 f4 |"
+        "o6 c8 < b-8 a8 g8 f4 a4 |"
+        "o5 g8 a8 b-8 g8 >c4 e4 |"
+        "o6 f4 c4 < a4 f4 |",
+        "v11"
+        "o2 f8 f8 o3 f8 o2 f8 f8 f8 o3 f8 o2 f8 |"
+        "o2 c8 c8 o3 c8 o2 c8 c8 c8 o3 c8 o2 c8 |"
+        "o2 d8 d8 o3 d8 o2 d8 d8 d8 o3 d8 o2 d8 |"
+        "o2 a8 a8 o3 a8 o2 a8 a8 a8 o3 a8 o2 a8 |"
+        "o2 b-8 b-8 o3 b-8 o2 b-8 b-8 b-8 o3 b-8 o2 b-8 |"
+        "o2 f8 f8 o3 f8 o2 f8 f8 f8 o3 f8 o2 f8 |"
+        "o2 g8 g8 o3 g8 o2 g8 g8 g8 o3 g8 o2 g8 |"
+        "o2 c8 c8 o3 c8 o2 c8 c8 c8 o3 c8 o2 c8 |"
+        "o2 f8 f8 o3 f8 o2 f8 f8 f8 o3 f8 o2 f8 |"
+        "o2 c8 c8 o3 c8 o2 c8 c8 c8 o3 c8 o2 c8 |"
+        "o2 d8 d8 o3 d8 o2 d8 d8 d8 o3 d8 o2 d8 |"
+        "o2 a8 a8 o3 a8 o2 a8 a8 a8 o3 a8 o2 a8 |"
+        "o2 b-8 b-8 o3 b-8 o2 b-8 b-8 b-8 o3 b-8 o2 b-8 |"
+        "o2 f8 f8 o3 f8 o2 f8 f8 f8 o3 f8 o2 f8 |"
+        "o2 c8 c8 o3 c8 o2 c8 c8 c8 o3 c8 o2 c8 |"
+        "o2 f8 f8 o3 f8 o2 f8 f8 f8 o3 f8 o2 f8 |",
+        "v9 [k8 h8 k8 k8 s8 h8 k8 s8]16",
+        "@1 v7 q5"
+        "o4 c8 f8 a8 f8 o4 c8 f8 a8 f8 |"
+        "o4 c8 e8 g8 e8 o4 c8 e8 g8 e8 |"
+        "o4 d8 f8 a8 f8 o4 d8 f8 a8 f8 |"
+        "o4 c8 e8 a8 e8 o4 c8 e8 a8 e8 |"
+        "o3 b-8 o4 d8 f8 d8 o3 b-8 o4 d8 f8 d8 |"
+        "o4 c8 f8 a8 f8 o4 c8 f8 a8 f8 |"
+        "o3 b8 o4 d8 g8 d8 o3 b8 o4 d8 g8 d8 |"
+        "o4 c8 e8 g8 e8 o4 c8 e8 g8 e8 |"
+        "o4 c8 f8 a8 f8 o4 c8 f8 a8 f8 |"
+        "o4 c8 e8 g8 e8 o4 c8 e8 g8 e8 |"
+        "o4 d8 f8 a8 f8 o4 d8 f8 a8 f8 |"
+        "o4 c8 e8 a8 e8 o4 c8 e8 a8 e8 |"
+        "o3 b-8 o4 d8 f8 d8 o3 b-8 o4 d8 f8 d8 |"
+        "o4 c8 f8 a8 f8 o4 c8 f8 a8 f8 |"
+        "o4 c8 e8 g8 e8 o4 c8 e8 g8 e8 |"
+        "o4 c8 f8 a8 f8 o4 c8 f8 a8 f8 |",
+    }};
+    return s;
+}
+
 }  // namespace uri::rpg::music

@@ -87,7 +87,7 @@ std::string GameState::serialize() const {
                           
                            "." + std::to_string(opt.autosave) + "." + std::to_string(opt.bgm) + "." + std::to_string(opt.se);
     return std::string(buf) + ";p=" + serializeParty(party) + ";i=" + it + ";c=" + std::to_string(money) +
-           ";w=" + bitsToHex(beaten) + ";k=" + serializeParty(box) + ";z=" + bitsToHex(seen) + "." + bitsToHex(caught) + ";r=" + bitsToHex(kira) + ";u=" + std::to_string(towerBest) + ";o=" + ch + ";g=" + op + ";j=" + std::to_string(visited.to_ullong()) + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
+           ";w=" + bitsToHex(beaten) + ";k=" + serializeParty(box) + ";z=" + bitsToHex(seen) + "." + bitsToHex(caught) + ";r=" + bitsToHex(kira) + ";u=" + std::to_string(towerBest) + ";o=" + ch + ";g=" + op + ";q=" + std::to_string(musubi) + "." + std::to_string(threads) + ";j=" + std::to_string(visited.to_ullong()) + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
 }
 
 bool GameState::deserialize(const std::string& s) {
@@ -120,6 +120,12 @@ bool GameState::deserialize(const std::string& s) {
     box = deserializeParty(kv["k"], kBoxMax);
     if (kv.count("c")) money = std::clamp(std::atoi(kv["c"].c_str()), 0, kMoneyMax);
     towerBest = std::clamp(std::atoi(kv["u"].c_str()), 0, 9999);
+    if (kv.count("q")) {
+        const std::string& q = kv["q"];
+        musubi = static_cast<uint32_t>(std::strtoul(q.c_str(), nullptr, 10));
+        const size_t dot = q.find('.');
+        if (dot != std::string::npos) threads = static_cast<uint32_t>(std::strtoul(q.c_str() + dot + 1, nullptr, 10));
+    }
     if (kv.count("w")) beaten = hexToBits(kv["w"]);
     else beaten = std::bitset<256>(std::strtoull(kv["b"].c_str(), nullptr, 10));  // ふるい セーブ
     {
