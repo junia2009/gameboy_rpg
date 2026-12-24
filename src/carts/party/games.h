@@ -1,49 +1,18 @@
 #pragma once
-#include "sumo.h"
-#include "roll.h"
-#include "island.h"
-#include <algorithm>
-#include <cmath>
-#include <cstdint>
+#include "stages.h"
 
 namespace uri::party {
-enum Game { Rolling, Sumo, King, Count };
-constexpr const char* names[]={"ころころずもう","うりぼうずもう","おうさまのいす"};
-constexpr const char* tips[]={"3びきを おとせ！ ひびに ちゅうい","どひょうの そとに おしだせ！","まんなかに 10びょう いよう"};
-constexpr const char* hints[]={"ぶつかる ちょくぜん B で はじく","3ばん しょうぶ！ ちゅうおうが ゆうり","あいてを おとすと すこし らく"};
-constexpr int limits[]={24,24,25};
-struct Random {
-    uint32_t seed=78591;
-    int pick(int n) {
-        seed^=seed<<13; seed^=seed>>17; seed^=seed<<5;
-        return int(seed%unsigned(n));
-    }
-    void draw(int* list) {
-        for(int i=0;i<Count;++i) list[i]=i;
-        for(int i=0;i<Count-1;++i) std::swap(list[i],list[i+pick(Count-i)]);
-    }
-};
-struct V {
-    float x=0,y=0;
-    V operator+(V o) const {return {x+o.x,y+o.y};}
-    V operator-(V o) const {return {x-o.x,y-o.y};}
-    V operator*(float a) const {return {x*a,y*a};}
-    float dot(V o) const {return x*o.x+y*o.y;}
-    float len() const {return std::sqrt(dot(*this));}
-    V unit() const {float l=len();return l>.001f?*this*(1/l):V{1,0};}
-    V cap(float m) const {return len()>m?unit()*m:*this;}
-};
-inline V radial(float angle,float r) {return {r*std::cos(angle),r*std::sin(angle)};}
-struct Body {
-    Roll roll;
-    V p,v,face{0,-1};
-    int dash=0,cool=0,stun=0,out=0,warn=0;
-};
-enum Effect {Quiet, Rush, Hit, Splash, Collect, Warning};
 struct Round {
     Game game=Sumo;
     Bout bout;
     Island island;
+    Stage stage;
+    bool battle() const {return game==Rolling || survival(game);}
+    bool survived() const {return survival(game) && !b[0].out && frame>=limit();}
+    const char* outcome() const {
+        if(b[0].out) return "RING OUT";
+        return progress==3?"LAST ONE":"SURVIVE!";
+    }
     Body b[4]{};
     V spark;
     V splashes[4]{};
@@ -68,11 +37,12 @@ struct Round {
             island.plan(r);
             radius=Island::outer;
         }
-        count=g==Rolling?4:3;
+        if(survival(g)) {stage.begin(g,r);radius=100;}
+        count=battle()?4:3;
         for(int i=0;i<count;i++) {
-            b[i].p=radial(1.570796f+6.283185f*i/count,g==Rolling?68:59);
+            b[i].p=radial(1.570796f+6.283185f*i/count,battle()?68:59);
             b[i].face=(V{}-b[i].p).unit();
-            b[i].cool=i?(g==Rolling?62:145)+i*17+r.pick(45):0;
+            b[i].cool=i?(battle()?62:145)+i*17+r.pick(45):0;
         }
     }
     void burst(V p,Effect e) {spark=p;flash=10;effect=e;}
@@ -123,21 +93,34 @@ struct Round {
         }
     }
     bool ground(V p,int ahead=0,int margin=0) const {
+        if(survival(game)) return stage.solid(p,ahead,margin);
         if(game!=Rolling) return p.len()<=radius-margin;
         return island.supported(p.x,p.y,frame+ahead,margin);
     }
     void rival(int i) {
         auto& a=b[i];
         V target=b[0].p.len()<40?b[0].p:V{};
-        if(game==Rolling) {
+        if(battle()) {
             target=b[0].p;
             float nearest=(target-a.p).len();
             for(int j=1;j<count;j++) if(j!=i && !b[j].out) {
                 float d=(b[j].p-a.p).len();
                 if(d<nearest) {target=b[j].p;nearest=d;}
             }
+            // Green guards the inside, purple flanks near the rim, pink presses.
+            if(survival(game) && frame>=132 && target.len()>51) {
+                if(i==2) target=target*.45f;
+                if(i==3) target=target*.73f+V{-target.y,target.x}*.22f;
+            }
             // Circle before committing so the first seconds are playable.
-            if(frame<93) target=radial(1.570796f*(i+1)+.55f,50);
+            if(frame<(survival(game)?132:93)) target=radial(1.570796f*(i+1)+.55f,50);
+        }
+        V dodge=survival(game)?stage.escape(a.p,i):V{};
+        if(dodge.len()>.1f && !a.warn) {
+            // Route along the deck if the first escape would go overboard.
+            if(!ground(a.p+dodge*16,0,4) && game!=Floes) dodge=(V{}-a.p).unit();
+            propel(i,dodge,false,false);
+            return;
         }
         V toward=target-a.p;
         bool go=false;
@@ -150,7 +133,14 @@ struct Round {
             a.face=toward.unit();
         }
         V dir=a.warn?V{}:toward.unit();
-        if(!go && !a.warn && (!ground(a.p,28,14) || !ground(a.p+dir*10,14,2))) dir=(V{}-a.p).unit();
+        if(!go && !a.warn && (!ground(a.p,28,14) || !ground(a.p+dir*10,14,2))) {
+            dir=(V{}-a.p).unit();
+            if(game==Floes && !ground(a.p+dir*14,18)) {
+                V safe=V{float(Stage::tile(a.p)%3-1)*66,float(Stage::tile(a.p)/3-1)*66};
+                dir=(safe-a.p).unit();
+            }
+        }
+        if(game==Works && !a.warn && !go) dir=(dir-stage.drift(a.p)*.7f).cap(1);
         propel(i,dir,go,false);
     }
     void collide(int i,int j) {
@@ -164,7 +154,7 @@ struct Round {
         z.p=z.p+n*((reach-dist)*.5f);
         float closing=(a.v-z.v).dot(n);
         if(closing<=0) return;
-        if(!i && guard && game==Rolling) {
+        if(!i && guard && battle()) {
             a.v=n*(-.45f); z.v=n*7.7f;
             z.stun=14;z.dash=z.warn=guard=0;
             freeze=4;contact=a.p+n*Roll::radius;impact=14;
@@ -184,9 +174,12 @@ struct Round {
         }
         if(closing>1.35f) {
             a.stun=punch?3:12; z.stun=back?3:12;
-            if(game==Rolling && !i && punch) {
-                z.v=z.v.cap(5.1f);
-                z.stun=8;
+            if(survival(game) && !i && back) {
+                a.v=a.v.cap(5.1f);a.stun=9;
+            }
+            if(battle() && !i && punch) {
+                z.v=z.v.cap(game==Works?3.65f:survival(game)?4.25f:5.1f);
+                z.stun=survival(game)?7:8;
             }
             a.warn=z.warn=a.dash=z.dash=0;
             burst(a.p+n*Roll::radius,Hit);
@@ -223,6 +216,9 @@ struct Round {
                 if(frame==at-Island::warning) effect=Warning;
                 if(frame==at) effect=Splash;
             }
+        }
+        if(survival(game) && stage.update(b[0].p)) effect=Warning;
+        if(battle()) {
             if(guard) --guard;
             if(guardWait) --guardWait;
             if(in.pressed(kB) && !guardWait && !b[0].stun) {guard=11;guardWait=45;}
@@ -247,6 +243,10 @@ struct Round {
             } else if(frame>38) rival(i);
             a.v=a.v.cap(8);
             a.p=a.p+a.v;
+            if(survival(game)) {
+                a.p=a.p+stage.drift(a.p);
+                if(stage.hit(a)) burst(a.p,Hit);
+            }
         }
         for(int i=0;i<count;i++) for(int j=i+1;j<count;j++)
             if(!b[i].out && !b[j].out) collide(i,j);
@@ -261,10 +261,17 @@ struct Round {
                 a.dash=0;burst(a.p,Hit);continue;
             }
             a.out=45; splashes[i]=a.p; foam[i]=26; burst(a.p,Splash);
-            if(!i && game==Rolling) done=true;
-            if(i && game==Rolling) ++progress;
+            if(!i && battle()) done=true;
+            if(i && battle()) ++progress;
         }
         if(game==King && !b[0].out && b[0].p.len()<30) ++progress;
+        if(survival(game)) {
+            done=b[0].out || progress==3 || frame>=limit();
+            // A fall always takes priority, even on the same tick as the last CPU.
+            score=b[0].out?std::min(75,progress*15+frame*30/limit()):
+                  progress==3?100:survived()?80+progress*10:progress*15+frame*30/limit();
+            return;
+        }
         switch(game) {
             case Rolling: score=progress==3 && !b[0].out?100:progress*30;break;
 

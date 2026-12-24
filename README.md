@@ -13,7 +13,7 @@
   - **[RALLY RUSH](src/carts/rally/README.md)** (`src/carts/rally/`) … ジャストミートやダイビングで打ち合う、5モードのテニス。
   - **[SKY BREAKER](src/carts/sky/README.md)** (`src/carts/sky/`) … 敵弾をかすめてブレイクを放つ、全3面の縦スクロールシューティング。
   - **[よふかしデパート](src/carts/depart/README.md)** (`src/carts/depart/`) … 時計が0時で止まった夜、閉店するデパートの売り場をめぐり、おばあちゃんが直した商品たちを迎えに行くローグライク。
-  - **[うりぼうパーティ](src/carts/party/README.md)** … ひとりでCPUと対戦するミニゲーム3種。
+  - **[うりぼうパーティ](src/carts/party/README.md)** … ひとりでCPUと対戦する全8種。川下りなど5つのサバイバルを収録。
 - テーマカラー・サウンド・ライトは「せってい」で変更・保存 (ライトは本体のライトボタンでも切り替え)
 
 ## 遊びかた

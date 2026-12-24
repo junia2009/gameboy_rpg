@@ -13,15 +13,15 @@ struct Party final:Scene {
     Round g;
     Random rng;
     Page page=Menu;
-    int selected=Rolling,t=0,stage=0,total=0,order[Count]{},best[Count+1]{},timer=0;
-    // The v1 record keeps all seven original games and the challenge total.
+    int selected=River,t=0,stage=0,total=0,order[Count]{},best[Count+1]{},timer=0;
+    // Append new slots after the eight original records.
     // Only update active slots, leaving retired records untouched.
-    static constexpr int slot[Count+1]={7,0,4,6}; // Rolling, Sumo, King, total
-    int saved[8]{};
+    static constexpr int slot[Count+1]={8,9,10,11,12,7,0,4,6};
+    int saved[13]{};
     bool cup=false,record=false;
     void enter(Console& c) override {
         std::istringstream data(c.loadData(key));
-        for(int i=0;i<8;i++) {
+        for(int i=0;i<13;i++) {
             int n;
             if(!(data>>n) || n<0 || n>(i==6?300:100)) break;
             saved[i]=n;
@@ -125,8 +125,8 @@ struct Party final:Scene {
             mid(s,200,"<",gold,2,26);mid(s,200,">",gold,2,214);
         }
         mid(s,224,"BEST  "+to_string(best[cup?Count:selected])+(cup?" / 300":" / 100"),gold);
-        if(!cup) for(int i=0;i<Count;i++) disc(s,120+(i-1)*18,246,i==selected?5:3,i==selected?gold:best[i]==100?mint:blue);
-        else mid(s,242,"じゅんばんは ランダム！");
+        if(!cup) for(int i=0;i<Count;i++) disc(s,120+(2*i-Count+1)*9,246,i==selected?5:3,i==selected?gold:best[i]==100?mint:blue);
+        else mid(s,242,"8しゅから ランダムに 3つ！");
         mid(s,270,"A あそぶ    B ホーム");
     }
     void draw(Console&,Screen& s) override {
@@ -143,8 +143,8 @@ struct Party final:Scene {
         mid(s,9,to_string(g.score)+" PT",mint,1,209);
         s.fillRect(0,26,240*(g.limit()-g.frame)/g.limit(),3,gold);
         s.fillRect(0,251,240,37,ink);
-        mid(s,257,g.game==Rolling?"A とっしん   B はじく":"A ダッシュ   B ブレーキ",white);
-        if(g.game==Rolling && !g.b[0].out) {
+        mid(s,257,g.battle()?"A とっしん   B はじく":"A ダッシュ   B ブレーキ",white);
+        if(g.battle() && !g.b[0].out) {
             mid(s,273,g.b[0].cool?"A ...":"A OK",gold,1,74);
             mid(s,273,g.guardWait?"B ...":"B OK",mint,1,166);
         } else mid(s,273,g.b[0].out?"おちた！":g.b[0].cool?"チャージ...":"ダッシュ OK!",mint);
@@ -155,7 +155,7 @@ struct Party final:Scene {
             else if(g.frame<18) mid(s,52,"GO!",gold,2);
             return;
         }
-        if(page==Finish) {mid(s,105,g.score==100?"PERFECT!":"FINISH!",gold,3);return;}
+        if(page==Finish) {mid(s,105,survival(g.game)?g.outcome():g.score==100?"PERFECT!":"FINISH!",gold,3);return;}
         }
         s.blendRect(0,0,240,288,ink,7);
         s.roundRect(7,61,226,165,ink,white);
@@ -164,8 +164,9 @@ struct Party final:Scene {
             mid(s,95,names[g.game],gold,2);
             mid(s,125,tips[g.game]);
             mid(s,142,hints[g.game]);
-            mid(s,166,sumo?"← → すりあし   A はりて":"じゅうじキー で うごく",mint);
-            mid(s,179,sumo?"A ながおし より   B ガード・なげ":g.game==Rolling?"A とっしん   B はじく":"A ダッシュ   B ブレーキ",mint);
+            if(survival(g.game)) mid(s,154,"ぜんいん おとすか さいごまで のこれ",gold);
+            mid(s,168,sumo?"← → すりあし   A はりて":"じゅうじキー で うごく",mint);
+            mid(s,179,sumo?"A ながおし より   B ガード・なげ":g.battle()?"A とっしん   B はじく":"A ダッシュ   B ブレーキ",mint);
             mid(s,205,"A スタート   B もどる",gold);
         } else if(page==Pause) {
             mid(s,89,"PAUSE",gold,2);
@@ -178,6 +179,7 @@ struct Party final:Scene {
             mid(s,98,to_string(last?total:g.score)+" PT",white,3);
             int n=last?total/3:g.score;
             for(int i=0;i<3;i++) mid(s,134,"★",n>=(i+1)*30?gold:blue,2,95+i*25);
+            if(survival(g.game)) mid(s,86,g.outcome(),g.b[0].out?pink:mint);
             if(cup) mid(s,161,"ROUND "+to_string(stage+1)+"  +"+to_string(g.score)+"    TOTAL "+to_string(total),mint);
             else mid(s,161,"BEST  "+to_string(best[g.game]),mint);
             mid(s,184,cup && !last?"A つぎの しゅもく":"A もういちど",gold);
@@ -187,7 +189,7 @@ struct Party final:Scene {
 };
 struct Cart final:Cartridge {
     std::string_view title() const override {return party::title;}
-    std::string_view description() const override {return "ひとりで 3しゅもく！\nA:きどう";}
+    std::string_view description() const override {return "ひとりで 8しゅもく！\nA:きどう";}
     const Sprite& label() const override {
         static const Sprite art=[]{
             Sprite img{26,13,std::vector<Color>(338,blue)};
