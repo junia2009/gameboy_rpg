@@ -1,6 +1,7 @@
 #pragma once
 #include "sumo.h"
 #include "roll.h"
+#include "island.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -8,7 +9,7 @@
 namespace uri::party {
 enum Game { Sumo, Harvest, Smash, Storm, King, Goal, Rolling, Count };
 constexpr const char* names[]={"うりぼうずもう","どんぐりラッシュ","タルおとし","いがぐりあらし","おうさまのいす","こおりホッケー","ころころずもう"};
-constexpr const char* tips[]={"どひょうの そとに おしだせ！","どんぐりを 10こ あつめよう","タルを 5こ そとへ はじこう","あかい まとから にげよう！","まんなかに 10びょう いよう","しろい たまを みぎの ゴールへ","ころがって 3びきを おとそう！"};
+constexpr const char* tips[]={"どひょうの そとに おしだせ！","どんぐりを 10こ あつめよう","タルを 5こ そとへ はじこう","あかい まとから にげよう！","まんなかに 10びょう いよう","しろい たまを みぎの ゴールへ","3びきを おとせ！ ひびに ちゅうい"};
 constexpr const char* hints[]={"3ばん しょうぶ！ ちゅうおうが ゆうり","おちると じかんを ロス！","タルどうしも ぶつかるよ","ちゃくちで ふっとばされるよ","あいてを おとすと すこし らく","3ゴールで クリア！ B で とまる","ぶつかる ちょくぜん B で はじく"};
 constexpr int limits[]={24,20,20,20,25,30,24};
 struct Random {
@@ -43,6 +44,7 @@ enum Effect {Quiet, Rush, Hit, Splash, Collect, Warning};
 struct Round {
     Game game=Sumo;
     Bout bout;
+    Island island;
     Body b[6]{};
     Hazard rain[5]{};
     V nut,spark;
@@ -72,10 +74,14 @@ struct Round {
         *this=Round{};
         game=g;
         if(g==Sumo) {bout.style=r.pick(44);bout.reset();return;}
+        if(g==Rolling) {
+            island.plan(r);
+            radius=Island::outer;
+        }
         count=g==Rolling?4:g==Smash?6:g==King?3:g==Goal?2:1;
         if(g==King || g==Rolling) {
             for(int i=0;i<count;i++) {
-                b[i].p=radial(1.570796f+6.283185f*i/count,59);
+                b[i].p=radial(1.570796f+6.283185f*i/count,g==Rolling?68:59);
                 b[i].face=(V{}-b[i].p).unit();
                 b[i].cool=i?(g==Rolling?62:145)+i*17+r.pick(45):0;
             }
@@ -134,6 +140,10 @@ struct Round {
             }
         }
     }
+    bool ground(V p,int ahead=0,int margin=0) const {
+        if(game!=Rolling) return p.len()<=radius-margin;
+        return island.supported(p.x,p.y,frame+ahead,margin);
+    }
     void rival(int i) {
         auto& a=b[i];
         V target=b[0].p.len()<40?b[0].p:V{};
@@ -153,12 +163,12 @@ struct Round {
             go=!--a.warn;
             toward=a.face;
         } else if(!a.cool && !a.stun && toward.len()<61 && toward.len()>7 &&
-                  (a.p+toward.unit()*34).len()<radius-6) {
+                  ground(a.p+toward.unit()*34,26,6)) {
             a.warn=17;
             a.face=toward.unit();
         }
         V dir=a.warn?V{}:toward.unit();
-        if(!go && !a.warn && a.p.len()>radius-17) dir=(V{}-a.p).unit();
+        if(!go && !a.warn && (!ground(a.p,28,14) || !ground(a.p+dir*10,14,2))) dir=(V{}-a.p).unit();
         propel(i,dir,go,false);
     }
     void collide(int i,int j) {
@@ -192,6 +202,10 @@ struct Round {
         }
         if(closing>1.35f) {
             a.stun=punch?3:12; z.stun=back?3:12;
+            if(game==Rolling && !i && punch) {
+                z.v=z.v.cap(5.1f);
+                z.stun=8;
+            }
             a.warn=z.warn=a.dash=z.dash=0;
             burst(a.p+n*size(i),Hit);
             if(!i && (punch || back)) freeze=punch?4:2;
@@ -238,7 +252,10 @@ struct Round {
         animate();
 
         if(game==Rolling) {
-            radius=98-54.f*frame/limit();
+            for(auto& pair:island.falls) for(int at:pair) {
+                if(frame==at-Island::warning) effect=Warning;
+                if(frame==at) effect=Splash;
+            }
             if(guard) --guard;
             if(guardWait) --guardWait;
             if(in.pressed(kB) && !guardWait && !b[0].stun) {guard=11;guardWait=45;}
@@ -276,7 +293,7 @@ struct Round {
                 V step=a.p-before[i];
                 a.roll.advance(step.x,step.y);
             }
-            if(a.p.len()<=radius) continue;
+            if(ground(a.p)) continue;
             if(!i && game==Rolling && frame<120) {
                 a.p=a.p.unit()*radius;a.v=a.p.unit()*-2.4f;
                 a.dash=0;burst(a.p,Hit);continue;

@@ -108,23 +108,99 @@ inline void sea(Screen& s,int t,bool ice=false) {
         if(i%5==0) star(s,x,y,white);
     }
 }
+// Precompute polar coordinates once. Physics and pixels use the same wedges.
+struct ShoreMap {
+    static constexpr int r=Island::outer;
+    struct Pixel {unsigned char sector=0,distance=0;};
+    Pixel pixels[2*r+1][2*r+1]{};
+    ShoreMap() {
+        for(int j=-r;j<=r;j++) for(int i=-r;i<=r;i++) {
+            auto& p=pixels[j+r][i+r];
+            p.sector=Island::sector(i,j);
+            p.distance=static_cast<unsigned char>(std::ceil(std::sqrt(float(i*i+j*j))));
+        }
+    }
+};
+inline void brokenIsland(Screen& s,const Round& g) {
+    static const ShoreMap map;
+    constexpr int r=Island::outer;
+    int edge[Island::sides],left[Island::sides];
+    for(int k=0;k<Island::sides;k++) {
+        edge[k]=g.island.edge(k,g.frame);
+        left[k]=edge[k]==Island::core?999:g.island.falls[k][edge[k]==Island::middle]-g.frame;
+    }
+    auto solid=[&](int i,int j) {
+        if(i<0 || j<0 || i>2*r || j>2*r) return false;
+        const auto& p=map.pixels[j][i];
+        return p.distance<=edge[p.sector];
+    };
+    for(int j=0;j<=2*r;j++) for(int i=0;i<=2*r;i++) {
+        if(!solid(i,j)) continue;
+        auto p=map.pixels[j][i];
+        int d=p.distance,k=p.sector,x=120+i-r,y=139+j-r;
+        int depth=edge[k]-d;
+        bool rim=!solid(i+1,j)||!solid(i-1,j)||!solid(i,j-1)||!solid(i,j+1);
+        int base=edge[k]==r?Island::middle:Island::core;
+        bool danger=left[k]<=Island::warning && d>base;
+        bool seam=d==Island::core || d==Island::middle ||
+             (d>Island::core && (map.pixels[j][i?i-1:0].sector!=k ||
+                                  map.pixels[j?j-1:0][i].sector!=k));
+        Color c=d%14<2?hex(0xf7b665):hex(0xffcd81);
+        if(seam) c=hex(0xe29854);
+        if(depth<4) c=wood;
+        if(danger) c=depth<4 || seam?red:left[k]<21 && g.frame/5%2?hex(0xff7461):hex(0xff9844);
+        if(rim) c=danger?gold:g.frame<120?mint:white;
+        if(!solid(i,j+1)) {
+            s.vline(x,y+1,6,wood);s.vline(x,y+6,2,ink);
+        }
+        s.pset(x,y,c);
+    }
+    for(int k=0;k<Island::sides;k++) {
+        float angle=(k+.5f)*Island::angle;
+        if(left[k]<=Island::warning) {
+            int base=edge[k]==r?Island::middle:Island::core;
+            int span=edge[k]-base;
+            for(int j=0;j<span;j++) {
+                float offset=((j/5)%2?5-j%5:j%5)-2.f;
+                V p=radial(angle,base+j)+radial(angle+1.5708f,offset);
+                s.fillRect(119+int(p.x),138+int(p.y),3,3,ink);
+            }
+            V p=radial(angle,base+span/2);
+            disc(s,120+int(p.x),139+int(p.y),8,ink);
+            mid(s,132+int(p.y),"!",gold,2,120+int(p.x));
+        }
+        for(int layer=0;layer<2;layer++) {
+            int age=g.frame-g.island.falls[k][layer];
+            if(age<0 || age>=24) continue;
+            for(int n=-3;n<=3;n++) {
+                V p=radial(angle+n*.064f,(layer?52:83)+age*.6f+(n*n)%7);
+                int x=120+int(p.x),y=139+int(p.y)-age*(19-age)/8;
+                if(n%2) disc(s,x,y,4-age/6,white);
+                else s.fillRect(x,y,6-age/5,5-age/6,wood);
+            }
+        }
+    }
+}
 inline void arena(Screen& s,const Round& g,int t) {
     bool ice=g.game==Goal;
     sea(s,t,ice);
-    int r=int(g.radius);
-    disc(s,120,148,r+4,ink);
-    disc(s,120,146,r+3,ice?blue:wood);
-    disc(s,120,139,r+3,ink);
-    disc(s,120,139,r+1,g.game==Rolling && g.frame<120?mint:white);
-    disc(s,120,139,r,ice?blue:hex(0xcd6340));
-    disc(s,120,139,r-5,ice?hex(0xadf4ff):hex(0xffcb78));
-    for(int j=12;j<r-8;j+=14) {
-        disc(s,120,139,r-j,ice?hex(0x8fe5ff):hex(0xf7b665));
-        disc(s,120,139,r-j-2,ice?hex(0xadf4ff):hex(0xffcb78));
-    }
-    for(int i=0;i<32;i++) {
-        V p=radial(i*.19635f,r-2);
-        disc(s,120+int(p.x),139+int(p.y),1,white);
+    if(g.game==Rolling) brokenIsland(s,g);
+    else {
+        int r=int(g.radius);
+        disc(s,120,148,r+4,ink);
+        disc(s,120,146,r+3,ice?blue:wood);
+        disc(s,120,139,r+3,ink);
+        disc(s,120,139,r+1,white);
+        disc(s,120,139,r,ice?blue:hex(0xcd6340));
+        disc(s,120,139,r-5,ice?hex(0xadf4ff):hex(0xffcb78));
+        for(int j=12;j<r-8;j+=14) {
+            disc(s,120,139,r-j,ice?hex(0x8fe5ff):hex(0xf7b665));
+            disc(s,120,139,r-j-2,ice?hex(0xadf4ff):hex(0xffcb78));
+        }
+        for(int i=0;i<32;i++) {
+            V p=radial(i*.19635f,r-2);
+            disc(s,120+int(p.x),139+int(p.y),1,white);
+        }
     }
     if(ice) {
         s.vline(120,47,184,blue);

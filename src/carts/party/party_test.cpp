@@ -19,6 +19,30 @@ void run(test::Context& ctx) {
         }
         check(g.done && g.score>=0 && g.score<=100,"bounded play");
     }
+    for(int i=0;i<40;i++) {
+        g.begin(Rolling,r);
+        for(int k=0;k<Island::sides;k++) {
+            auto* at=g.island.falls[k];
+            check(at[0]>120 && at[1]>at[0] && at[1]<g.limit(),"outside falls first");
+            float a=(k+.5f)*Island::angle;
+            for(int layer=0;layer<2;layer++) {
+                V p=radial(a,layer==0?100:64);
+                check(g.island.supported(p.x,p.y,at[layer]-1) &&
+                      !g.island.supported(p.x,p.y,at[layer]),"solid through warning only");
+            }
+            V inner=radial(a,42);
+            check(g.island.supported(inner.x,inner.y,g.limit()),"continuous centre");
+        }
+    }
+    g.begin(Rolling,r);
+    g.frame=g.island.falls[0][0]-2;
+    g.b[0].p=radial(.08f,98);
+    g.b[1].p=radial(.5f,98);
+    g.b[2].p={-24,0};g.b[3].p={24,0};
+    in.reset();g.tick(in,r);
+    check(!g.done && !g.b[1].out,"last safe frame");
+    g.tick(in,r);
+    check(g.done && g.b[0].out && g.b[1].out,"collapse affects both player and CPU");
     Roll spin;
     spin.advance(Roll::radius*1.5707963f,0);
     check(std::abs(spin.y-.7071068f)<.001f && spin.x==0,"quarter roll to the right");
