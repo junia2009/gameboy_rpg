@@ -4,6 +4,7 @@
 #include <cmath>
 #include <string>
 #include <vector>
+#include <cstdlib>
 
 #include "art.h"
 #include "game.h"

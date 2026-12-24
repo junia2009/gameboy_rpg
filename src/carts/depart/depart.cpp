@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <sstream>
 #include <tuple>
+#include <cstdlib>
 
 #include "../../core/art.h"
 #include "../../core/cart_registry.h"

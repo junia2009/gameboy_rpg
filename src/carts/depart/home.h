@@ -3,6 +3,7 @@
 #include "../../core/input.h"
 #include "book.h"
 #include "view.h"
+#include <cstdlib>
 
 namespace uri::depart {
 

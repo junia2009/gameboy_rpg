@@ -1,5 +1,6 @@
 // なかまの うごき・わざ・がったいわざ
 #include <algorithm>
+#include <cstdlib>
 
 #include "game.h"
 
