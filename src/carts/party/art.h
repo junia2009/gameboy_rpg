@@ -181,9 +181,178 @@ inline void brokenIsland(Screen& s,const Round& g) {
         }
     }
 }
+inline void stageLine(Screen& s,V a,V b,Color col,int width=1) {
+    int n=std::max(1,int((b-a).len()));
+    for(int i=0;i<=n;i++) {
+        V p=a+(b-a)*(float(i)/n);
+        s.fillRect(120+int(p.x)-width/2,139+int(p.y)-width/2,width,width,col);
+    }
+}
+inline void alertIcon(Screen& s,int x,int y) {
+    disc(s,x,y,9,red);disc(s,x,y,7,ink);mid(s,y-7,"!",gold,2,x);
+}
+inline void river(Screen& s,const Stage& h) {
+    int t=h.time;
+    s.gradientV(0,29,240,222,hex(0x115393),hex(0x18b7bd));
+    for(int j=0;j<28;j++) {
+        int x=(j*61)%238,y=(j*87+t*3)%270;
+        s.vline(x,y,15,hex(0x60e5eb));s.vline(x+3,y,6,white);
+    }
+    for(int side:{-1,1}) for(int j=0;j<9;j++) {
+        int y=(j*35+2*t+side*11+320)%315;
+        int x=120+side*(117+j%4);
+        disc(s,x,y,17,ink);disc(s,x,y-2,15,hex(0x267357));
+        disc(s,x-3,y-5,10,hex(0x77bf58));disc(s,x-4,y-10,4,hex(0xc1e66a));
+        if(j%3==0)star(s,x,y,gold);
+    }
+    // Bevelled bow and stern follow the playable waterline exactly.
+    for(int j=100;j>=-100;--j) {
+        int w=int(Stage::deckWidth(j)),y=139+j;
+        s.hline(116-w,y,2*w+9,ink);
+        s.hline(118-w,y,2*w+5,wood);
+        s.hline(120-w,y,2*w+1,hex(0xffce85));
+        if(std::abs(j)>96) continue;
+        for(int x=-w+5;x<=w-5;x++) {
+            int plank=(x+100)/19;
+            Color c=plank%2?hex(0xd8904a):hex(0xeaa459);
+            if((x+100)%19==0 || (j+130+plank*17)%61==0) c=wood;
+            else if((x+100)%19==1) c=hex(0xffc570);
+            s.pset(x+120,y,c);
+        }
+    }
+    for(int sign:{-1,1}) {
+        for(int j=0;j<4;j++) {
+            int x=120+sign*90,y=93+j*40;
+            disc(s,x,y,5,ink);disc(s,x,y-2,4,wood);disc(s,x,y-4,3,gold);
+        }
+        for(int j=0;j<9;j++) disc(s,120+sign*98,80+(j*17+t*2)%150,2+j%3,white);
+    }
+    disc(s,120,139,25,wood);disc(s,120,139,22,hex(0xf6bf71));
+    stageLine(s,{-9,-6},{0,-16},wood,4);stageLine(s,{0,-16},{9,-6},wood,4);
+    stageLine(s,{0,-14},{0,12},wood,4);
+    stageLine(s,{-11,6},{0,13},wood,3);stageLine(s,{0,13},{11,6},wood,3);
+    auto p=h.obstaclePos();
+    int x=120+int(p.x),y=139+int(p.y);
+    int sign=h.side(t/128);
+    if(h.riverPhase()<40) {
+        for(int j=-80;j<90;j+=12) {
+            if(h.wave()) s.fillRect(120+j,y-2,7,4,red);
+            else s.fillRect(x-2,139+j,4,7,red);
+        }
+        alertIcon(s,h.wave()?120-sign*76:x,h.wave()?y:55);
+    } else if(h.wave()) {
+        for(int j=-40;j<=40;j+=8) {
+            int u=x+int(4*std::sin(j*.16f));
+            disc(s,u,y+j,10,blue);disc(s,u+sign*4,y+j,7,mint);
+            disc(s,u+sign*7,y+j-2,4,white);
+        }
+    } else if(h.obstacle()==1) {
+        s.roundRect(x-34,y-10,69,21,wood,ink);
+        for(int i=-7;i<=7;i+=5) s.hline(x-30,y+i,56,hex(0xe59045));
+        for(int d:{-1,1}) {
+            disc(s,x+d*32,y,7,ink,10);disc(s,x+d*32,y,5,hex(0xffc780),8);
+            s.fillRect(x+d*31,y-4,2,8,wood);
+        }
+    } else {
+        disc(s,x,y+3,17,ink,13);disc(s,x,y,14,hex(0x545475));
+        disc(s,x-3,y-4,9,hex(0x888da4));s.hline(x-7,y-10,9,white);
+        star(s,x+13,y+8,white);star(s,x-13,y+10,white);
+    }
+}
+inline void stageArt(Screen& s,const Stage& h) {
+    int t=h.time;
+    if(h.id==River) {river(s,h);return;}
+    if(h.id==Floes) {
+        int f=t%Stage::cycle;
+        for(int i=0;i<9;i++) {
+            int x=54+i%3*66,y=73+i/3*66;
+            bool crack=f>=36 && h.sinks(i,t/Stage::cycle);
+            if(crack && f>=Stage::sinkAt) {
+                for(int j=-2;j<=2;j++) disc(s,x+j*10,y+int(15*std::sin(f*.1f+j)),2,white);
+                continue;
+            }
+            s.roundRect(x-33,y-33,66,66,hex(0x4e9acb),ink);
+            s.roundRect(x-32,y-32,64,60,crack?hex(0xffb49f):hex(0xb4efff),crack?red:white);
+            for(int u=-18;u<=18;u+=9) s.hline(x+u/2-14,y+u,21,white);
+            if(crack) {
+                for(int j=-30;j<30;j++) s.hline(x+int(6*std::sin(j*.25f)),y+j,3,ink);
+                alertIcon(s,x,y);
+            } else star(s,x+22,y-22,white);
+        }
+    } else if(h.id==Works) {
+        s.gradientV(0,29,240,222,ink,hex(0x6c3868));
+        int row=h.pistonRow(),px=120+int(h.pistonX()),py=73+66*row,d=h.side(t/120);
+        for(int j=0;j<3;j++) {
+            int y=73+66*j,dir=h.belt({0,float(y-139)});
+            s.roundRect(21,y-33,198,66,hex(0x464769),ink);
+            for(int n=0;n<11;n++) {
+                int x=28+(n*17+dir*t+2400)%187;
+                s.vline(x,y-27,54,hex(0x626485));
+                disc(s,27+n*18,y-29,3,gold);
+            }
+            for(int k=0;k<4;k++) for(int a=-11;a<=11;a++)
+                s.hline(47+46*k-dir*std::abs(a),y+a,5,t%180>150?red:mint);
+        }
+        if(t%120>=12 && t%120<50) {
+            s.blendRect(21,py-30,198,60,red,5);alertIcon(s,120-d*81,py);
+        }
+        if(t%120>=50) {
+            s.fillRect(d==1?0:px,py-20,d==1?px:240-px,40,hex(0x888798));
+            s.roundRect(px-8,py-26,16,52,gold,ink);
+            for(int j=-24;j<24;j+=12) s.fillRect(px-6,py+j,12,6,ink);
+        }
+    } else {
+        bool hot=h.id==Vents;
+        if(hot) {
+            s.gradientV(0,29,240,222,hex(0x9d173a),hex(0xff7829));
+            for(int i=0;i<36;i++) disc(s,(i*67)%240,249-(i*47+t)%220,2+i%4,gold);
+        }
+        disc(s,120,144,101,ink);disc(s,120,139,100,hot?red:gold);
+        disc(s,120,139,96,hot?hex(0x5b394c):hex(0x50bb87));
+        for(int j=0;j<24;j++) {
+            V p=radial(j*.2618f,89);
+            disc(s,120+int(p.x),139+int(p.y),3,hot?wood:mint);
+        }
+        if(hot) {
+            for(int i=0;i<38;i++) {
+                V p=radial(i*2.4f,12+i*2);
+                disc(s,120+int(p.x),139+int(p.y),7,hex(0x754656),4);
+            }
+            int f=t%100;
+            if(t>100 && f>=35) for(int j=0;j<h.jets();j++) {
+                int x=120+int(h.vents[j].x),y=139+int(h.vents[j].y);
+                disc(s,x,y,34,gold);disc(s,x,y,32,red);
+                if(f<86) {
+                    disc(s,x,y,32-(f-35)*31/51,ink);alertIcon(s,x,y);
+                } else for(int i=-2;i<=2;i++) {
+                    disc(s,x+i*9,y-24+i*i*4,9,gold,24);star(s,x+i*9,y-42+i*i*3,white);
+                }
+            }
+        } else {
+            bool reverse=(t+140)%240>198;
+            V a=h.arm();
+            stageLine(s,{},a*91,ink,11);
+            stageLine(s,{},a*91,reverse?red:gold,8);
+            for(int j=34;j<=90;j+=14) {
+                V p=a*j;
+                disc(s,120+int(p.x),139+int(p.y),6,white);
+                disc(s,120+int(p.x),139+int(p.y),4,red);
+            }
+            disc(s,120,139,15,ink);disc(s,120,139,12,reverse?red:gold);
+            if(reverse) alertIcon(s,120,139);
+            else {
+                for(int j=0;j<4;j++) {
+                    V p=radial(t*.04f+j*1.5708f,8);
+                    disc(s,120+int(p.x),139+int(p.y),2,ink);
+                }
+            }
+        }
+    }
+}
 inline void arena(Screen& s,const Round& g,int t) {
     sea(s,t);
-    if(g.game==Rolling) brokenIsland(s,g);
+    if(survival(g.game)) stageArt(s,g.stage);
+    else if(g.game==Rolling) brokenIsland(s,g);
     else {
         int r=int(g.radius);
         disc(s,120,148,r+4,ink);
