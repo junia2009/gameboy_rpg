@@ -1,6 +1,6 @@
 #include "../../core/cart_registry.h"
 #include "../../core/console.h"
-#include "art.h"
+#include "dohyo.h"
 #include <sstream>
 
 namespace uri::party {
@@ -64,7 +64,7 @@ struct Party final:Scene {
             if(ok) {start();a.play(sfx::confirm());}
         } else if(page==Guide) {
             if(in.pressed(kB)) page=Menu;
-            else if(ok) {page=Play;timer=54;a.play(sfx::confirm());}
+            else if(ok) {page=Play;timer=36;a.play(sfx::confirm());}
         } else if(page==Pause) {
             if(in.pressed(kB)) page=Menu;
             else if(ok) page=Play;
@@ -76,7 +76,7 @@ struct Party final:Scene {
             }
             g.tick(in,rng);
             switch(g.effect) {
-                case Hit:a.play(sfx::step());break;
+                case Hit:a.play(g.game==Sumo || g.impact==14?sfx::uriboCry():sfx::step());break;
                 case Rush:a.play(sfx::cursor());break;
                 case Collect:a.play(sfx::confirm());break;
                 case Splash:a.play(sfx::uriboCry());break;
@@ -125,6 +125,11 @@ struct Party final:Scene {
     }
     void draw(Console&,Screen& s) override {
         if(page==Menu) {menu(s);return;}
+        bool sumo=g.game==Sumo;
+        if(sumo) {
+            sumoDraw(s,g.bout,t,timer && page==Play);
+            if(page==Play || page==Finish) return;
+        } else {
         arena(s,g,t);
         s.fillRect(0,0,240,26,ink);
         mid(s,9,to_string((g.limit()-g.frame+59)/60)+"s",white,1,23);
@@ -133,14 +138,16 @@ struct Party final:Scene {
         s.fillRect(0,26,240*(g.limit()-g.frame)/g.limit(),3,gold);
         s.fillRect(0,251,240,37,ink);
         mid(s,257,"A ダッシュ   B ブレーキ",white);
-        mid(s,273,g.b[0].out?"おちた！":g.boost==0?"★ パワー MAX":g.b[0].cool?"チャージ...":"ダッシュ OK!",mint);
+        mid(s,273,g.b[0].out?"おちた！":g.b[0].cool?"チャージ...":"ダッシュ OK!",mint);
         if(page==Play) {
-            if(g.game==Sumo && g.frame<175) mid(s,232,"バリア",mint);
-            if(g.b[0].cool) s.fillRect(77,285,2*(43-g.b[0].cool),2,gold);
-            if(timer) mid(s,108,timer>18?"READY":"GO!",gold,3);
+
+            if(g.b[0].cool) s.fillRect(75,285,3*(Round::recovery-g.b[0].cool),2,gold);
+            if(timer) mid(s,108,"READY",gold,3);
+            else if(g.frame<18) mid(s,52,"GO!",gold,2);
             return;
         }
         if(page==Finish) {mid(s,105,g.score==100?"PERFECT!":"FINISH!",gold,3);return;}
+        }
         s.blendRect(0,0,240,288,ink,7);
         s.roundRect(7,61,226,165,ink,white);
         if(page==Guide) {
@@ -148,8 +155,8 @@ struct Party final:Scene {
             mid(s,95,names[g.game],gold,2);
             mid(s,125,tips[g.game]);
             mid(s,142,hints[g.game]);
-            mid(s,166,"じゅうじキー で うごく",mint);
-            mid(s,179,"A ダッシュ   B ブレーキ",mint);
+            mid(s,166,sumo?"← → すりあし   A はりて":"じゅうじキー で うごく",mint);
+            mid(s,179,sumo?"A ながおし より   B ガード・なげ":"A ダッシュ   B ブレーキ",mint);
             mid(s,205,"A スタート   B もどる",gold);
         } else if(page==Pause) {
             mid(s,89,"PAUSE",gold,2);

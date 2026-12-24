@@ -19,16 +19,38 @@ void run(test::Context& ctx) {
         }
         check(g.done && g.score>=0 && g.score<=100,"bounded play");
     }
-    g.begin(Sumo,r);
+    Bout m;
+    auto fight=[&](int buttons) {in.latch(buttons);m.tick(in);};
+    in.reset();m.reset();
+    m.cpu.x=m.me.x+44;
+    fight(kA);
+    check(m.last==Palm && m.cpu.v>0 && m.still,"palm connects");
+    in.reset();m.reset();
+    m.cpu.x=m.me.x+40;m.me.x=81;m.held=14;
+    float before=m.cpu.x;
+    in.latch(kA);fight(kA);
+    check(m.last==Drive && m.cpu.x>before && m.me.energy<100,"drive");
+    in.reset();m.reset();
+    m.cpu.x=124;m.windup=12;m.intent=Charge;fight(kB);
+    check(m.throwTime && m.last==Throw && m.me.energy<80,"counter");
+    for(int j=0;j<29;j++)fight(0);
+    check(m.cpu.x<m.me.x && m.me.face==-1,"throw switches sides");
+    in.reset();m.reset();
+    m.cpu.x=124;m.windup=1;m.intent=Palm;fight(kB);
+    check(!m.throwTime && std::abs(m.me.v)<1,"guard");
+    in.reset();m.reset();
+    for(int t=0;t<4500 && !m.finished;t++)fight(m.me.face>0?kRight:kLeft);
+    check(m.finished && m.round==2 && m.wins==0,"walking alone cannot sweep the tournament");
+    g.begin(Harvest,r);
+    in.reset();in.latch(kA);g.tick(in,r);in.latch(kB);g.tick(in,r);
+    check(!g.b[0].dash && g.b[0].p.len()<11,"brake cancels dash");
+    g.begin(Smash,r);
     in.reset();
     in.latch(kA);
     g.tick(in,r);
     check(g.b[0].v.y<-5 && g.b[0].cool,"dash");
     g.b[0].p={0,0};g.b[0].v={6,0};g.b[1].p={23,0};g.collide(0,1);
     check(g.b[1].v.x>6 && g.b[1].stun,"impact");
-    g.begin(Sumo,r);g.frame=179;g.b[0].p=g.nut;in.reset();g.tick(in,r);
-    check(g.boost==0,"star pickup");
-    in.latch(kA);g.tick(in,r);check(g.boost==-2,"star spent");
     g.begin(Goal,r);
     in.reset();
     for(int n=0;n<3;n++) {
@@ -43,12 +65,12 @@ void run(test::Context& ctx) {
     if(!ctx.bootCart("うりぼうパーティ"))return;
     ctx.shot("title");
     for(const char* name:{"sumo","harvest","smash","storm","king","goal"}) {
-        ctx.play({{kA,1,1,nullptr},{kA,1,70,name},{kStart,1,3,"pause"},
+        ctx.play({{kA,1,1,nullptr},{kA,1,77,name},{kStart,1,3,"pause"},
                   {kB,1,1,nullptr},{kRight,1,1,nullptr}});
     }
     ctx.play({{kDown,1,2,"cup"},{kA,1,1,"guide"}});
     for(int i=0;i<3;i++) {
-        ctx.play({{kA,1,1920,"result"}});
+        ctx.play({{kA,1,4650,"result"}});
         if(i<2) ctx.play({{kA,1,1,nullptr}});
     }
     check(ctx.storage.count("party.records.v1"),"records");

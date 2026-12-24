@@ -1,14 +1,14 @@
 #pragma once
-#include "../../core/input.h"
+#include "sumo.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 
 namespace uri::party {
 enum Game { Sumo, Harvest, Smash, Storm, King, Goal, Count };
-constexpr const char* names[]={"ぶっとびずもう","どんぐりラッシュ","タルおとし","いがぐりあらし","おうさまのいす","こおりホッケー"};
-constexpr const char* tips[]={"ライバルを ぜんいん おとせ！","どんぐりを 10こ あつめよう","タルを 5こ そとへ はじこう","あかい まとから にげよう！","まんなかに 10びょう いよう","しろい たまを みぎの ゴールへ"};
-constexpr const char* hints[]={"★を とると つぎの A が つよい","おちると じかんを ロス！","タルどうしも ぶつかるよ","ちゃくちで ふっとばされるよ","あいてを おとすと すこし らく","3ゴールで クリア！ B で とまる"};
+constexpr const char* names[]={"うりぼうずもう","どんぐりラッシュ","タルおとし","いがぐりあらし","おうさまのいす","こおりホッケー"};
+constexpr const char* tips[]={"どひょうの そとに おしだせ！","どんぐりを 10こ あつめよう","タルを 5こ そとへ はじこう","あかい まとから にげよう！","まんなかに 10びょう いよう","しろい たまを みぎの ゴールへ"};
+constexpr const char* hints[]={"3ばん しょうぶ！ ちゅうおうが ゆうり","おちると じかんを ロス！","タルどうしも ぶつかるよ","ちゃくちで ふっとばされるよ","あいてを おとすと すこし らく","3ゴールで クリア！ B で とまる"};
 constexpr int limits[]={24,20,20,20,25,30};
 struct Random {
     uint32_t seed=78591;
@@ -40,6 +40,7 @@ struct Hazard { V p; int timer=0; };
 enum Effect {Quiet, Rush, Hit, Splash, Collect, Warning};
 struct Round {
     Game game=Sumo;
+    Bout bout;
     Body b[6]{};
     Hazard rain[5]{};
     V nut,spark;
@@ -48,10 +49,15 @@ struct Round {
     int count=1,frame=0,score=0,progress=0,flash=0,freeze=0;
     float radius=98;
     bool done=false;
-    int boost=-1;
-    bool starReady() const {return game==Sumo && frame>=180 && boost==-1;}
+
+    int impact=0;
+    V contact;
+    int buffered=0;
+    V queuedDir;
+    static constexpr int recovery=30;
+
     Effect effect=Quiet;
-    int limit() const {return limits[game]*60;}
+    int limit() const {return game==Sumo?4500:limits[game]*60;}
     void place(Random& r) {
         for(int tries=0;tries<20;++tries) {
             nut=radial(r.pick(628)*.01f,28+r.pick(56));
@@ -61,8 +67,9 @@ struct Round {
     void begin(Game g,Random& r) {
         *this=Round{};
         game=g;
-        count=g==Sumo?4:g==Smash?6:g==King?3:g==Goal?2:1;
-        if(g==Sumo || g==King) {
+        if(g==Sumo) {bout.style=r.pick(44);bout.reset();return;}
+        count=g==Smash?6:g==King?3:g==Goal?2:1;
+        if(g==King) {
             for(int i=0;i<count;i++) {
                 b[i].p=radial(1.570796f+6.283185f*i/count,59);
                 b[i].face=(V{}-b[i].p).unit();
@@ -70,42 +77,62 @@ struct Round {
             }
         }
         if(g==Harvest) place(r);
-        if(g==Sumo) nut=radial(r.pick(628)*.01f,22);
+
         if(g==Smash) for(int i=1;i<6;i++) b[i].p=radial(i*1.256637f,53);
         if(g==Goal) {b[0].p={-55,0}; b[0].face={1,0};}
     }
     void burst(V p,Effect e) {spark=p;flash=10;effect=e;}
+    // The handset has four directions. Assist only at launch, never home in mid-flight.
+    V aim(V forward) const {
+        if(game==Goal || game==Storm || game==Harvest) return forward;
+        V best=forward;
+        float cost=1000;
+        for(int i=1;i<count;i++) {
+            if(b[i].out) continue;
+            V to=b[i].p-b[0].p;
+            float alignment=to.unit().dot(forward);
+            float rank=to.len()+55*(1-alignment);
+            if(alignment>=.72f && to.len()<61 && rank<cost) {
+                best=to.unit();cost=rank;
+            }
+        }
+        return best;
+    }
     void propel(int id,V dir,bool dash,bool brake) {
         Body& a=b[id];
         bool cpu=id!=0;
         if(a.cool) --a.cool;
         if(a.stun) {--a.stun; a.v=a.v*.94f;}
-        else if(a.dash) {--a.dash; a.v=a.v*.95f;}
+        else if(!cpu && brake) {
+            a.dash=0;
+            a.v=a.v*.24f;
+            if(dir.len()>.01f) a.face=dir.unit();
+        }
+        else if(a.dash) {
+            --a.dash;
+            a.v=a.v*.93f;
+            if(!cpu && !a.dash) a.v=a.v*(game==Goal?.55f:.32f);
+        }
         else {
             if(dir.len()>.01f) a.face=dir.unit();
             if(dash && !a.cool) {
-                a.dash=7; a.cool=cpu?90:43;
-                bool powered=boost==id;
-                a.v=a.face*(powered?7.8f:cpu?4.0f:6.1f);
-                if(powered) boost=-2;
+                if(!cpu) a.face=aim(a.face);
+                a.dash=cpu?7:6; a.cool=cpu?90:recovery;
+
+                a.v=a.face*(cpu?4.0f:7.4f);
+
                 if(!cpu) effect=Rush;
-            } else if(brake) a.v=a.v*.47f;
+            }
             else {
-                float drag=game==Goal?.95f:.84f;
-                a.v=a.v*drag+dir*(cpu?.20f:game==Goal?.135f:.40f);
+                if(cpu) a.v=a.v*.84f+dir*.20f;
+                else if(game==Goal) a.v=a.v*.92f+dir*.22f;
+                else a.v=a.v*(a.v.dot(dir)<0?.24f:.60f)+dir*1.12f;
             }
         }
     }
     void rival(int i) {
         auto& a=b[i];
-        V target=game==King?V{}:b[0].p;
-        if(game==Sumo) {
-            float best=(target-a.p).len();
-            for(int j=1;j<count;j++) if(j!=i && !b[j].out) {
-                float dist=(b[j].p-a.p).len();
-                if(dist+(frame<180?-15:6)<best) {best=dist;target=b[j].p;}
-            }
-        } else if(b[0].p.len()<40) target=b[0].p;
+        V target=b[0].p.len()<40?b[0].p:V{};
         V toward=target-a.p;
         bool go=false;
         if(a.warn) {
@@ -134,11 +161,19 @@ struct Round {
         bool punch=a.dash && !z.dash,back=z.dash && !a.dash;
         a.v=a.v-n*(force*(punch?.71f:back?1.32f:1.f));
         z.v=z.v+n*(force*(back?.71f:punch?1.32f:1.f));
+        if(!i && punch && closing>1.35f) {
+            // Redirect momentum into the opponent. Keep the striker on the near side.
+            float square=std::max(0.f,n.dot(a.face));
+            z.v=z.v+n*(1.5f+square);
+            a.v=n*(-1.2f);
+            a.cool=std::min(a.cool,13);
+            contact=a.p+n*12; impact=14;
+        }
         if(closing>1.35f) {
             a.stun=punch?3:12; z.stun=back?3:12;
             a.warn=z.warn=a.dash=z.dash=0;
             burst(a.p+n*12,Hit);
-            if(!i && (punch || back)) freeze=3;
+            if(!i && (punch || back)) freeze=punch?4:2;
         }
     }
     void weather(Random& r) {
@@ -157,16 +192,30 @@ struct Round {
         }
     }
     void animate() {
+        if(impact) --impact;
         if(flash) --flash;
         for(int& f:foam) if(f) --f;
     }
     void tick(const Input& in,Random& r) {
         if(done) return;
         effect=Quiet;
+        if(game==Sumo) {
+            bout.tick(in);
+            score=bout.wins==3?100:bout.wins*33;
+            effect=bout.clash?Hit:bout.signal?Warning:bout.breakTime==78?Collect:Quiet;
+            done=bout.finished;
+            return;
+        }
+        V dir{float(in.held(kRight)-in.held(kLeft)),float(in.held(kDown)-in.held(kUp))};
+        if(in.held(kB) || b[0].out) buffered=0;
+        else if(in.pressed(kA)) {
+            buffered=7;
+            queuedDir=dir.len()>0?dir.unit():b[0].face;
+        }
         if(freeze) {--freeze;return;}
         ++frame;
         animate();
-        if(game==Sumo) radius=98-65.f*frame/limit();
+
         if(game==Storm) {radius=98-32.f*frame/limit();weather(r);}
         for(int i=0;i<count;i++) {
             auto& a=b[i];
@@ -179,8 +228,10 @@ struct Round {
                 continue;
             }
             if(!i) {
-                V dir{float(in.held(kRight)-in.held(kLeft)),float(in.held(kDown)-in.held(kUp))};
-                propel(i,dir.cap(1),in.pressed(kA),in.held(kB));
+                bool fire=buffered && !a.stun && !a.dash && a.cool<=1;
+                propel(i,fire?queuedDir:dir.cap(1),fire,in.held(kB));
+                if(fire) buffered=0;
+                else if(buffered) --buffered;
             } else if(game==Smash || game==Goal) a.v=a.v*(game==Goal?.987f:.97f);
             else if(frame>38) rival(i);
             a.v=a.v.cap(8);
@@ -191,10 +242,6 @@ struct Round {
         for(int i=0;i<count;i++) {
             auto& a=b[i];
             if(a.out || a.p.len()<=radius) continue;
-            if(!i && game==Sumo && frame<175) {
-                a.v=a.p.unit()*-2.8f; a.p=a.p.unit()*radius;
-                burst(a.p,Hit);continue;
-            }
             if(game==Goal && i) {
                 if(a.p.x>0 && std::abs(a.p.y)<32) {
                     ++progress; burst(a.p,Collect);
@@ -205,22 +252,17 @@ struct Round {
                 }
                 continue;
             }
-            if(i==boost) boost=-1;
+
             a.out=45; splashes[i]=a.p; foam[i]=26; burst(a.p,Splash);
-            if(!i && (game==Sumo || game==Smash || game==Storm)) done=true;
-            if(i && (game==Sumo || game==Smash)) ++progress;
-        }
-        if(starReady()) for(int i=0;i<count;i++) {
-            if(!b[i].out && (b[i].p-nut).len()<19) {
-                boost=i; b[i].cool=0; burst(nut,Collect); break;
-            }
+            if(!i && (game==Smash || game==Storm)) done=true;
+            if(i && (game==Smash)) ++progress;
         }
         if(game==Harvest && !b[0].out && (b[0].p-nut).len()<21) {
             ++progress; burst(nut,Collect); place(r);
         }
         if(game==King && !b[0].out && b[0].p.len()<30) ++progress;
         switch(game) {
-            case Sumo: score=progress==3 && !b[0].out?100:std::min(90,progress*30);break;
+
             case Smash: score=progress*20;break;
             case Harvest: score=progress*10;break;
             case Storm: score=frame*100/limit();break;
