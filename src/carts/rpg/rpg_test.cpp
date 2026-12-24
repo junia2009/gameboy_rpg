@@ -2379,6 +2379,36 @@ void shade(Context& ctx) {
     if (shadeLive()) ctx.fail("pause menu did not leave");
 }
 
+// おやしろの ならべかえ: START 1かいで ばんごう じゅん、2かいで つよい じゅん
+void boxSorting(Context& ctx) {
+    GameState g = shadeState({});
+    g.map = MapId::Kawase;
+    g.x = 10;
+    g.y = 7;
+    g.dir = Dir::Up;
+    for (int i = 0; i < 40; ++i) g.box.push_back(makeChibi(static_cast<SpeciesId>((i * 37 + 11) % 188), 5 + i * 7 % 60));
+    for (int k = 1; k <= 2; ++k) {
+        ctx.storage.erase(kSaveKey);
+        ctx.console.goTo(makeField(g, false), 1);
+        ctx.play({{0, 0, 50, nullptr}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}});
+        for (int i = 0; i < k; ++i) ctx.play({{kStart, 2, 30, nullptr}});
+        ctx.play({{kRight, 2, 20, k == 1 ? "sort1" : "sort2"}, {0, 0, 80, k == 1 ? "sort1b" : nullptr}, {kB, 2, 20, nullptr}, {kStart, 2, 20, nullptr}});
+        for (int i = 0; i < 5; ++i) ctx.play({{kDown, 2, 8, nullptr}});
+        for (int i = 0; i < 6; ++i) ctx.play({{kA, 2, 60, nullptr}});
+        const auto it = ctx.storage.find(kSaveKey);
+        GameState b;
+        if (it == ctx.storage.end() || !b.deserialize(it->second) || b.box.size() != g.box.size()) {
+            ctx.fail("box sort: no save");
+            continue;
+        }
+        for (size_t i = 1; i < b.box.size(); ++i)
+            if (k == 1 ? zukanNo(b.box[i - 1].species) > zukanNo(b.box[i].species) : b.box[i - 1].level < b.box[i].level) {
+                ctx.fail("box is not sorted " + std::to_string(k));
+                break;
+            }
+    }
+}
+
 // むすびの まき: ぜんぶの いとむすびが とける、くみあわせ、おまつりの おしまいまで
 void musubiTest(Context& ctx) {
     for (int no = 0; no < static_cast<int>(threadDefs().size()); ++no) {
@@ -2554,7 +2584,9 @@ URI_CART_TEST("rpg11", dawn);
 URI_CART_TEST("rpg12", musubiTest);
 URI_CART_TEST("rpg2", runForest);
 URI_CART_TEST("rpg7", [](Context& ctx) {
-    if (ctx.bootCart("やおよろず")) comfort(ctx);
+    if (!ctx.bootCart("やおよろず")) return;
+    comfort(ctx);
+    boxSorting(ctx);
 });
 URI_CART_TEST("rpg6", [](Context& ctx) {
     if (ctx.bootCart("やおよろず")) raising(ctx);
