@@ -13,6 +13,7 @@
   - **[RALLY RUSH](src/carts/rally/README.md)** (`src/carts/rally/`) … ジャストミートやダイビングで打ち合う、5モードのテニス。
   - **[SKY BREAKER](src/carts/sky/README.md)** (`src/carts/sky/`) … 敵弾をかすめてブレイクを放つ、全3面の縦スクロールシューティング。
   - **[よふかしデパート](src/carts/depart/README.md)** (`src/carts/depart/`) … 朝には捨てられる商品たちを真夜中のデパートから連れ出し、小さなお店をよみがえらせるローグライク。
+  - **[うりぼうパーティ](src/carts/party/README.md)** … ひとりで遊べる体当たりミニゲーム6種と3種目チャレンジ。
 - テーマカラー・サウンド・ライトは「せってい」で変更・保存 (ライトは本体のライトボタンでも切り替え)
 
 ## 遊びかた
