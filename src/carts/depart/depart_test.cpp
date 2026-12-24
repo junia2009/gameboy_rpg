@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <algorithm>
 #include <set>
 
 #include "../../platform/native/cart_test.h"
@@ -6,6 +7,7 @@
 #include "bot.h"
 #include "sound.h"
 #include "story.h"
+#include "view.h"
 
 namespace uri::depart {
 namespace {
@@ -68,14 +70,35 @@ void rules(test::Context& ctx) {
     }
     // メッセージや せつめいは がめんに おさまる (1ぎょう 26もじ)
     auto fits = [&](const char* text, int width) { check(Screen::textWidth(text) <= width * 8, text); };
+    auto lines = [&](const char* text, int width, int rows) {  // おりかえした あとの ぎょうすう
+        const std::string f = view::flow(text, width);
+        check(Screen::textWidth(f) <= width * 8 && std::count(f.begin(), f.end(), '\n') < rows, text);
+    };
     for (auto& s : stuff) fits(s.desc, 27);
     for (auto& b : breeds) fits(b.desc, 26);
     for (auto& s : skills) fits(s.desc, 24);
     for (auto* n : news) fits(n, 26);
-    for (auto& t : talents) fits(t.skill, 14), fits(t.desc, 22), fits(t.join, 26), fits(t.home1, 21), fits(t.home2, 21);
+    for (auto& t : talents) fits(t.skill, 14), fits(t.desc, 22);
     for (auto& c : combos) fits(c.name, 14), fits(c.desc, 24);
     for (auto& w : works) for (auto* d : w.desc) fits(d, 25);
-    for (auto& t : tales) for (int i = 0; i < t.pages; ++i) fits(t.text[i], 26);
+    for (auto& t : tales) for (int i = 0; i < t.pages; ++i) lines(t.text[i], 25, 9);
+    for (int k = 0; k < FoeCount; ++k) {
+        const Cast& c = cast[k];
+        fits(c.name, 9), fits(c.title, 15), fits(c.shadow, 14), fits(c.shout, 16), fits(c.hint, 18), fits(c.trait, 13);
+        auto scene = [&](const Lines& l, int rows, int w) {
+            for (auto& s : l)
+                if (s.text) lines(s.text, s.who == Narrator ? 26 : w, rows);
+        };
+        if (c.join[0].text) lines(c.join[0].text, 26, 2);
+        scene(c.join, 4, 21), scene(c.granted, 4, 21);
+        for (auto& m : c.memory) scene(m, 4, 26);
+        for (auto* s : c.floors) lines(s, 21, 4);
+        for (auto* s : c.home) lines(s, 21, 4);
+        lines(c.after, 21, 4);
+        if (k < kFriends) check(c.join[0].text && c.memory[0][0].text && c.memory[1][0].text && c.memory[2][0].text && c.granted[0].text && c.wish != Wish::None, "every friend has a full story");
+    }
+    for (auto& c : chats) for (auto& s : c) lines(s.text, 21, 4);
+    for (auto& c : corners) fits(c.name, 12);
 
     // フロア: かいだんは 1つ、しかけを ふまずに たどりつける
     for (int f = 1; f < kRoof; ++f)
@@ -91,14 +114,31 @@ void rules(test::Context& ctx) {
                     const int a = q[i].first + DX[d], b = q[i].second + DY[d];
                     shop = shop || (a == g.shopX && b == g.shopY);
                     const Tile t = g.at(a, b);
-                    if ((t != Floor && t != Stairs) || !g.open(a, b) || !seen.insert({a, b}).second) continue;
+                    if ((t != Floor && t != Stairs && t != Spot) || !g.open(a, b) || !seen.insert({a, b}).second) continue;
                     stairs = stairs || t == Stairs;
                     q.push_back({a, b});
                 }
             check(stairs, "stairs unreachable"), check(shop, "shop unreachable");
             check((g.shopX >= 0) == (f % 3 == 0), "shop floors");
             for (auto& d : g.drops) check(g.at(d.x, d.y) == Floor, "drop on gimmick");
+            // うりばには うりばの こ と しなものだけ
+            int spots = 0, staff = 0;
+            for (auto& e : g.foes) {
+                check(lives(e.kind, f), "foe on a wrong floor");
+                const int c = g.rooms[static_cast<size_t>(g.roomAt(e.x, e.y))].corner;
+                check(c != StaffRoom, "staff room must be safe");
+            }
+            for (auto& q : g.rooms) staff += q.corner == StaffRoom;
+            for (auto k : g.tile) spots += k == Spot;
+            check(staff == 1 && spots == 1, "one staff room and one attraction");
+            for (auto& d : g.drops) {
+                bool ok = d.item.kind == Coin;
+                for (int c : {layout[f][0], layout[f][1], layout[f][2], static_cast<int>(StaffRoom)})
+                    for (Kind k : corners[c].goods) ok = ok || k == d.item.kind;
+                check(ok || d.item.kind == Anpan || d.item.kind == Coffee || d.item.kind == Battery, "goods on a wrong floor");
+            }
         }
+    for (int k = 0; k < kNeeded; ++k) check(homeFloor(k) > 0, "everyone lives somewhere");
 
     {  // おなじ たねなら、とちゅうの こうどうが ちがっても おなじ フロア (きょうの デパート)
         Game a, b;
@@ -304,6 +344,23 @@ void rules(test::Context& ctx) {
         check(g.comboReady() == i && g.combo() && (g.bookCombos >> i & 1) && g.hold > 0, "combo fires");
         check(g.comboReady() != i, "combo cannot loop");
     }
+    {  // おねがいと とくべつな ちから
+        Game g = bare(3);
+        ally(g, Robot), ally(g, Shrimp);
+        check(!g.granted(Robot) && !g.granted(Shrimp), "wish waits");
+        g.bag.push_back({Morning, 0});
+        check(g.granted(Shrimp), "item wish");
+        const int atk = g.attack();
+        g.wishes = 1 << Robot;
+        check(g.attack() == atk + 3, "gift");
+        g.floor = 9;
+        check(g.granted(Robot), "floor wish");
+        ally(g, Armor);
+        check(g.granted(Armor), "friend wish");
+        g.tile[Game::id(13, 12)] = Spot, g.floor = 1, g.hp = 100;
+        g.party.clear(), g.move(3);
+        check(g.hp >= 300 && g.at(13, 12) == Floor, "tasting corner");
+    }
     {  // ひじょうぐち と くらい みち
         Game g = bare(2);
         check(g.gate(), "gate on 2F");
@@ -336,13 +393,16 @@ void run(test::Context& ctx) {
     if (!ctx.bootCart("よふかしデパート")) return;
     auto bookNow = [&] { Book b; b.decode(ctx.storage["depart.book"]); return b; };
     // はじめての よる: おはなし → エビフライが なかまに なる
-    ctx.play({{0, 0, 30, "01_title"}, {kA, 2, 100, "02_intro"}, {kA, 2, 5, nullptr}, {kA, 2, 100, "03_intro2"}, {kStart, 2, 150, "04_news"}, {kA, 2, 4, nullptr}, {kA, 2, 50, "05_join"}, {kA, 2, 30, "06_floor1"},
+    ctx.play({{0, 0, 30, "01_title"}, {kA, 2, 100, "02_intro"}, {kA, 2, 5, nullptr}, {kA, 2, 100, "03_intro2"}, {kStart, 2, 150, "04_news"}, {kA, 2, 4, nullptr}, {kA, 2, 50, "05_join"}, {kA, 2, 80, "05b_talk"}, {kStart, 2, 30, "06_floor1"},
               {kA, 2, 6, "07_skill"}, {kB, 2, 6, nullptr}, {kB, 2, 6, "08_bag"}, {kRight, 2, 6, "09_team"}, {kB, 2, 6, nullptr}, {kSelect, 2, 6, "10_map"}, {kB, 2, 30, nullptr}});
     Game probe;
     if (!probe.decode(ctx.storage["depart.run"]) || probe.party.size() != 1) ctx.fail("shrimp should be saved in the run");
 
     // つくった ばめんを セーブに いれて つづきから ひらく
-    auto open = [&](const Game& g, const std::string& name, std::vector<test::Step> steps = {}) {
+    auto open = [&](const Game& g, const std::string& name, std::vector<test::Step> steps = {}, uint32_t chats = ~0u) {
+        Book quiet = bookNow();
+        quiet.chats = chats;
+        ctx.storage["depart.book"] = quiet.encode();
         ctx.storage["depart.run"] = g.encode();
         ctx.console.setPower(false);
         if (!ctx.bootCart("よふかしデパート")) return;
@@ -364,6 +424,35 @@ void run(test::Context& ctx) {
         ctx.play({{kUp, 12, 4, nullptr}, {kA, 2, 10, "1a_ready"}, {kA, 2, 5, nullptr}, {kStart, 2, 150, nullptr}, {kA, 2, 4, nullptr}, {kA, 2, 40, "1b_night2"}});
         Game n;
         if (!n.decode(ctx.storage["depart.run"]) || n.party.size() != 1 || !n.party[0].guest) ctx.fail("guest should come along");
+    }
+    {  // おもいで → おねがい → かなう
+        Book b = bookNow();
+        b.star[Shrimp] = 3, b.heard[Shrimp] = 3, b.heard[Armor] = b.count[Armor] = b.star[Armor] = 1;
+        ctx.storage["depart.book"] = b.encode();
+        Game g = bare(9);
+        g.known.fill(1);
+        ally(g, Armor), ally(g, Shrimp);
+        open(g, "1c_wish", {{0, 0, 100, "1d_wish"}});
+        for (int i = 0; i < 12; ++i) ctx.play({{kA, 2, 20, i == 8 ? "1e_granted" : nullptr}});
+        if (!(bookNow().wishes >> Armor & 1)) ctx.fail("wish not granted");
+        Game h = bare(3);
+        ally(h, Melon), ally(h, Vacuum);
+        open(h, "1f_chat", {{0, 0, 60, "1f_chat"}, {kStart, 2, 4, nullptr}}, 0);
+        if (!(bookNow().chats >> 1 & 1)) ctx.fail("chat not recorded");
+    }
+    for (int f = 1; f < kRoof; ++f) {  // うりばの ようす
+        Game g;
+        g.start(static_cast<uint32_t>(f * 77), kit());
+        g.enterFloor(f);
+        g.known.fill(1), g.party.clear(), g.pending = 0;
+        for (size_t k = 0, n = 0; k < g.rooms.size() && n < 2; ++k) {
+            const Room& q = g.rooms[k];
+            int shelves = 0;
+            for (int y = q.y; y < q.y + q.h; ++y) for (int x = q.x; x < q.x + q.w; ++x) shelves += g.at(x, y) == Shelf;
+            if (shelves < 5) continue;
+            for (int y = q.y + q.h - 1; y >= q.y; --y) if (g.at(q.x + 2, y) == Floor && !g.foeAt(q.x + 2, y)) { g.x = g.ox = q.x + 2, g.y = g.oy = y; break; }
+            open(g, "60_f" + std::to_string(f) + "_" + std::to_string(n++));
+        }
     }
     for (int f : {3, 5, 7, 9}) {
         Game g;
@@ -404,6 +493,27 @@ void run(test::Context& ctx) {
         g.waiting.clear(), g.level = 3, g.pending = 1, g.offer[0] = Bomber, g.offer[1] = Chain, g.offer[2] = Guts;
         open(g, "39_perk", {{0, 0, 20, "39_perk"}});
     }
+    {  // おみせで おもいでを きく
+        Book b;
+        b.nights = 3, b.story = 3, b.count[Bear] = 3;
+        for (int k = 0; k < kFriends; ++k) b.count[k] = 1, b.star[k] = 3, b.heard[k] = 2;
+        auto known = [&] { int n = 0; for (int v : bookNow().heard) n += v; return n; };
+        const std::string keep = ctx.storage["depart.book"];
+        ctx.storage["depart.book"] = b.encode(), ctx.storage["depart.run"] = "";
+        ctx.console.setPower(false);
+        ctx.bootCart("よふかしデパート");
+        ctx.play({{kA, 2, 60, "70_home"}});
+        ctx.play({{0, 0, 1, nullptr}});
+        bool heard = false;
+        for (int i = 0; i < 60 && !heard; ++i) {
+            ctx.play({{i % 4 == 0 ? kDown : i % 4 == 1 ? kRight : i % 4 == 2 ? kDown : kLeft, 14 + i % 5 * 6, 2, nullptr}, {kA, 2, 4, nullptr}});
+            heard = known() > kFriends * 2;
+        }
+        if (!heard) ctx.fail("nobody told a memory");
+        ctx.play({{0, 0, 60, "71_dream"}, {kA, 2, 6, nullptr}, {kA, 2, 120, "72_dream"}, {kStart, 2, 60, "73_back"}, {kA, 2, 80, "74_hint"}});
+        ctx.storage["depart.book"] = keep;
+        ctx.console.setPower(false);
+    }
     {  // たおれても ひとりは つれて かえる
         const int before = bookNow().rescued();
         Game d = bare(3);
@@ -426,10 +536,10 @@ void run(test::Context& ctx) {
         for (int& f : b.fac) f = 3;
         ctx.storage["depart.book"] = b.encode();
         open(w, "52_boss", {{kRight, 2, 200, nullptr}, {kA, 2, 30, nullptr}, {kA, 2, 80, nullptr}});
-        for (int i = 0; i < 6; ++i) ctx.play({{0, 0, 250, i == 1 ? "53_end" : i == 4 ? "54_end" : nullptr}, {kA, 2, 6, nullptr}});
+        for (int i = 0; i < 9; ++i) ctx.play({{0, 0, 330, i == 1 ? "53_end" : i == 4 ? "54_end" : nullptr}, {kA, 2, 6, nullptr}});
         ctx.play({{0, 0, 60, "55_home_full"}});
         if (!bookNow().ending || !bookNow().count[Boss]) ctx.fail("ending not recorded");
-        ctx.play({{kRight, 60, 4, nullptr}, {kUp, 20, 4, nullptr}, {kA, 2, 10, "56_album"}, {kR, 2, 10, "57_combos"}, {kR, 2, 10, "58_recipes"}, {kB, 2, 10, nullptr}, {kUp, 20, 4, nullptr}, {kA, 2, 10, "59_ready"}, {kA, 2, 4, nullptr}, {kRight, 2, 4, nullptr}, {kA, 2, 4, nullptr}, {kRight, 2, 4, "5a_ready"}, {kB, 2, 4, nullptr}, {kB, 2, 80, "5b_title"}, {kDown, 2, 4, nullptr}, {kA, 2, 10, "5c_help"}, {kA, 2, 10, "5d_help"}, {kA, 2, 10, "5e_help"}, {kB, 2, 10, nullptr}, {kUp, 2, 4, nullptr}, {kA, 2, 60, nullptr}, {kDown, 25, 4, nullptr}, {kA, 2, 10, "5f_talk"}, {0, 0, 1, nullptr}});
+        ctx.play({{kRight, 60, 4, nullptr}, {kUp, 20, 4, nullptr}, {kA, 2, 10, "56_album"}, {kR, 2, 10, "57_combos"}, {kR, 2, 10, "58_recipes"}, {kR, 2, 10, "58_floors"}, {kB, 2, 10, nullptr}, {kUp, 20, 4, nullptr}, {kA, 2, 10, "59_ready"}, {kA, 2, 4, nullptr}, {kRight, 2, 4, nullptr}, {kA, 2, 4, nullptr}, {kRight, 2, 4, "5a_ready"}, {kB, 2, 4, nullptr}, {kB, 2, 80, "5b_title"}, {kDown, 2, 4, nullptr}, {kA, 2, 10, "5c_help"}, {kA, 2, 10, "5d_help"}, {kA, 2, 10, "5e_help"}, {kB, 2, 10, nullptr}, {kUp, 2, 4, nullptr}, {kA, 2, 60, nullptr}, {kDown, 25, 4, nullptr}, {kA, 2, 10, "5f_talk"}, {0, 0, 1, nullptr}});
     }
 }
 }  // namespace

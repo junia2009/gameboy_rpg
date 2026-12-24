@@ -59,12 +59,12 @@ bool Game::threatened() const {
     return false;
 }
 int Game::attack() const {
-    int a = 4 + level + might;
+    int a = 4 + level + might + gift(Trait::Might) * 3;
     if (hand >= 0) a += stuff[bag[static_cast<size_t>(hand)].kind].power + bag[static_cast<size_t>(hand)].plus;
     return giant ? a * 3 : a;
 }
 int Game::defense() const {
-    return body < 0 ? 0 : stuff[bag[static_cast<size_t>(body)].kind].power + bag[static_cast<size_t>(body)].plus;
+    return gift(Trait::Armor) * 2 + (body < 0 ? 0 : stuff[bag[static_cast<size_t>(body)].kind].power + bag[static_cast<size_t>(body)].plus);
 }
 bool Game::free(int px, int py) { return open(px, py) && !(px == x && py == y) && !foeAt(px, py) && !allyAt(px, py); }
 
@@ -146,11 +146,12 @@ void Game::furnish() {
         const Room& r = rooms[k];
         if (plain(k)) continue;
         const int iw = r.w - 2, ih = r.h - 2;
-        const int style = rng(10);
+        const bool staff = r.corner == StaffRoom;
+        const int style = staff ? 9 : zone == 4 ? 4 + rng(5) : rng(10);
         auto set = [&](int a, int b, Tile t) {
             if (a > r.x && b > r.y && a < r.x + r.w - 1 && b < r.y + r.h - 1 && at(a, b) == Floor) tile[id(a, b)] = t;
         };
-        const int gim = zone == 4 ? rng(4) : zone;
+        const int gim = zone;
         if (style < 4) {  // しかけの へや
             if (gim == 0) {
                 for (int b = 1; b <= ih; ++b)
@@ -175,6 +176,8 @@ void Game::furnish() {
             for (int i = 1; i <= (flat ? ih : iw); i += 2)
                 for (int j = 1; j <= (flat ? iw : ih); ++j)
                     if (j != gap || iw < 4) set(r.x + (flat ? j : i), r.y + (flat ? i : j), Shelf);
+        } else if (staff) {  // ロッカーが かべぎわに
+            for (int a = 1; a <= iw; a += 2) set(r.x + a, r.y + 1, Shelf);
         } else if (style == 8) {
             for (int b = 1; b <= ih; b += 2)
                 for (int a = 1; a <= iw; a += 2) set(r.x + a, r.y + b, Shelf);
@@ -200,31 +203,29 @@ bool Game::randomSpot(int& px, int& py, int avoidRoom) {
     }
     return false;
 }
+// その コーナーの しなもの
+Item Game::goodsOf(int corner) {
+    Item it{corners[corner].goods[rng(3)], 0};
+    if (stuff[it.kind].cls >= Hand && rng.pct(25)) it.plus = 1 + rng(2);
+    return it;
+}
+// この かいで うっている もの
 Item Game::randomItem() {
-    int sum = 0;
-    for (auto& s : stuff) sum += s.floor <= floor ? s.weight : 0;
-    int r = rng(sum);
-    for (int k = 0; k < KindCount; ++k) {
-        const int w = stuff[k].floor <= floor ? stuff[k].weight : 0;
-        if (r < w) {
-            Item it{k, 0};
-            if (stuff[k].cls >= Hand && rng.pct(25)) it.plus = 1 + rng(2);
-            return it;
-        }
-        r -= w;
-    }
-    return {Anpan, 0};
+    if (floor >= kRoof || rng.pct(15)) return goodsOf(StaffRoom);
+    return goodsOf(layout[floor][rng(3)]);
 }
 Item Game::randomLoot() {
     if (rng.pct(28)) return {Coin, 15 + rng(12) + floor * 6};
     return randomItem();
 }
 int Game::randomBreed() {
-    std::vector<int> v;
-    for (int k = 0; k < Guard; ++k)
-        if (breeds[k].from <= floor && floor <= breeds[k].to && k != Jack) v.push_back(k);
-    if (v.empty()) return Shrimp;
-    return v[static_cast<size_t>(rng(static_cast<int>(v.size())))];
+    if (floor >= kRoof) return rng(Bear + 1);  // おおどけいが よぶのは みんなの ざんぞう
+    return corners[layout[floor][rng(3)]].foe;
+}
+// へやに いるのは だいたい その コーナーの こ
+int Game::resident(int r) {
+    const int c = r == kHall ? -1 : rooms[static_cast<size_t>(r)].corner;
+    return c < 0 || c == StaffRoom || rng.pct(15) ? randomBreed() : corners[c].foe;
 }
 void Game::spawn(int kind, int px, int py, bool asleep) {
     Foe f;
@@ -280,6 +281,18 @@ void Game::enterFloor(int f) {
                 do saleRoom = rng(static_cast<int>(rooms.size()));
                 while (saleRoom == start);
             }
+            // コーナーの わりふり。きゅうけいしつは はじまりでも ばいてんでも ない へや
+            int staff = -1;
+            {
+                std::vector<int> order;
+                for (int i = 0; i < static_cast<int>(rooms.size()); ++i) order.push_back(i);
+                for (size_t i = order.size() - 1; i > 0; --i) std::swap(order[i], order[static_cast<size_t>(rng(static_cast<int>(i) + 1))]);
+                int n = rng(3);
+                for (int k : order) {
+                    if (staff < 0 && k != start && k != shopRoom && k != saleRoom) staff = k, rooms[static_cast<size_t>(k)].corner = StaffRoom;
+                    else if (k != shopRoom) rooms[static_cast<size_t>(k)].corner = layout[floor][n++ % 3];
+                }
+            }
             furnish();
             const Room& s = rooms[static_cast<size_t>(start)];
             x = s.x + rng(s.w), y = s.y;
@@ -314,17 +327,38 @@ void Game::enterFloor(int f) {
                     if (at(a + DX[d], b + DY[d]) == Wet) tile[static_cast<size_t>(i)] = Wet;
             }
             int a, b;
-            const int things = 5 + rng(3) + (floor <= 2 ? 1 : 0);
-            for (int i = 0; i < things; ++i)
-                if (randomSpot(a, b, -1)) drops.push_back({a, b, i == 0 ? Item{rng.pct(55) ? Anpan : Coffee, 0} : randomLoot()});
-            for (int i = 0; i < 2; ++i)
+            auto inside = [&](size_t k) {
+                const Room& q = rooms[k];
+                for (int i = 0; i < 40; ++i) {
+                    a = q.x + rng(q.w), b = q.y + rng(q.h);
+                    if (at(a, b) == Floor && free(a, b) && !dropAt(a, b)) return true;
+                }
+                return false;
+            };
+            // どうぐは コーナーの しなもの。たべものは どの かいでも きゅうけいしつに ある
+            for (size_t k = 0; k < rooms.size(); ++k) {
+                const int c = rooms[k].corner;
+                if (c == StaffRoom) {
+                    for (Item it : {Item{Anpan, 0}, Item{Coffee, 0}, rng.pct(50) ? Item{Battery, 0} : goodsOf(StaffRoom)})
+                        if (inside(k)) drops.push_back({a, b, it});
+                } else if (c >= 0 && inside(k)) {
+                    drops.push_back({a, b, goodsOf(c)});
+                }
+            }
+            if (floor <= 2 && randomSpot(a, b, -1)) drops.push_back({a, b, randomItem()});
+            for (int i = 0; i < 2 + rng(2); ++i)
                 if (randomSpot(a, b, -1)) drops.push_back({a, b, {Coin, 12 + rng(14) + floor * 6}});
+            for (int i = 0; i < 20; ++i)  // めいぶつ
+                if (randomSpot(a, b, start) && roomAt(a, b) != shopRoom && roomAt(a, b) != staff && !(a == x && b == y)) {
+                    tile[id(a, b)] = Spot;
+                    break;
+                }
             const int n = 5 + floor * 2 / 3 + rng(3);
             for (int i = 0; i < n; ++i)
-                if (randomSpot(a, b, start) && roomAt(a, b) != shopRoom) spawn(randomBreed(), a, b, rng.pct(45));
-            if (floor >= 3)
+                if (randomSpot(a, b, start) && roomAt(a, b) != shopRoom && roomAt(a, b) != staff) spawn(resident(roomAt(a, b)), a, b, rng.pct(45));
+            if (zoneOf(floor) == 1)  // びっくりばこは おもちゃうりばに だけ いる
                 for (int i = 0; i < 1 + rng(2); ++i)
-                    if (randomSpot(a, b, start) && roomAt(a, b) != shopRoom) {
+                    if (randomSpot(a, b, start) && roomAt(a, b) != shopRoom && roomAt(a, b) != staff) {
                         spawn(Jack, a, b, false);
                         do foes.back().loot = randomItem();
                         while (foes.back().loot.kind == None);
@@ -334,14 +368,15 @@ void Game::enterFloor(int f) {
                 for (int i = 0; i < 40; ++i) {
                     a = r.x + rng(r.w), b = r.y + rng(r.h);
                     if (at(a, b) != Floor || !free(a, b) || dropAt(a, b)) continue;
-                    if (i < 9) drops.push_back({a, b, randomLoot()});
-                    else if (i < 15) spawn(randomBreed(), a, b, true);
+                    if (i < 9) drops.push_back({a, b, rng.pct(25) ? randomLoot() : goodsOf(r.corner)});
+                    else if (i < 15) spawn(resident(saleRoom), a, b, true);
                 }
             }
             if (shop) {
                 stock = {{rng.pct(50) ? Anpan : BigPan, 0}, {Coffee, 0}, {Tape, 0}};
                 while (stock.size() < 6) {
                     Item it = randomItem();
+                    if (rng.pct(35)) it = goodsOf(rng(StaffRoom));  // うりぼうは ほかの かいの ものも しいれてくる
                     if (it.kind != Anpan && it.kind != Coffee) stock.push_back(it);
                 }
             }
@@ -372,6 +407,7 @@ void Game::start(uint32_t runSeed, const Loadout& kit) {
     if (kit.food >= 2) bag.push_back({Morning, 0});
     if (kit.food >= 3) bag.push_back({Stirfry, 0});
     party = kit.guests;
+    wishes = static_cast<int>(kit.wishes);
     for (auto& a : party) a.guest = 1, a.hp = allyMax(a), a.charge = talents[a.kind].turns / 2;
     enterFloor(1);
     if (kit.perks) pending = kit.perks, rollOffer();
@@ -456,7 +492,7 @@ void Game::finish() {
     if (giant > 0 && --giant == 0) say("ロボむしゃは もとの すがたに もどった");
     if (hidden > 0 && --hidden == 0) say("ふろしきが はらりと おちた");
     const int before = sleepy;
-    sleepy = std::min(1000, sleepy + ((2)) +
+    sleepy = std::min(1000, sleepy + (gift(Trait::Awake) ? 1 : 2) +
                                 (body >= 0 && bag[static_cast<size_t>(body)].kind == Jacket && turns % 4 == 0 ? 1 : 0));
     if (before < 700 && sleepy >= 700) say("ふわぁ… ねむく なってきた");
     if (before < 900 && sleepy >= 900) say("まぶたが おもい… なにか のまないと");
@@ -464,7 +500,7 @@ void Game::finish() {
         if (before < 1000) say("ねむくて たっているのも やっとだ!");
         if (turns % 2 == 0) hurtMe(1, "ねむけ", clock, true);
     } else {
-        regen += maxHp;
+        regen += maxHp * (1 + gift(Trait::Heal));
         while (regen >= 380) regen -= 380, hp = std::min(maxHp, hp + 1);
     }
     if (phase != Phase::Play) return;
@@ -545,7 +581,7 @@ void Game::hurtFoe(Foe& f, int dmg, int at) {
         say("おおどけいの はりが とまった…");
         return;
     }
-    if (seen) say(std::string(breeds[f.kind].name) + "は おちついた みたい");
+    if (seen) say(std::string(breeds[f.kind].name) + "の ざんぞうは ほっと きえた");
     gain(breeds[f.kind].exp * (f.shiny ? 2 : 1));
     befriend(f, at);
     if (perks[Sweet]) hp = std::min(maxHp, hp + 2 + maxHp / 25);
@@ -960,7 +996,7 @@ void Game::pick() {
         if (drops[i].x != x || drops[i].y != y) continue;
         const Item it = drops[i].item;
         if (it.kind == Coin) {
-            const int n = it.plus * 1;
+            const int n = it.plus * (2 + gift(Trait::Rich)) / 2;
             coins += n;
             say(std::to_string(n) + "コイン ひろった");
             sound(Snd::Coin, 5);
@@ -1021,6 +1057,7 @@ bool Game::move(int dir) {
             }
     }
     arrive();
+    if (at(x, y) == Spot) enjoy();
     if (saleRoom >= 0 && roomAt(x, y) == saleRoom && before != saleRoom) {
         bool napping = false;
         for (auto& f : foes) napping = napping || (f.how == Sleep && f.stun >= 900 && roomAt(f.x, f.y) == saleRoom);
@@ -1029,6 +1066,56 @@ bool Game::move(int dir) {
     clock = 8;
     finish();
     return true;
+}
+// うりばの めいぶつ
+void Game::enjoy() {
+    const int zone = zoneOf(floor);
+    auto crew = [&](auto fn) {
+        for (size_t i = 0; i < party.size(); ++i)
+            if (active(i)) fn(party[i]);
+    };
+    if (zone == 1 && coins < 30) {
+        say("ガチャガチャだ! 1かい 30コイン…");
+        return;
+    }
+    tile[id(x, y)] = Floor;
+    sound(Snd::Level, 4);
+    if (zone == 0) {
+        say("ししょく コーナー! みんなで ひとくち。おいしい!");
+        heal(maxHp / 2), sleepy = std::max(0, sleepy - 250);
+        crew([&](Ally& a) { a.hp = allyMax(a); if (a.x >= 0) effect(Fx::Heart, a.x, a.y, 4); });
+    } else if (zone == 1) {
+        static constexpr Kind prize[] = {Rocket, Cracker, Strobe, Search, Ninja, Rock, BigPan, Morning};
+        const Item it{prize[rng(8)], 0};
+        coins -= 30;
+        say("ガチャガチャ… ポン! " + label(it) + "が でた!");
+        sound(Snd::Craft, 0);
+        if (static_cast<int>(bag.size()) < capacity()) bag.push_back(it);
+        else drops.push_back({x, y, it});
+    } else if (zone == 2) {
+        say("おおきな かがみで みだしなみ チェック。こうげき +1!");
+        ++might, maxHp += 3, hp += 3;
+        pop(x, y, "キリッ", 3, 4);
+    } else if (zone == 3) {
+        say("じゅうでん コーナー! みんなの ちからが まんたん!");
+        sound(Snd::Zap, 0);
+        crew([&](Ally& a) { a.charge = talents[a.kind].turns; if (a.x >= 0) pop(a.x, a.y, "♪", 3, 4); });
+    } else {
+        say("ふるい しゃしん。わかい なおしやさんが とけいを まいて いる");
+        gain(expNext() - exp);
+    }
+}
+// いま その こ の おねがいが かなうか
+bool Game::granted(int kind) const {
+    const Cast& c = cast[kind];
+    bool with = false;
+    for (size_t i = 0; i < party.size(); ++i) with = with || (active(i) && party[i].kind == c.arg);
+    switch (c.wish) {
+        case Wish::Floor: return floor == c.arg;
+        case Wish::With: return with;
+        case Wish::Item: return std::any_of(bag.begin(), bag.end(), [&](const Item& i) { return i.kind == c.arg; });
+        default: return false;
+    }
 }
 bool Game::rest() {
     begin();
@@ -1277,7 +1364,7 @@ template <class A> void item(A& a, Item& it) {
 template <class A> void Game::archive(A& a) {
     int dice = static_cast<int>(rng.s), ph = static_cast<int>(phase);
     int bf = static_cast<int>(bookFoes), br = static_cast<int>(bookRecipes), bc = static_cast<int>(bookCombos);
-    for (int* v : {&dice, &seed, &level, &floor, &turns, &floorTurns, &coins, &kills, &dark, &cart, &luck, &saved, &giant, &gutsUsed, &x, &y, &face, &hp, &maxHp, &exp, &might,
+    for (int* v : {&dice, &seed, &level, &floor, &turns, &floorTurns, &coins, &kills, &dark, &cart, &luck, &saved, &giant, &gutsUsed, &wishes, &x, &y, &face, &hp, &maxHp, &exp, &might,
                    &sleepy, &held, &hidden, &regen, &hand, &body, &pending, &ph, &shopX, &shopY, &saleRoom, &bf, &br, &bc})
         a.num(*v);
     rng.s = static_cast<uint32_t>(dice), phase = static_cast<Phase>(ph);
@@ -1291,7 +1378,7 @@ template <class A> void Game::archive(A& a) {
         });
     list(a, bag, 12, [&](Item& i) { item(a, i); });
     list(a, stock, 8, [&](Item& i) { item(a, i); });
-    list(a, rooms, 9, [&](Room& r) { a.num(r.x), a.num(r.y), a.num(r.w), a.num(r.h); });
+    list(a, rooms, 9, [&](Room& r) { a.num(r.x), a.num(r.y), a.num(r.w), a.num(r.h), a.num(r.corner); if (r.corner < -1 || r.corner >= CornerCount) r.corner = -1; });
     list(a, drops, 200, [&](Drop& d) { a.num(d.x), a.num(d.y), item(a, d.item); });
     list(a, danger, 200, [&](Danger& d) { a.num(d.x), a.num(d.y), a.num(d.fuse), a.num(d.power); });
     list(a, foes, 99, [&](Foe& f) {
@@ -1309,18 +1396,18 @@ template <class A> void Game::archive(A& a) {
             std::fill_n(m->begin() + static_cast<long>(i), n, static_cast<uint8_t>(v));
             i += static_cast<size_t>(n);
         }
-    int mark = 20262;
+    int mark = 20263;
     a.num(mark);
-    if (mark != 20262) level = -1;
+    if (mark != 20263) level = -1;
 }
 std::string Game::encode() const {
     Game copy = *this;
     Writer w;
     copy.archive(w);
-    return "2 " + w.o.str();
+    return "3 " + w.o.str();
 }
 bool Game::decode(const std::string& text) {
-    if (text.compare(0, 2, "2 ") != 0) return false;
+    if (text.compare(0, 2, "3 ") != 0) return false;
     Game g;
     Reader r{std::istringstream(text.substr(2))};
     g.archive(r);
@@ -1333,7 +1420,7 @@ bool Game::decode(const std::string& text) {
     for (int p : g.offer) ok = ok && p >= 0 && p < PerkCount;
     for (int i = 0; i < kMap * kMap; ++i) {
         const auto k = static_cast<size_t>(i);
-        ok = ok && g.tile[k] <= Shock && (g.room[k] == kHall || g.room[k] < g.rooms.size());
+        ok = ok && g.tile[k] <= Spot && (g.room[k] == kHall || g.room[k] < g.rooms.size());
     }
     if (!ok) return false;
     g.ox = g.x, g.oy = g.y;

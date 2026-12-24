@@ -18,11 +18,11 @@ void Game::befriend(const Foe& f, int at) {
     for (auto& a : party) {
         if (a.kind != f.kind) continue;
         // おなじ しゅるいに であうと なかよしの ほしが ふえる
-        if (!f.shiny && (a.star >= 3 || !rng.pct(38 + luck * 6 + perks[Lucky] * 25))) return;
+        if (!f.shiny && (a.star >= 3 || !rng.pct(38 + luck * 6 + gift(Trait::Luck) * 20 + perks[Lucky] * 25))) return;
         a.star = std::min(3, a.star + 1), a.shiny |= f.shiny;
         a.hp = allyMax(a), a.charge = talents[a.kind].turns, a.tired = 0;
         if (a.x < 0) settle(a);
-        say(std::string(breeds[a.kind].name) + "が ★" + std::to_string(a.star) + "に なった!");
+        say(std::string(cast[a.kind].name) + "が ★" + std::to_string(a.star) + "に なった!");
         sound(Snd::StarUp, at + 6);
         if (a.x >= 0) pop(a.x, a.y, "★アップ", 3, at + 6);
         return;
@@ -30,7 +30,7 @@ void Game::befriend(const Foe& f, int at) {
     for (auto& w : waiting)
         if (w.kind == f.kind) return;
     const bool fresh = !(static_cast<uint32_t>(saved) >> f.kind & 1);
-    if (!f.shiny && !rng.pct((fresh ? 75 : 45) + luck * 8 + perks[Lucky] * 25)) return;
+    if (!f.shiny && !rng.pct((fresh ? 80 : 40) + luck * 8 + gift(Trait::Luck) * 20 + perks[Lucky] * 25)) return;
     Ally a;
     a.kind = f.kind, a.shiny = f.shiny;
     waiting.push_back(a);
@@ -43,14 +43,14 @@ void Game::welcome(int replace) {
     a.hp = allyMax(a), a.charge = talents[a.kind].turns / 2;
     const auto k = static_cast<size_t>(std::max(0, replace));
     if (replace >= 0 && k < party.size()) {
-        say(std::string(breeds[party[k].kind].name) + "は てを ふって みおくった");
+        say(std::string(cast[party[k].kind].name) + "は てを ふって みおくった");
         party[k] = a;
     } else if (room4() > 0) {
         party.push_back(a);
     } else {
         return;
     }
-    say(std::string(breeds[a.kind].name) + "が なかまに なった!");
+    say(std::string(cast[a.kind].name) + "が なかまに なった!");
     gather();
 }
 void Game::trade(int a, int b) {
@@ -90,7 +90,7 @@ void Game::friends() {
     for (size_t i = 0; i < party.size(); ++i) {
         if (!active(i)) continue;
         Ally& a = party[i];
-        a.charge = std::min(talents[a.kind].turns, a.charge + 1 + perks[Cheer]);
+        a.charge = std::min(talents[a.kind].turns, a.charge + 1 + perks[Cheer] + ((wishes >> a.kind & 1) && (cast[a.kind].gift == Trait::Quick || turns % 3 == 0)));
         if (turns % 6 == 0) a.hp = std::min(allyMax(a), a.hp + 1 + level / 4);
         if (a.x < 0 || dist_[id(a.x, a.y)] < 0 || dist_[id(a.x, a.y)] > 7) {
             settle(a);
@@ -134,7 +134,7 @@ void Game::hurtAlly(Ally& a, int dmg, int at) {
     a.hp = 0, a.tired = 1;
     effect(Fx::Poof, a.x, a.y, at + 4);
     a.x = a.y = -1;
-    say(std::string(breeds[a.kind].name) + "は へとへと… つぎの かいまで やすむ");
+    say(std::string(cast[a.kind].name) + "は へとへと… つぎの かいまで やすむ");
 }
 Ally* Game::beside(const Foe& f) {
     for (int d = 0; d < 4; ++d)
@@ -311,7 +311,7 @@ bool Game::skill(int i) {
     cutA = a.kind, cutB = -1, cutName = talents[a.kind].skill, hold = 26;
     sound(Snd::Swing, 0);
     clock = hold;
-    say(std::string(breeds[a.kind].name) + "の " + talents[a.kind].skill + "!");
+    say(std::string(cast[a.kind].name) + "の " + talents[a.kind].skill + "!");
     unleash(a.kind, force(a));
     clock += 20;
     finish();

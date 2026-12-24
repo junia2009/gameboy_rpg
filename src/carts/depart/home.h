@@ -37,7 +37,7 @@ public:
         for (size_t i = 0; i < pals_.size(); ++i) {
             Pal& p = pals_[i];
             if (p.wait > 0) { --p.wait; continue; }
-            if (std::abs(p.x - x_) + std::abs(p.y - y_) < 24) continue;  // ちかくに きたら とまって こっちを みる
+            if (std::abs(p.x - x_) + std::abs(p.y - y_) < 26) continue;  // ちかくに きたら とまって こっちを みる
             if (t_ % 2) continue;
             p.x += DX[p.dir], p.y += DY[p.dir];
             if (--p.steps <= 0 || p.x < 10 || p.x > 214 || p.y < 84 || p.y > 206) {
@@ -69,18 +69,20 @@ public:
         s.vline(172, 12, 30, ink);
         // とびら
         s.fillRect(102, 14, 36, 43, hex(0x5c3424)), s.fillRect(106, 18, 28, 39, hex(0x8c5434)), s.fillRect(110, 22, 20, 14, hex(0x283060)), s.fillRect(128, 40, 3, 3, gold);
-        s.fillRect(100, 4, 40, 9, red), s.text(104, 5, "OPEN", paper);
+        s.fillRect(100, 4, 40, 9, red), s.text(104, 5, b.ending ? "OPEN" : "なおしや", paper);
         // レジと ほんだな
         s.fillRect(10, 40, 52, 22, hex(0x7c4c30)), s.fillRect(8, 37, 56, 5, hex(0xb07848)), s.fillRect(18, 26, 20, 12, hex(0x506080)), s.fillRect(21, 29, 14, 4, mint);
         s.fillRect(202, 18, 32, 42, hex(0x6c4028));
         for (int i = 0; i < 18; ++i) s.fillRect(205 + i % 6 * 4 + i % 6 / 3 * 2, 22 + i / 6 * 12, 3, 9, i < 4 + b.rescued() ? (i % 3 ? i % 2 ? red : sky : gold) : ink);
+        // おばあちゃんの しゃしんと ミシン
+        s.fillRect(66, 12, 20, 24, hex(0x6c4028)), s.fillRect(68, 14, 16, 20, hex(0xe8dcc0)), s.blit(art::gran(), 68, 17);
+        s.fillRect(74, 46, 22, 3, hex(0xb07848)), s.fillRect(76, 49, 2, 8, hex(0x7c4c30)), s.fillRect(92, 49, 2, 8, hex(0x7c4c30)), s.fillRect(78, 38, 14, 4, ink), s.fillRect(78, 42, 4, 4, ink), s.fillRect(90, 40, 3, 6, ink), s.fillRect(84, 35, 3, 3, red);
         // なかまが ふえると かざりも ふえる
         if (b.rescued() >= 2) s.fillRect(70, 128, 100, 52, hex(0xa84858)), s.rect(73, 131, 94, 46, gold);
         if (b.rescued() >= 4)
             for (int i = 0; i < 8; ++i) s.fillRect(8 + i * 31, 6 + i % 2 * 2, 4, 5, (i + t / 20) % 3 ? gold : red);
         if (b.rescued() >= 6)
             for (int x : {4, 222}) s.fillRect(x, 212, 14, 14, hex(0xb06840)), s.fillRect(x - 2, 198, 18, 15, hex(0x409050)), s.fillRect(x + 3, 192, 8, 8, hex(0x60b868));
-        if (b.rescued() >= 9) s.fillRect(70, 10, 24, 30, hex(0xb07848)), s.fillRect(73, 13, 18, 24, sky), s.blit(art::hero(0, 0), 74, 20);
         // せつび
         if (b.fac[AtBed]) s.fillRect(6, 66, 36, 20, hex(0x7c4c30)), s.fillRect(8, 64, 32, 18, b.fac[AtBed] > 2 ? hex(0xf0b0c8) : sky), s.fillRect(8, 64, 9, 14, paper);
         if (b.fac[AtCart]) s.rect(196, 70, 24 + b.fac[AtCart] * 3, 12, hex(0xb0b8c8)), s.fillRect(200, 83, 3, 3, ink), s.fillRect(216, 83, 3, 3, ink), s.vline(195, 64, 10, hex(0xb0b8c8));
@@ -102,6 +104,7 @@ public:
         for (auto* p : v) {
             if (!drawn && p->y > y_) me();
             s.blendRect(p->x + 2, p->y + 14, 12, 3, ink, 6);
+            if (b.heard[p->kind] < b.star[p->kind] && p->kind != Boss) s.text(p->x + 4, p->y - 11 - t / 12 % 2, "！", gold, ink);  // あたらしい おもいで
             const int hop = p->wait > 0 ? (t / 16 + p->kind) % 2 : t / 5 % 2;
             if (p->kind == Boss) s.blit(art::bossArt(), p->x - 8, p->y - 16 - hop);
             else s.blit(art::pal(p->kind, b.shiny >> p->kind & 1), p->x, p->y - hop);

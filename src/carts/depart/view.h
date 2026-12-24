@@ -21,6 +21,30 @@ struct Live { Fx f; int t0; };
 inline void mid(Screen& s, int y, std::string_view m, Color c, int scale = 1, Color shadow = ink) {
     s.bigText(120 - Screen::textWidth(m) * scale / 2, y, m, c, shadow, scale);
 }
+// ことばの くぎりで おりかえす
+inline std::string flow(std::string_view m, int width) {
+    std::string o;
+    int col = 0;
+    for (size_t i = 0; i < m.size();) {
+        if (m[i] == '\n') { o += '\n', col = 0, ++i; continue; }
+        if (m[i] == ' ' && !col) {
+            o += ' ', ++i, ++col;
+            continue;
+        }
+        size_t e = i + (m[i] == ' ');
+        while (e < m.size() && m[e] != ' ' && m[e] != '\n') ++e;
+        const std::string_view word = m.substr(i, e - i);
+        const int n = Screen::textWidth(word) / 8;
+        if (col && col + n > width) {
+            o += '\n', col = 0;
+            o += word.substr(word[0] == ' '), col = n - (word[0] == ' ');
+        } else {
+            o += word, col += n;
+        }
+        i = e;
+    }
+    return o;
+}
 inline void panel(Screen& s, int x, int y, int w, int h) {
     s.roundRect(x, y, w, h, navy, gold);
     s.rect(x + 2, y + 2, w - 4, h - 4, dusk);
@@ -42,6 +66,71 @@ inline unsigned grain(int x, int y) {
     return (h ^ (h >> 13)) * 1274126177u >> 8;
 }
 
+inline int cornerAt(const Game& g, int mx, int my) {
+    const int r = g.roomAt(mx, my);
+    return r == kHall ? -1 : g.rooms[static_cast<size_t>(r)].corner;
+}
+// コーナーごとの いろ (ゆかの カーペットと かんばん)
+inline Color accent(int corner) {
+    static constexpr Color c[CornerCount] = {
+        hex(0xf09040), hex(0x70c860), hex(0xe8b868), hex(0xf0a0c0), hex(0x90a8c8), hex(0x5890f0), hex(0xf05858), hex(0x9060d0), hex(0xf0a878),
+        hex(0x60b8c8), hex(0x60b058), hex(0xe87098), hex(0x887060), hex(0x6880d0), hex(0xc84858), hex(0xa87848), hex(0x50b8b0), hex(0x70b0f0),
+        hex(0x808898), hex(0x7870d8), hex(0xd87060), hex(0xf0d060), hex(0xb84048), hex(0x5898c8), hex(0xc8a868), hex(0x889088)};
+    return corner < 0 ? hex(0xf0c040) : c[corner];
+}
+// コーナーの しなものが ならんだ たな
+inline void fixture(Screen& s, int corner, int x, int y, int mx, int my, int t, Color wood) {
+    const unsigned h = grain(mx * 5, my * 3);
+    const int v = static_cast<int>(h % 3);
+    static constexpr Color rgb[] = {hex(0xe85060), hex(0x5890e8), hex(0xf8d048)};
+    const Color pick = rgb[v], tan = hex(0xe8a860), brown = hex(0x9a5c34), steel = hex(0xc0c8d8), dark = hex(0x505870);
+    auto box = [&](int a, int b, int w, int hh, Color c) { s.fillRect(x + a, y + b, w, hh, c); };
+    auto ball = [&](int a, int b, int d, Color c) { box(a + 1, b, d - 2, d, c), box(a, b + 1, d, d - 2, c), s.pset(x + a + 1, y + b + 1, mix(c, paper, 10)); };
+    auto frame = [&](Color c) { box(0, -1, 16, 15, c), s.rect(x, y - 1, 16, 15, ink), s.hline(x + 1, y, 14, mix(c, paper, 7)); };
+    // れいとうケースのような ガラスの だい
+    auto glass = [&](Color base) { frame(base), box(1, 1, 14, 7, hex(0xf8f4e8)), s.hline(x + 1, y + 8, 14, steel), s.vline(x + 13, y + 1, 4, paper); };
+    // ほそい はしらと よこぼう (ハンガーラック)
+    auto rack = [&] { box(1, 0, 1, 14, steel), box(14, 0, 1, 14, steel), box(0, 0, 16, 2, steel), s.hline(x, y + 2, 16, ink); };
+    switch (corner) {
+        case Deli: glass(hex(0xc84838)); for (int i = 0; i < 3; ++i) box(2 + i * 4, 4, 3, 3, i == v ? hex(0xf08830) : tan), s.pset(x + 2 + i * 4, y + 3, i == v ? red : brown); break;
+        case Fruit: frame(brown); for (int i = 0; i < 6; ++i) ball(1 + i % 3 * 5, 1 + i / 3 * 5, 4, (i / 3 + v) % 3 == 0 ? red : (i / 3 + v) % 3 == 1 ? hex(0x78c850) : hex(0xf09030)); break;
+        case Bakery: frame(hex(0xb07840)); for (int i = 0; i < 4; ++i) ball(2 + i % 2 * 6, 1 + i / 2 * 6, 5, i == v ? hex(0xc07030) : hex(0xe0a050)); break;
+        case Wagashi: glass(hex(0x7c3848)); for (int i = 0; i < 3; ++i) ball(2 + i * 4, 3, 4, i == v ? hex(0x90c060) : i == (v + 1) % 3 ? hex(0xf8b0c8) : hex(0xf0ece0)); box(2, 10, 12, 2, gold); break;
+        case Kitchen: frame(wood); ball(1, 1, 6, dark), box(6, 3, 3, 1, ink), box(10, 2, 4, 4, pick), box(2, 9, 5, 3, steel), box(9, 8, 5, 4, hex(0xe0e8f0)); break;
+        case Tin: case OldToys: frame(corner == Tin ? hex(0x3858b0) : brown); box(2, 1, 5, 5, steel), box(3, 3, 1, 1, red), box(5, 3, 1, 1, red), box(9, 3, 5, 2, pick), ball(9, 5, 2, ink), ball(12, 5, 2, ink), box(2, 8, 5, 4, rgb[(v + 1) % 3]), box(9, 8, 5, 4, hex(0x78c058)); break;
+        case Sparks: frame(hex(0xf0c848)); for (int i = 0; i < 6; ++i) box(2 + i * 2, 2 + static_cast<int>(h >> i & 3), 1, 8, i % 2 ? red : hex(0x5868d0)), s.pset(x + 2 + i * 2, y + 1 + static_cast<int>(h >> i & 3), paper); box(1, 9, 14, 4, pick); break;
+        case Magic: frame(hex(0x503078)); box(3, 2, 8, 6, ink), box(1, 7, 12, 2, ink), box(3, 5, 8, 1, red), box(9, 0, 1, 4, paper), s.pset(x + 13, y + 3, gold), box(3, 10, 4, 3, paper), box(9, 10, 4, 3, red); break;
+        case Plush: frame(hex(0xf0b0c0)); for (int i = 0; i < 2; ++i) { const Color c = i ? pick : hex(0xc08050); ball(1 + i * 7, 2, 7, c), box(1 + i * 7, 1, 2, 2, c), box(6 + i * 7, 1, 2, 2, c), s.pset(x + 3 + i * 7, y + 4, ink), s.pset(x + 5 + i * 7, y + 4, ink); } box(2, 10, 12, 2, paper); break;
+        case Pens: frame(hex(0x58a0b0)); for (int i = 0; i < 6; ++i) box(2 + i * 2, 1 + i % 2, 1, 5, rgb[(i + v) % 3]); box(1, 5, 14, 2, paper); for (int i = 0; i < 3; ++i) box(2 + i * 4, 8, 3, 5, i % 2 ? paper : pick); break;
+        case Sports: frame(hex(0x508048)); ball(1, 1, 6, hex(0xe08040)), ball(9, 1, 6, paper), box(11, 3, 2, 2, ink), box(2, 8, 2, 5, steel), box(6, 8, 2, 5, brown), box(10, 8, 4, 5, pick); break;
+        case Dress: rack(); for (int i = 0; i < 3; ++i) { const Color c = i == v ? hex(0xf8c0d8) : i == (v + 1) % 3 ? red : hex(0x8870d0); box(2 + i * 4, 3, 3, 4, c), box(2 + i * 4 - (i > 0), 7, 4, 6, c), s.hline(x + 2 + i * 4, y + 7, 3, gold); } break;
+        case Coat: rack(); for (int i = 0; i < 3; ++i) { const Color c = i == v ? hex(0xb08858) : i == (v + 1) % 3 ? hex(0x384870) : hex(0x705048); box(2 + i * 4, 3, 4, 10, c), s.vline(x + 5 + i * 4, y + 3, 10, ink), s.pset(x + 3 + i * 4, y + 6, gold), s.pset(x + 3 + i * 4, y + 9, gold); } break;
+        case Hats: frame(wood); ball(2, 1, 5, pick), box(1, 5, 7, 1, pick), ball(9, 1, 5, hex(0x705048)), box(8, 5, 7, 1, hex(0x705048)); for (int i = 0; i < 4; ++i) box(2 + i * 3, 7, 2, 6, rgb[(i + v) % 3]), s.pset(x + 2 + i * 3, y + 12, brown); break;
+        case Shoes: frame(hex(0xe8d8c8)); for (int i = 0; i < 4; ++i) { const int a = 1 + i % 2 * 7, b = 2 + i / 2 * 6; const Color c = (i + v) % 3 == 0 ? red : (i + v) % 3 == 1 ? ink : hex(0xb07840); box(a, b + 2, 6, 2, c), box(a, b, 2, 3, c), box(a, b + 4, 1, 1, c), s.hline(x + 1, y + b + 5, 14, brown); } break;
+        case Bags: frame(wood); for (int i = 0; i < 2; ++i) { const Color c = i ? pick : hex(0xb07840); s.rect(x + 3 + i * 7, y, 4, 4, c), box(1 + i * 7, 3, 6, 5, c), s.hline(x + 1 + i * 7, y + 5, 6, gold); } box(2, 10, 5, 3, hex(0x385880)), box(9, 10, 5, 3, hex(0x705048)); break;
+        case Vacuums: frame(hex(0xd0dce8)); ball(1, 5, 7, hex(0x5890e8)), box(6, 1, 2, 7, dark), box(7, 1, 4, 1, dark), box(10, 1, 2, 11, dark), box(8, 11, 6, 2, pick); break;
+        case Fans: { frame(hex(0x88b8d8)); s.roundRect(x + 2, y, 11, 10, hex(0xe8f4ff), steel); const int k = t / 3 % 2; box(7, 1 + k, 1, 7 - k * 2, dark), box(4 + k, 4, 7 - k * 2, 1, dark), box(7, 9, 2, 3, dark), box(4, 12, 8, 1, dark); break; }
+        case Cameras: glass(dark); for (int i = 0; i < 2; ++i) box(1 + i * 6, 3, 6, 4, ink), box(2 + i * 6, 2, 2, 1, ink), ball(3 + i * 6, 4, 3, hex(0x88c8f0)); box(2, 10, 12, 2, pick); break;
+        case Tvs: { frame(hex(0x383850)); const bool on = grain(mx, my + t / 40) % 4 > 0; s.rect(x + 1, y, 14, 10, ink); for (int j = 0; j < 8; ++j) for (int i = 0; i < 12; i += 2) box(2 + i, 1 + j, 2, 1, !on ? hex(0x202840) : grain(i + t / 3, j + mx) % 2 ? paper : hex(0x7088a0)); box(3, 11, 3, 1, gold), box(12, 11, 1, 1, red); break; }
+        case Audio: frame(hex(0x40384c)); box(1, 1, 14, 6, pick), ball(2, 2, 4, ink), ball(10, 2, 4, ink), box(7, 3, 2, 1, paper), box(1, 8, 14, 5, steel), ball(2, 9, 4, ink), ball(10, 9, 4, ink), box(7, 10, 2, 1, red); break;
+        case Lamps: frame(hex(0x584830)); for (int i = 0; i < 2; ++i) { const Color c = grain(mx + i, my + t / 60) % 5 ? hex(0xffe890) : hex(0x908060); box(2 + i * 7, 2, 5, 3, c), box(3 + i * 7, 1, 3, 1, c), box(4 + i * 7, 5, 1, 4, steel), box(3 + i * 7, 9, 3, 1, steel); } s.blendRect(x, y - 1, 16, 12, hex(0xffe890), 3); break;
+        case Samurai: glass(hex(0x702830)); box(4, 3, 7, 4, hex(0xa83040)), box(5, 2, 5, 2, ink), box(3, 1, 2, 1, gold), box(10, 1, 2, 1, gold), box(3, 10, 10, 2, gold); break;
+        case Photos: frame(hex(0xd8c8a0)); for (int i = 0; i < 2; ++i) { box(1 + i * 7, 1, 6, 6, brown), box(2 + i * 7, 2, 4, 4, hex(0xe8dcc0)), box(3 + i * 7, 3, 2, 3, hex(0x806850)); } box(3, 9, 10, 3, brown), box(4, 10, 8, 1, hex(0xe8dcc0)); break;
+        case StaffRoom: frame(hex(0x8898a0)); s.vline(x + 7, y, 13, ink), box(2, 2, 4, 1, dark), box(10, 2, 4, 1, dark), box(5, 7, 1, 2, gold), box(9, 7, 1, 2, gold); break;
+        default: frame(wood); box(2, 2, 12, 4, ink), box(3, 3, 4, 3, pick), box(9, 3, 4, 3, gold), box(2, 8, 12, 4, ink), box(4, 9, 7, 3, mint); break;
+    }
+}
+// うりばの めいぶつ: ししょく・ガチャ・かがみ・じゅうでん・しゃしん
+inline void attraction(Screen& s, int zone, int x, int y, int t) {
+    s.fillRect(x + 1, y + 10, 14, 4, zone == 1 ? red : hex(0xb07848)), s.rect(x + 1, y + 10, 14, 5, ink);
+    if (zone == 0) s.fillRect(x + 2, y + 7, 12, 3, paper), s.fillRect(x + 4, y + 5, 3, 3, hex(0xf08830)), s.fillRect(x + 9, y + 5, 3, 3, hex(0x90c060)), s.vline(x + 5, y + 2, 3, gold), s.vline(x + 10, y + 2, 3, gold);
+    else if (zone == 1) { s.roundRect(x + 2, y - 3, 12, 13, hex(0xd8f0ff), ink); for (int i = 0; i < 5; ++i) s.fillRect(x + 4 + i % 3 * 3, y + 5 - i / 3 * 3, 2, 2, i % 3 == 0 ? red : i % 3 == 1 ? gold : hex(0x5890e8)); s.fillRect(x + 7, y + 11, 2, 2, gold); }
+    else if (zone == 2) s.roundRect(x + 3, y - 6, 10, 18, hex(0xc8e8f8), gold), s.vline(x + 6, y - 2, 6, paper), s.pset(x + 7, y - 3, paper);
+    else if (zone == 3) s.roundRect(x + 3, y - 3, 10, 14, dusk, mint), s.text(x + 5, y, t % 24 < 14 ? "●" : "○", mint);
+    else s.fillRect(x + 2, y - 4, 12, 13, hex(0x9a5c34)), s.fillRect(x + 3, y - 3, 10, 11, hex(0xe8dcc0)), s.fillRect(x + 6, y, 4, 7, hex(0x806850));
+    if (t % 40 < 28) s.text(x + 4, y - 14 - t / 10 % 2, "◆", gold, ink);
+}
+
 inline void drawTile(Screen& s, const Game& g, int mx, int my, int x, int y, int t) {
     const Theme& th = theme(g.floor);
     const Tile k = g.at(mx, my);
@@ -61,14 +150,21 @@ inline void drawTile(Screen& s, const Game& g, int mx, int my, int x, int y, int
         s.fillRect(x, y + 1, 16, 2, th.trim);
         s.fillRect(x, y + 11, 16, 5, th.base);
         s.hline(x, y + 11, 16, mix(th.base, paper, 5));
-        if (grain(mx, my) % 7 == 0) {  // ポスター
+        // へやの うえの かべは コーナーの いろの かんばん
+        if (const int c = cornerAt(g, mx, my + 1); c >= 0) {
+            s.fillRect(x, y + 1, 16, 4, accent(c)), s.hline(x, y + 4, 16, mix(accent(c), ink, 6));
+            if (mx % 3 == 1) s.fillRect(x + 3, y + 2, 10, 1, paper);
+        } else if (grain(mx, my) % 7 == 0) {  // ポスター
             s.fillRect(x + 4, y + 3, 8, 7, paper);
             s.fillRect(x + 5, y + 4, 6, 3, grain(my, mx) % 2 ? th.g1 : th.g2);
             s.hline(x + 5, y + 8, 5, ink);
         }
         return;
     }
-    const Color fa = (mx + my) % 2 ? th.a : th.b;
+    // へやの ゆかは コーナーの カーペット。つうろは うすい いろ
+    const int corner = cornerAt(g, mx, my);
+    const Color plain = (mx + my) % 2 ? th.a : th.b;
+    const Color fa = corner == StaffRoom ? ((mx + my) % 2 ? hex(0xa8b0a0) : hex(0x98a090)) : corner >= 0 ? mix(plain, accent(corner), (mx + my) % 2 ? 5 : 4) : plain;
     s.fillRect(x, y, 16, 16, fa);
     s.hline(x, y + 15, 16, mix(fa, th.base, 3));
     s.vline(x + 15, y, 16, mix(fa, th.base, 3));
@@ -81,19 +177,7 @@ inline void drawTile(Screen& s, const Game& g, int mx, int my, int x, int y, int
     switch (k) {
         case Shelf: {
             s.fillRect(x, y + 13, 16, 3, mix(fa, ink, 7));
-            s.fillRect(x, y - 1, 16, 15, th.shelf);
-            s.rect(x, y - 1, 16, 15, ink);
-            s.hline(x + 1, y, 14, mix(th.shelf, paper, 7));
-            const Color goods[3] = {th.g1, th.g2, th.g3};
-            for (int r = 0; r < 2; ++r) {
-                s.fillRect(x + 2, y + 2 + r * 6, 12, 4, ink);
-                for (int i = 0; i < 4; ++i) {
-                    const unsigned h = grain(mx * 5 + i, my * 3 + r);
-                    if (h % 6 == 0) continue;
-                    const int tall = 2 + static_cast<int>(h / 8 % 3 > 0);
-                    s.fillRect(x + 2 + i * 3, y + 6 + r * 6 - tall, 2, tall, goods[h / 64 % 3]);
-                }
-            }
+            fixture(s, cornerAt(g, mx, my), x, y, mx, my, t, th.shelf);
             break;
         }
         case Stairs: {
@@ -135,6 +219,7 @@ inline void drawTile(Screen& s, const Game& g, int mx, int my, int x, int y, int
             else s.vline(x, y, 16, ink), s.vline(x + 15, y, 16, ink);
             break;
         }
+        case Spot: attraction(s, zoneOf(g.floor), x, y, t); break;
         case Fit:
             s.fillRect(x, y - 2, 16, 18, hex(0x603c70));
             for (int i = 0; i < 16; i += 2) s.vline(x + i, y + 2, 12, i % 4 ? hex(0xe05878) : hex(0xb03860));
@@ -169,7 +254,8 @@ inline void minimap(Screen& s, const Game& g, int ox, int oy, int z, int t, bool
             if (!g.known[Game::id(a, b)]) continue;
             const Tile k = g.at(a, b);
             if (k == Wall) continue;
-            const Color c = k == Stairs ? gold : k == Shelf ? hex(0x685878) : g.roomAt(a, b) == kHall ? hex(0x7088c0) : hex(0xa8c0f0);
+            const int cn = cornerAt(g, a, b);
+            const Color c = k == Stairs ? gold : k == Shelf ? hex(0x685878) : k == Spot ? hex(0xff88b0) : g.roomAt(a, b) == kHall ? hex(0x7088c0) : cn >= 0 ? mix(accent(cn), paper, 5) : hex(0xa8c0f0);
             if (big || k == Stairs) s.fillRect(ox + a * z, oy + b * z, z, z, c);
             else s.blendRect(ox + a * z, oy + b * z, z, z, c, 9);
         }
@@ -362,7 +448,7 @@ inline void field(Screen& s, const Game& g, const std::vector<Live>& live, int t
             if (!awake) s.text(x + 4, by2 - 8, "★", gold, ink);
             continue;
         }
-        shadow(x, y + 2, 12);
+        s.blendRect(x + 1, y + 13, 14, 4, hex(0x8040e0), 9 + t / 8 % 3);  // ざんぞうは むらさきの かげ
         BlitOpts b;
         b.flipX = f.dir == 3 && (f.kind == Heel || f.kind == Vacuum || f.kind == Shrimp);
         s.blit(art::pal(f.kind, f.shiny), x + (f.how == Dance ? (t / 6 % 2 ? 2 : -2) : 0), y - bob, b);
@@ -458,6 +544,14 @@ inline void messages(Screen& s, const Game& g, int fresh, int t) {
     }
 }
 
+// ふきだし。x, y = はなしている こ の あたま
+inline void bubble(Screen& s, int x, int y, std::string_view m) {
+    const int w = Screen::textWidth(m) + 8, a = std::clamp(x - w / 2, 2, 238 - w), b = std::max(kTop + 2, y - 18);
+    s.roundRect(a, b, w, 14, paper, ink);
+    s.fillRect(x - 1, b + 13, 3, 1, paper), s.fillRect(x, b + 14, 2, 2, paper);
+    s.text(a + 4, b + 3, m, ink);
+}
+
 // わざの カットイン。k = はじまってからの フレーム
 inline void cutin(Screen& s, const Game& g, int k) {
     if (g.hold <= 0 || k < 0 || k >= g.hold) return;
@@ -490,7 +584,8 @@ inline void cutin(Screen& s, const Game& g, int k) {
     } else {
         s.blit(art::pal(g.cutA, shiny(g.cutA)), 10 - std::max(0, 6 - k) * 16, cy - 32, {false, 4, kClear});
         const int z = Screen::textWidth(g.cutName) * 2 > 150 ? 1 : 2;
-        s.bigText(84, cy - 4 * z, g.cutName, gold, ink, z);
+        s.bigText(84, cy - 4 * z - 8, g.cutName, gold, ink, z);
+        if (k > 5) s.text(84, cy + 12, std::string("「") + cast[g.cutA].shout + "」", paper, ink);
     }
 }
 

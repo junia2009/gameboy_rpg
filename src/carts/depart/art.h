@@ -130,6 +130,11 @@ inline const Sprite& gold(int kind) {
     return v[static_cast<size_t>(kind)];
 }
 inline const Sprite& pal(int kind, int shiny) { return shiny ? gold(kind) : foe(kind); }
+// わかいころの おばあちゃん (なおしやさん)
+inline const Sprite& gran() {
+    static const Sprite s = half({"......00", ".....0dd", "....0ddd", "....0333", "...03333", "...0dd22", "...0d202", "...0d2e2", "....0222", "...00011", "..011777", ".0110777", ".0220787", "..000777", "....0ddd", "....0000"});
+    return s;
+}
 inline const Sprite& bossArt() {
     static const Sprite s = half({
         "...............0", "..............06", ".............066", "...........00d6", ".........00dddd", "......000dddddd",

@@ -6,12 +6,13 @@
 #include <string>
 #include <vector>
 
+#include "cast.h"
 #include "data.h"
 
 namespace uri::depart {
 
 constexpr int kMap = 36;
-enum Tile : uint8_t { Wall, Floor, Shelf, Stairs, Wet, BeltD, BeltU, BeltL, BeltR, Fit, Shock };
+enum Tile : uint8_t { Wall, Floor, Shelf, Stairs, Wet, BeltD, BeltU, BeltL, BeltR, Fit, Shock, Spot };  // Spot = うりばの めいぶつ (1かいだけ つかえる)
 // むき: 0=した 1=うえ 2=ひだり 3=みぎ
 inline constexpr int DX[4] = {0, 0, -1, 1};
 inline constexpr int DY[4] = {1, -1, 0, 0};
@@ -31,7 +32,7 @@ struct Rng {
 
 struct Item { int kind = None; int plus = 0; };
 struct Drop { int x = 0, y = 0; Item item; };
-struct Room { int x = 0, y = 0, w = 0, h = 0; };
+struct Room { int x = 0, y = 0, w = 0, h = 0, corner = -1; };
 
 enum Stun : int { Awake, Sleep, Dizzy, Dance };
 struct Foe {
@@ -44,6 +45,7 @@ struct Foe {
     Item loot;      // もっている どうぐ (びっくりばこは この どうぐの ふりを する)
     // えんしゅつ用 (セーブしない)
     int ox = 0, oy = 0, lunge = -1, lungeAt = 0;
+    bool met = false;  // いちど みかけた (ひとこと さけぶ)
 };
 // なかま。party の まえ 3たいが いっしょに あるき、のこりは カートに のる
 struct Ally {
@@ -56,6 +58,7 @@ struct Loadout {
     int cart = 2, hp = 0, perks = 0, pan = 0, food = 0, luck = 0;
     std::vector<Ally> guests;
     uint32_t saved = 0;  // もう おみせに いる しゅるい
+    uint32_t wishes = 0;  // おねがいを かなえた しゅるい
 };
 struct Danger { int x = 0, y = 0, fuse = 0, power = 0; };
 
@@ -76,7 +79,7 @@ public:
     // --- じょうたい ---------------------------------------------------
     Rng rng;
     int level = 0, floor = 1, turns = 0, floorTurns = 0, coins = 0, kills = 0;  // level: 0 から
-    int dark = 0, seed = 1, cart = 2, luck = 0, saved = 0, giant = 0, gutsUsed = 0;  // seed: かいごとの かたちは これと かいの かずだけで きまる
+    int dark = 0, seed = 1, cart = 2, luck = 0, saved = 0, giant = 0, gutsUsed = 0, wishes = 0;  // seed: かいごとの かたちは これと かいの かずだけで きまる
     int x = 0, y = 0, face = 0, hp = 30, maxHp = 30, exp = 0, might = 0;
     int sleepy = 0;  // 0..1000
     int held = 0, hidden = 0, regen = 0, hand = -1, body = -1;  // hand, body = bag の ばんごう
@@ -133,6 +136,12 @@ public:
     bool active(size_t i) const { return i < kTeam && i < party.size() && !party[i].tired; }
     bool ready(size_t i) const { return active(i) && party[i].charge >= talents[party[i].kind].turns; }
     int allyMax(const Ally& a) const { return (10 + level * 3 + breeds[a.kind].hp / 4) * (a.star + 1 + a.shiny) / 2; }
+    int gift(Trait t) const {  // おねがいを かなえた こが いっしょに いる ときの とくべつな ちから
+        int n = 0;
+        for (size_t i = 0; i < kTeam; ++i) n += active(i) && (wishes >> party[i].kind & 1) && cast[party[i].kind].gift == t;
+        return n;
+    }
+    bool granted(int kind) const;  // いま その こ の おねがいが かなう
     int force(const Ally& a) const { return (6 + level * 2) * (a.star + 1 + a.shiny) / 2; }
     int room4() const { return kTeam + cart - static_cast<int>(party.size()); }
 
@@ -202,6 +211,9 @@ private:
     Item randomLoot();
     void spawn(int kind, int px, int py, bool asleep);
     int randomBreed();
+    int resident(int r);
+    Item goodsOf(int corner);
+    void enjoy();
     bool randomSpot(int& px, int& py, int avoidRoom);
     bool carve();
     void furnish();
