@@ -168,8 +168,12 @@ bool showPostGame(const GameState& g) { return g.beat(kClearBit); }
 // ---- かげの まき (shade.h)
 bool showShade(const GameState& g) { return g.beat(kClearBit) && g.beat(kShadeIntroBit); }
 Talk talkShadeYasomaga(GameState& g) {
+    if (g.beat(kDawnBit))
+        return {"ヤソマガ「ふりかえらずに あるくのは\nわすれる ことでは なかった。」", "ヤソマガ「…ありがとう、{N}。\nこの かげは もう こわくない。」"};
+    if (g.beat(kTowerBit))
+        return {"ヤソマガ「もんは わたしが ささえる！\nユラの てを はなすな！」"};
     if (g.beat(kShadowBit))
-        return {"ヤソマガ「『あけがたの とう』…\nそこに ユラが いるのだな。」", "(つづきは ただいま せいさくちゅう！)"};
+        return {"ヤソマガ「『あけがたの とう』…\nそこに ユラが いるのだな。」", "ヤソマガ「こんどは わたしも いくぞ。」"};
     if (g.beat(kCityStageBit))
         return {"ヤソマガ「じぶんの かげと むきあうか…\nおまえなら できる。」", "ヤソマガ「かげは おまえと おなじ\nちびがみを つかう。くふう しろ。」"};
     if (g.beat(kShadeStageBit))
@@ -178,6 +182,13 @@ Talk talkShadeYasomaga(GameState& g) {
             "ヤソマガ「われらの しらない\nかみがみが すむ くにだ。」", "ヤソマガ「わたしの いもうと ユラも\nむかし かげを おって あちらへ いった。」",
             "ヤソマガ「つれもどす とちゅう、わたしは\nいちどだけ ふりかえって しまった…」", "ヤソマガ「もんは もう わたしを\nとおしては くれぬ。」",
             "ヤソマガ「たのむ、{N}。\nユラを さがして くれ。」"};
+}
+bool showDawn(const GameState& g) { return g.beat(kDawnBit); }
+Talk talkYura(GameState&) {
+    return {"ユラ「{N}！ みて みて！\nわたしの かげ、ちゃんと あるよ！」", "ユラ「あっちの くにで おぼえた うた\nこんど おしえて あげるね。」", "ユラ「もう ことばは くりかえさないよ。\n…くりかえさないよ。 なんてね！」"};
+}
+Talk talkZenos(GameState&) {
+    return {"ゼノス「かげの ある ひるさがりとは\nよい ものだな。」", "ゼノス「この むらの おだんごを\nみやこにも もって かえりたい。」", "ゼノス「また もんを くぐるが よい。\nいつでも かんげいしよう。」"};
 }
 Talk readShadeGate(GameState& g) {
     if (g.party.empty()) return {"いしの もんは しずまりかえっている。"};
@@ -2023,6 +2034,8 @@ MapDef makeTown() {
         {8, 19, Dir::Down, Look::Farmer, false, talkFarmer},
         {5, 13, Dir::Right, Look::Hiker, false, talkLegendSage, showPostGame},
         {15, 21, Dir::Down, Look::Yasomaga, false, talkShadeYasomaga, showShade},
+        {14, 21, Dir::Down, Look::Yura, false, talkYura, showDawn},
+        {19, 22, Dir::Left, Look::Zenos, false, talkZenos, showDawn},
     };
     m.props = {
         {11, 5, PropKind::Sign, readTownSign},

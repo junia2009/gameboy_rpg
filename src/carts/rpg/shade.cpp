@@ -263,6 +263,208 @@ const std::vector<Seg>& citySegs() {
     };
     return v;
 }
+// あけがたの とう (うえから したへ)。N くもの はずむ ゆか  R まわる くるま  L せいか  [ ] かげが せりあがる あいだ
+const std::vector<std::string>& towerRows() {
+    static const std::vector<std::string> v = {
+        "               ",
+        "               ",
+        "               ",
+        "               ",
+        "               ",
+        "               ",
+        "               ",
+        "               ",
+        "               ",
+        "               ",
+        "       L       ",
+        "     =====     ",
+        "  L         L  ",
+        " ====     ==== ",
+        "               ",
+        "######===######",
+        "#####     #####",
+        "####  ===  ####",
+        "#             #",
+        "#   ===       #",
+        "#             #",
+        "#        ===  #",
+        "#             #",
+        "#             #",
+        "#             #",
+        "#      R      #",
+        "#             #",
+        "#             #",
+        "#             #",
+        "#             #",
+        "#  ===        #",
+        "#      ########",
+        "#==    B      #",
+        "#      B   S  #",
+        "#  ====########",
+        "#             #",
+        "#==  C P      #",
+        "#########   ###",
+        "#        ===  #",
+        "#             #",
+        "#   2222      #",
+        "#           Q #",
+        "#       1111  #",
+        "#             #",
+        "#  2222       #",
+        "#             #",
+        "#      1111   #",
+        "#             #",
+        "#  ===        #",
+        "#K            #",
+        "######        #",
+        "#     #  ===  #",
+        "# S   #       #",
+        "# ==  #   === #",
+        "#     #       #",
+        "#     #  ===  #",
+        "#     #       #",
+        "#         === #",
+        "#  C     P    #",
+        "######   ######",
+        "#             #",
+        "#            ]#",
+        "#             #",
+        "#  H          #",
+        "#             #",
+        "#             #",
+        "#     NN      #",
+        "#             #",
+        "#  ===        #",
+        "#        H    #",
+        "#             #",
+        "#             #",
+        "#             #",
+        "#             #",
+        "#        NN   #",
+        "#             #",
+        "#      ===    #",
+        "#             #",
+        "#  ===        #",
+        "#             #",
+        "#      DDD    #",
+        "#             #",
+        "#         DDD #",
+        "#             #",
+        "#     M       #",
+        "#             #",
+        "# ===      H  #",
+        "#             #",
+        "#     DDD     #",
+        "#          C  #",
+        "#  o      === #",
+        "#             #",
+        "#     ===     #",
+        "#             #",
+        "# DDD         #",
+        "#             #",
+        "#  WW DDD     #",
+        "#  WW         #",
+        "#  WW   ===   #",
+        "#  WW         #",
+        "#  WW         #",
+        "#  WW         #",
+        "#  WW   o     #",
+        "#  WW         #",
+        "#  WW         #",
+        "#  WW    ===  #",
+        "#             #",
+        "#     ===     #",
+        "#            [#",
+        "########      #",
+        "#   T      ===#",
+        "# S T         #",
+        "#######===    #",
+        "#             #",
+        "#         === #",
+        "#             #",
+        "#      ===    #",
+        "#             #",
+        "#  ===        #",
+        "#             #",
+        "#  Y      Y   #",
+        "###############",
+        "###############",
+        "###############",
+    };
+    return v;
+}
+// かえりみち: ひだりを むくと かげの なみが おしよせる。X もんの まえ
+const std::vector<Seg>& homeSegs() {
+    static const std::vector<Seg> v = {
+        {{"        o  o  o       ",
+          "                      ",
+          "                      ",
+          "    [     |      Y    ",
+          "######################",
+          "######################",
+          "######################"}},
+        {{"      o       o        ",
+          "                       ",
+          "                       ",
+          "     DDDDD   DDDDD     ",
+          " Y                     ",
+          "#####             #####",
+          "#####~~~~~~~~~~~~~#####",
+          "#####~~~~~~~~~~~~~#####"}},
+        {{"            o                o       ",
+          "                                     ",
+          "     |      ^^     Y      ^^^    |   ",
+          "#####################################",
+          "#####################################",
+          "#####################################"}},
+        {{"                H                ",
+          "        o       o        o       ",
+          "                                 ",
+          "      DDDD    DDDDD   DDDD       ",
+          "                                 ",
+          "   |                          C  ",
+          "#####                       #####",
+          "#####~~~~~~~~~~~~~~~~~~~~~~~#####",
+          "#####~~~~~~~~~~~~~~~~~~~~~~~#####"}},
+        {{"            o o              ",
+          "                             ",
+          "          ######       ###   ",
+          "    Y     ######   E   ###   ",
+          "#############################",
+          "#############################",
+          "#############################"}},
+        {{"         o      o      o         ",
+          "                                 ",
+          "       1111   2222   1111        ",
+          "                                 ",
+          "  |                            Y ",
+          "#####                       #####",
+          "#####~~~~~~~~~~~~~~~~~~~~~~~#####",
+          "#####~~~~~~~~~~~~~~~~~~~~~~~#####"}},
+        {{"         o   o   o             o   o   o        ",
+          "                                                ",
+          "      |     ^^        E       ^^^      Y    C   ",
+          "################################################",
+          "################################################",
+          "################################################"}},
+        {{"       H        H        ",
+          "         o   o           ",
+          "                         ",
+          "      ===  DDD  ===      ",
+          "                         ",
+          "                         ",
+          "#####               #####",
+          "#####~~~~~~~~~~~~~~~#####",
+          "#####~~~~~~~~~~~~~~~#####"}},
+        {{"       o   o   o   o   o   o   o                    ",
+          "                                                    ",
+          "   |      Y       |      Y       |       X      ]   ",
+          "####################################################",
+          "####################################################",
+          "####################################################"}},
+    };
+    return v;
+}
 }  // namespace
 
 const std::vector<std::string>& shadeStage(int stage) {
@@ -278,15 +480,15 @@ const std::vector<std::string>& shadeStage(int stage) {
         }
         return o;
     };
-    static const std::vector<std::string> temple = join(segs()), city = join(citySegs());
-    return stage == 1 ? city : temple;
+    static const std::vector<std::string> temple = join(segs()), city = join(citySegs()), home = join(homeSegs());
+    return stage == 1 ? city : stage == 2 ? towerRows() : stage == 3 ? home : temple;
 }
 
 ShadeSim::ShadeSim(int st) : stage(st), rows(shadeStage(st)) {
     crumble.assign(rows.size() * rows[0].size(), 0);
     frozen.assign(rows[0].size(), 0);
     int liftNo = 0;
-    for (int j = 0; j < kRows; ++j)
+    for (int j = 0; j < height(); ++j)
         for (int i = 0; i < width(); ++i) {
             char& c = rows[static_cast<size_t>(j)][static_cast<size_t>(i)];
             const float cx = i * 16.f + 8, foot = j * 16.f + 16;
@@ -306,25 +508,31 @@ ShadeSim::ShadeSim(int st) : stage(st), rows(shadeStage(st)) {
                 c = ' ';
             }
             else if (c == 'M') { lifts.push_back({i * 16.f, j * 16.f, i * 16.f, 0, liftNo++ * 128, 0, false}); c = ' '; }
-            else if (c == '[') { pathA = i; c = ' '; }
-            else if (c == ']') { pathB = i; c = ' '; }
+            else if (c == 'R') {
+                for (int k = 0; k < 4; ++k) lifts.push_back({cx - 24, foot, cx - 24, 0, k, 0, false, foot - 8, 0, 44});
+                c = ' ';
+            }
+            else if (c == 'L') { torches.push_back({cx, foot, false}); c = ' '; }
+            else if (c == 'X') { goal = i; c = ' '; }
+            else if (c == '[') { pathA = tower() ? j : i; c = ' '; }
+            else if (c == ']') { pathB = tower() ? j : i; c = ' '; }
             else if (c == 'A') { arena = i + 11; c = ' '; }
             else if (c == 'Z') { bx = cx; by = foot; c = ' '; }
         }
     checkX = 40;
-    checkY = 15 * 16;
+    checkY = (height() - 3) * 16.f;
     respawn(true);
 }
 
 char ShadeSim::at(int cx, int cy) const {
     if (cx < 0 || cx >= width()) return '#';
-    if (cy < 0 || cy >= kRows) return ' ';
+    if (cy < 0 || cy >= height()) return ' ';
     return rows[static_cast<size_t>(cy)][static_cast<size_t>(cx)];
 }
 bool ShadeSim::solidAt(int cx, int cy) const {
     const char c = at(cx, cy);
     if (c == '#' || c == 'B' || c == 'T') return true;
-    if (cy == 15 && c == ' ' && cx >= 0 && cx < width() && frozen[static_cast<size_t>(cx)] > 0) return true;
+    if (!tower() && cy == 15 && c == ' ' && cx >= 0 && cx < width() && frozen[static_cast<size_t>(cx)] > 0) return true;
     // もんばんが いる あいだは いりぐちも ふさがる
     return boss != Boss::Off && boss != Boss::Down && cx == arena - 1 && cy < 15;
 }
@@ -354,6 +562,7 @@ void ShadeSim::respawn(bool full) {
     invul = 60;
     gauge = static_cast<float>(gaugeMax);
     chase = -1000;
+    tide = 1e6f;
     if (full) life = kLifeMax;
     if (boss != Boss::Down) resetBoss();
     for (auto& l : lifts)
@@ -366,8 +575,10 @@ void ShadeSim::respawn(bool full) {
 }
 
 void ShadeSim::resetBoss() {
-    bx = (arena + (stage == 1 ? 8 : 12)) * 16.f;
-    by = stage == 1 ? 132 : 240;
+    bx = tower() ? 120.f : (arena + (stage == 1 ? 8 : 12)) * 16.f;
+    by = tower() ? 96 : stage == 1 ? 132 : 240;
+    volley = 0;
+    for (auto& f : torches) f.lit = false;
     bvx = 0;
     bhp = bossHp();
     boss = Boss::Off;
@@ -434,10 +645,18 @@ void ShadeSim::moveY(float d) {
     const int cy = static_cast<int>(std::floor(y / 16.f));
     for (int cx = x0; cx <= x1; ++cx) {
         const char c = at(cx, cy);
-        const bool oneWay = c == '=' || ((c == '1' || c == '2') && beatOn(c)) || (c == 'D' && crumble[static_cast<size_t>(cy * width() + cx)] < 36);
+        const bool oneWay = c == '=' || c == 'N' || ((c == '1' || c == '2') && beatOn(c)) || (c == 'D' && crumble[static_cast<size_t>(cy * width() + cx)] < 36);
         if (!blocks(cx, cy) && !(oneWay && before <= cy * 16.f + 0.5f)) continue;
         y = cy * 16.f;
         vy = 0;
+        if (c == 'N') {  // くもに はずむ
+            vy = -7.4f;
+            spring = true;
+            bubbled = false;
+            coyote = buffer = 0;
+            events |= EvBounce;
+            return;
+        }
         ground = true;
         if (c == 'D')
             for (int k = cx; at(k, cy) == 'D'; --k) crumble[static_cast<size_t>(cy * width() + k)] = std::max(1, crumble[static_cast<size_t>(cy * width() + k)]);
@@ -470,7 +689,8 @@ void ShadeSim::moveY(float d) {
 void ShadeSim::touchTiles() {
     // かがりび: とびこえても ともる
     const int col = std::clamp(static_cast<int>(x) / 16, 0, width() - 1);
-    for (int cy = 0; cy < kRows; ++cy) {
+    for (int cy = 0; cy < height(); ++cy) {
+        if (tower() && std::fabs(cy * 16.f + 16 - y) > 20) continue;
         char& c = rows[static_cast<size_t>(cy)][static_cast<size_t>(col)];
         if (c != 'C') continue;
         c = 'c';
@@ -479,7 +699,7 @@ void ShadeSim::touchTiles() {
         events |= EvCheck;
     }
     const int cx0 = static_cast<int>(std::floor((x - kHalfW) / 16.f)), cx1 = static_cast<int>(std::floor((x + kHalfW) / 16.f));
-    for (int cy = std::max(0, static_cast<int>(y - kTall) / 16); cy <= std::min(kRows - 1, static_cast<int>(y - 1) / 16); ++cy)
+    for (int cy = std::max(0, static_cast<int>(y - kTall) / 16); cy <= std::min(height() - 1, static_cast<int>(y - 1) / 16); ++cy)
         for (int cx = std::max(0, cx0); cx <= std::min(width() - 1, cx1); ++cx) {
             char& c = rows[static_cast<size_t>(cy)][static_cast<size_t>(cx)];
             switch (c) {
@@ -492,7 +712,9 @@ void ShadeSim::touchTiles() {
                     break;
                 case 'S': {
                     int no = 0;  // ひだりから なんばんめの かけらか
-                    for (int i = 0; i < cx; ++i)
+                    if (tower())  // とうでは したから
+                        for (int j = cy + 1; j < height(); ++j) no += static_cast<int>(std::count(shadeStage(stage)[static_cast<size_t>(j)].begin(), shadeStage(stage)[static_cast<size_t>(j)].end(), 'S'));
+                    for (int i = 0; i < cx && !tower(); ++i)
                         for (const auto& r : shadeStage(stage)) no += r[static_cast<size_t>(i)] == 'S';
                     shards |= 1 << no;
                     c = ' ';
@@ -510,7 +732,7 @@ void ShadeSim::touchTiles() {
 void ShadeSim::stepFoes() {
     std::vector<Foe> born;
     for (auto& f : foes) {
-        if (f.dead || std::fabs(f.x - x) > 200) continue;
+        if (f.dead || std::fabs(f.x - x) > 200 || (tower() && std::fabs(f.y - y) > 220)) continue;
         if (f.ice > 0) {  // こおっている: うごかない・いたくない
             --f.ice;
             continue;
@@ -711,7 +933,7 @@ void ShadeSim::useBoon(uint16_t held, uint16_t pressed) {
             for (int k = 0; k < 2; ++k) {
                 Foe* best = nullptr;
                 for (auto& f : foes)
-                    if (!f.dead && f.kind != Foe::Flame && std::fabs(f.x - x) < 130 && (!best || std::fabs(f.x - x) < std::fabs(best->x - x))) best = &f;
+                    if (!f.dead && f.kind != Foe::Flame && std::fabs(f.x - x) < 130 && std::fabs(f.y - y) < 180 && (!best || std::fabs(f.x - x) < std::fabs(best->x - x))) best = &f;
                 if (!best) break;
                 best->dead = any = true;
                 flashes.push_back({best->x, best->y, 18});
@@ -753,18 +975,26 @@ void ShadeSim::useBoon(uint16_t held, uint16_t pressed) {
 
 void ShadeSim::stepBoss() {
     if (boss == Boss::Down) return;
+    if (stage == 3) {  // もんに つけば おしまい
+        if (x < goal * 16 || !ground) return;
+        boss = Boss::Down;
+        events |= EvBossDown;
+        return;
+    }
     if (boss == Boss::Off) {
-        if (x < arena * 16 + 30) return;
+        if (tower() ? !ground || y > 241 : x < arena * 16 + 30) return;
         boss = Boss::Idle;
         bt = 0;
         bhp = bossHp();
         bdir = -1;
         checkX = (arena - 5) * 16.f;  // へやの まえから やりなおし
         checkY = 15 * 16;
+        if (tower()) checkX = 120;
         events |= EvArena;
     }
     ++bt;
     if (stage == 1) return stepGiant();
+    if (tower()) return stepSun();
     const float left = arena * 16 + 24, right = (arena + 14) * 16 - 24;
     switch (boss) {
         case Boss::Idle:
@@ -873,6 +1103,120 @@ void ShadeSim::stepGiant() {
     }
 }
 
+int ShadeSim::litTorches() const {
+    int n = 0;
+    for (const auto& f : torches) n += f.lit ? 1 : 0;
+    return n;
+}
+
+// くろい おひさま: 3つの せいかを ともすと、まぶしくて おちて くる
+void ShadeSim::stepSun() {
+    constexpr float kUp = 96;
+    const int mad = bossHp() - bhp;
+    auto orb = [&](float vx0, float vy0) { foes.push_back({Foe::Orb, bx, by - 10, vx0, vy0, bx, by, 0, false, 0}); };
+    const bool up = boss == Boss::Idle || boss == Boss::Aim || boss == Boss::Charge;
+    if (up)
+        for (auto& f : torches)
+            if (!f.lit && std::fabs(f.x - x) < 13 && y > f.y - 20 && y - kTall < f.y) {
+                f.lit = true;
+                events |= EvTorch;
+            }
+    if (up && litTorches() == static_cast<int>(torches.size())) {
+        boss = Boss::Stun;
+        bt = 0;
+        bvx = 0;
+        for (auto& f : foes) f.dead = f.dead || f.kind == Foe::Orb;
+        events |= EvBossRoar;
+    }
+    switch (boss) {
+        case Boss::Idle: {
+            const float to = 120 + std::sin(t * 0.017f) * 78;
+            bx += std::clamp(to - bx, -1.4f, 1.4f);
+            by += (kUp + std::sin(t * 0.05f) * 6 - by) * 0.1f;
+            if (bt > 92 - mad * 14) { boss = Boss::Aim; bt = 0; ++volley; }
+            break;
+        }
+        case Boss::Aim:  // ふくらんだら くる あいず
+            if (bt < 34) break;
+            bt = 0;
+            if (mad > 0 && volley % 3 == 0) {  // ゆかを なぎはらう
+                boss = Boss::Charge;
+                bdir = x > 120 ? -1 : 1;
+                events |= EvBossRoar;
+                break;
+            }
+            boss = Boss::Idle;
+            events |= EvFlame;
+            if (volley % 2) {
+                const float dx = x - bx, dy = y - 10 - by, n = std::max(20.f, std::sqrt(dx * dx + dy * dy)), sp = 1.35f + mad * 0.15f;
+                orb(dx / n * sp, dy / n * sp);
+                if (mad > 0)
+                    for (float a : {-0.45f, 0.45f}) orb((dx * std::cos(a) - dy * std::sin(a)) / n * sp, (dx * std::sin(a) + dy * std::cos(a)) / n * sp);
+            } else {
+                for (int k = -2 - (mad > 1); k <= 2 + (mad > 1); ++k) orb(k * 0.55f, 0.95f);
+            }
+            break;
+        case Boss::Charge: {  // はしへ よけてから、ゆかの うえを よこぎる
+            const float from = bdir > 0 ? 22.f : 218.f;
+            if (bt < 60) {
+                bx += (from - bx) * 0.09f;
+                by += (238 - by) * 0.07f;
+            } else {
+                bx += bdir * 2.5f;
+                if (bx < 18 || bx > 222) { boss = Boss::Idle; bt = 0; }
+            }
+            break;
+        }
+        case Boss::Stun:
+            bvx += 0.25f;
+            by = std::min(240.f, by + bvx);
+            bx = std::clamp(bx, 60.f, 180.f);
+            if (bt > 260) {
+                boss = Boss::Bark;
+                bt = 0;
+            }
+            break;
+        case Boss::Bark:  // のぼって せいかを ふきけす
+            by = std::max(kUp, by - 2.6f);
+            if (bt == 0)
+                for (auto& f : torches) f.lit = false;
+            if (bt > 40) { boss = Boss::Idle; bt = 0; }
+            break;
+        default: break;
+    }
+    if (souls > 0 && boss == Boss::Stun && std::fabs(bx - x) < 50) {
+        --souls;
+        hitBoss();
+        return;
+    }
+    if (!overlap(bx, by, 15, 30)) return;
+    if (boss == Boss::Stun) {
+        if ((vy > 0.2f && y < by - 12) || dash > 0) {
+            vy = -4.4f;
+            dash = 0;
+            invul = std::max(invul, 50);
+            hitBoss();
+        }
+    } else if (boss != Boss::Bark) {
+        hurt(1);
+    }
+}
+
+// かげの なみ: とまって いると おいついて くる。はなれすぎも しない
+void ShadeSim::stepTide() {
+    if (!tiding()) {
+        if (y >= pathA * 16) tide = 1e6f;
+        return;
+    }
+    if (tide > 9e5f) tide = y + 170;
+    tide = std::min(tide - 0.36f, y + 215);
+    if (y < tide + 4) return;
+    events |= EvFall;
+    ++falls;
+    life = std::max(0, life - 1);
+    if (life > 0) respawn(false);
+}
+
 void ShadeSim::step(uint16_t held, uint16_t pressed) {
     ++t;
     events = 0;
@@ -901,6 +1245,14 @@ void ShadeSim::step(uint16_t held, uint16_t pressed) {
     }
     for (auto& l : lifts) {
         if (l.endX > 0) continue;
+        if (l.wheel > 0) {
+            const float a = t * 0.011f + l.phase * 1.5708f, nx = l.homeX + std::cos(a) * l.wheel, ny = l.homeY + std::sin(a) * l.wheel;
+            l.dx = nx - l.x;
+            l.dy = ny - l.y;
+            l.x = nx;
+            l.y = ny;
+            continue;
+        }
         const float nx = l.homeX + std::sin((t + l.phase) * 0.0245f) * 26;
         l.dx = nx - l.x;
         l.x = nx;
@@ -995,7 +1347,10 @@ void ShadeSim::step(uint16_t held, uint16_t pressed) {
                 bubbled = false;
             }
         }
-        if (lift >= 0) moveX(lifts[static_cast<size_t>(lift)].dx);
+        if (lift >= 0) {
+            y += lifts[static_cast<size_t>(lift)].dy;
+            moveX(lifts[static_cast<size_t>(lift)].dx);
+        }
         if (vx != 0) moveX(vx);
         ground = false;
         lift = -1;
@@ -1010,10 +1365,11 @@ void ShadeSim::step(uint16_t held, uint16_t pressed) {
     stepFoes();
     stepBoss();
 
+    if (tower()) stepTide();
     // ふりかえらずの みち: ひだりを むくと かげの なみが おしよせる
     if (chasing()) {
         if (chase < pathA * 16.f - 200) chase = std::max(pathA * 16.f - 90, x - 150);
-        chase += dir < 0 ? 5.f : 0.85f;
+        chase += dir < 0 ? 5.f : stage == 3 ? 1.12f : 0.85f;
         chase = std::max(chase, x - 170);
         if (chase > x - 6) {
             events |= EvFall;
@@ -1025,7 +1381,7 @@ void ShadeSim::step(uint16_t held, uint16_t pressed) {
         chase = -1000;
     }
 
-    if (y > kRows * 16 + 8 || (at(static_cast<int>(x) / 16, static_cast<int>(y) / 16) == '~' && y > 16 * 16)) {  // おちた
+    if (y > height() * 16 + 8 || (at(static_cast<int>(x) / 16, static_cast<int>(y) / 16) == '~' && y > 16 * 16)) {  // おちた
         events |= EvFall;
         ++falls;
         life = std::max(0, life - 1);

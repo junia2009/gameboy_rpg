@@ -35,6 +35,9 @@ const Song& heaven();        // たかまがはら
 const Song& tower();         // ためしの とう
 const Song& shade();         // かげの くに (たてごと)
 const Song& shadeCity();     // オリュンの みやこ
+const Song& shadeTower();    // あけがたの とう
+const Song& shadeHome();     // かえりみち (ユラの うたを はしる はやさで)
+const Song& yuraSong();      // ユラの うた
 const Song& shadeBoss();     // もんばん ケルベ
 
 // マップごとの きょく

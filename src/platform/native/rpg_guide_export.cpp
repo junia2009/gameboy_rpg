@@ -337,6 +337,26 @@ int main(int argc, char** argv) {
             writePpm(out + "/shade/" + std::to_string(stage * 4 + static_cast<int>(k)) + ".ppm", im);
         }
         }
+        // とう (たて) と かえりみち
+        const ShadeSim tw(2), home(3);
+        std::vector<float> tops;
+        for (int y = tw.height() - 1; y >= 0; --y)
+            for (int x = 0; x < tw.width(); ++x)
+                if (tw.at(x, y) == 'S') tops.push_back(y * 16.f - 100);
+        ShadeSim sun = tw;
+        sun.boss = ShadeSim::Boss::Idle;
+        sun.torches[0].lit = true;
+        for (int k = 0; k < 5; ++k) {
+            auto s = std::make_unique<Screen>();
+            if (k < 3) drawShadeWorld(*s, tw, 0, 40, false, std::max(0.f, tops[static_cast<size_t>(k)]));
+            else if (k == 3) drawShadeWorld(*s, sun, 0, 40, false, 0);
+            else drawShadeWorld(*s, home, 1840, 40, false);
+            const int from = k < 3 ? 34 : k == 3 ? 60 : 100;
+            Image im{kScreenW, 170, {}};
+            for (int y = 0; y < im.h; ++y)
+                for (int x = 0; x < im.w; ++x) im.px.push_back(s->get(x, y + from));
+            writePpm(out + "/shade/" + std::to_string(8 + k) + ".ppm", im);
+        }
     }
 
     FILE* f = std::fopen((out + "/data.json").c_str(), "wb");

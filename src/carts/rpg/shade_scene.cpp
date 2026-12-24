@@ -249,14 +249,15 @@ const char* const kMeander[5] = {"1111111.", "1.....1.", "1.111.1.", "1.1...1.",
 
 void groundCell(Screen& s, const ShadeSim& m, int cx, int cy, int x, int y) {
     const bool city = m.stage == 1;
-    auto solid = [&](int a, int b) { const char c = m.at(a, b); return c == '#' || b >= ShadeSim::kRows; };
+    auto solid = [&](int a, int b) { const char c = m.at(a, b); return c == '#' || b >= m.height(); };
     const bool top = !solid(cx, cy - 1);
     int depth = 0;
     while (depth < 3 && solid(cx, cy - depth - 1)) ++depth;
-    const Color base = city ? (depth == 0 ? hex(0xE8E8F0) : depth == 1 ? hex(0xB8C8D8) : hex(0x88A0B8))
+    const bool rose = m.stage >= 2;  // あけがたの いろの いし
+    const Color base = rose ? (depth == 0 ? hex(0xF4E4DC) : depth == 1 ? hex(0xCCA8B4) : hex(0x94789C)) : city ? (depth == 0 ? hex(0xE8E8F0) : depth == 1 ? hex(0xB8C8D8) : hex(0x88A0B8))
                             : depth == 0 ? kMarbleMid : depth == 1 ? hex(0x9080A8) : hex(0x685488);
     s.fillRect(x, y, 16, 16, base);
-    const Color line = city ? (depth == 0 ? hex(0xB8C0D0) : depth == 1 ? hex(0x88A0B8) : hex(0x587890)) : depth == 0 ? hex(0xA090B8) : depth == 1 ? hex(0x685488) : kDeep;
+    const Color line = rose ? (depth == 0 ? hex(0xD0B0B4) : depth == 1 ? hex(0x94789C) : hex(0x604C78)) : city ? (depth == 0 ? hex(0xB8C0D0) : depth == 1 ? hex(0x88A0B8) : hex(0x587890)) : depth == 0 ? hex(0xA090B8) : depth == 1 ? hex(0x685488) : kDeep;
     s.hline(x, y + 15, 16, line);
     s.vline(x + ((cx + cy) % 2 ? 0 : 8), y, 16, line);
     if (top) {
@@ -264,13 +265,133 @@ void groundCell(Screen& s, const ShadeSim& m, int cx, int cy, int x, int y) {
         s.hline(x, y + 3, 16, kGold);
         for (int j = 0; j < 5; ++j)
             for (int i = 0; i < 16; ++i)
-                if (kMeander[j][i % 8] == '1') s.pset(x + i, y + 6 + j, city ? hex(0x2878A0) : hex(0x7060A0));
+                if (kMeander[j][i % 8] == '1') s.pset(x + i, y + 6 + j, city ? hex(0x2878A0) : rose ? hex(0xC05868) : hex(0x7060A0));
         s.hline(x, y + 12, 16, kGold);
     }
     if (!solid(cx - 1, cy)) s.vline(x, y, 16, top ? kMarble : kMarbleMid);
-    if (!solid(cx + 1, cy)) s.vline(x + 15, y, 16, city ? hex(0x587890) : kDeep);
+    if (!solid(cx + 1, cy)) s.vline(x + 15, y, 16, city ? hex(0x587890) : rose ? hex(0x604C78) : kDeep);
 }
 
+Color mixc(uint32_t a, uint32_t b, double k) {
+    k = std::clamp(k, 0.0, 1.0);
+    auto ch = [&](int sh) {
+        const int x = static_cast<int>((a >> sh) & 0xFF), y = static_cast<int>((b >> sh) & 0xFF);
+        return static_cast<uint32_t>(x + static_cast<int>((y - x) * k)) << sh;
+    };
+    return hex(ch(16) | ch(8) | ch(0));
+}
+// あけがたの そら: k 0 = よるの おわり、1 = あさ
+void dawnSky(Screen& s, double k, int t) {
+    s.gradientV(0, 0, kScreenW, 150, mixc(0x141040, 0x58A8E0, k), mixc(0x5C3C88, 0xF8C8C0, k));
+    s.gradientV(0, 150, kScreenW, kScreenH - 150, mixc(0x5C3C88, 0xF8C8C0, k), mixc(0xD87888, 0xFFF0B0, k));
+    if (k < 0.75)
+        for (int i = 0; i < 46; ++i)
+            if ((t / 22 + i) % 7 && i > k * 60) s.pset((i * 67 + 13) % kScreenW, (i * 43 + 9) % 170, i % 5 ? hex(0xE0D0F8) : hex(0xF8E8B0));
+}
+void drawTowerBack(Screen& s, const ShadeSim& m, float camY, int t) {
+    const double k = 1.0 - camY / std::max(1.f, m.height() * 16.f - kScreenH);  // のぼるほど あさに ちかづく
+    const double glow = m.boss == ShadeSim::Boss::Down ? std::min(1.0, 0.6 + m.bt / 120.0) : k * 0.6;
+    dawnSky(s, glow, t);
+    // くもの うみ (とおざかる)
+    const int sea = 262 - static_cast<int>(camY * 0.10f) + 60;
+    for (int i = 0; i < 3; ++i) cloudRow(s, t * (0.05f + i * 0.04f) + i * 40, sea + i * 20, 30 + i * 8, mixc(0x8C64A0, 0xF8D8D8, glow * 0.8 + i * 0.1), mixc(0xB888B8, 0xFFF0E8, glow));
+    for (int i = 0; i < 9; ++i) {  // ながれる くも
+        const int y = static_cast<int>(i * 210 + 60 - camY * 0.45f), x = static_cast<int>((i * 97 + t * (0.1 + i % 3 * 0.05))) % (kScreenW + 90) - 60;
+        if (y < -20 || y > kScreenH) continue;
+        for (int j = 0; j < 5; ++j) disc(s, x + j * 11, y + (j % 2) * 3, 8 + (j == 2) * 4, mixc(0xA078B0, 0xFFF0F0, glow));
+    }
+    // とうの おくの はしら
+    for (int row = 19; row < m.height() - 3; row += 9) {
+        const int y = row * 16 - static_cast<int>(camY);
+        if (y < -150 || y > kScreenH) continue;
+        const Color c = hex(0x9878A8), l = hex(0xC0A0C0);
+        s.fillRect(16, y, kScreenW - 32, 5, c);
+        s.hline(16, y, kScreenW - 32, l);
+        for (int x : {26, 76, 158, 208}) {
+            s.fillRect(x, y + 5, 8, 139, c);
+            s.vline(x + 1, y + 5, 139, l);
+            s.vline(x + 5, y + 5, 139, hex(0x7C6090));
+            s.fillRect(x - 3, y + 5, 14, 3, l);
+        }
+        for (int x = 34; x < 208; x += 3) {  // アーチ
+            const int seg = x < 76 ? 0 : x < 158 ? 1 : 2, x0 = seg == 0 ? 34 : seg == 1 ? 84 : 166, x1 = seg == 0 ? 76 : seg == 1 ? 158 : 208;
+            if (x < x0 || x >= x1) continue;
+            const double u = (x - (x0 + x1) / 2.0) / ((x1 - x0) / 2.0);
+            s.fillRect(x, y + 5, 3, static_cast<int>(16 * u * u), c);
+        }
+    }
+}
+void drawHomeBack(Screen& s, const ShadeSim& m, float cam, int t) {
+    const double k = 0.25 + 0.65 * cam / std::max(1.f, m.width() * 16.f);
+    dawnSky(s, k, t);
+    const int sx = 190 - static_cast<int>(cam * 0.006f), sy = 176 - static_cast<int>(k * 70);  // のぼる おひさま
+    for (int i = 0; i < 20; ++i) {
+        const double a = i * 0.314 + t * 0.004;
+        for (int d = 30; d < 40 + (i % 2) * 14; ++d) s.pset(sx + static_cast<int>(d * std::cos(a)), sy + static_cast<int>(d * std::sin(a)), hex(0xF8E8A0));
+    }
+    disc(s, sx, sy, 26, hex(0xF8D068));
+    disc(s, sx, sy, 21, hex(0xFFF4C0));
+    for (int i = 0; i < 9; ++i) {  // とおざかる みやこ
+        const int x = i * 118 + 20 - static_cast<int>(cam * 0.13f);
+        if (x < -60 || x > kScreenW + 10) continue;
+        if (i % 2) temple(s, x, 226, 64, 40 + i % 3 * 8, mixc(0x9068A0, 0xE0B8C0, k), mixc(0xB088B8, 0xFFE8D8, k));
+        else dome(s, x, 230, 34, 50 + i % 3 * 12, mixc(0x8868A0, 0xD8B0C0, k), mixc(0xA888B8, 0xF8E0D8, k), hex(0xE0A858));
+    }
+    cloudRow(s, cam * 0.3f + t * 0.05f, 216, 34, mixc(0xA878A8, 0xF8D8D0, k), mixc(0xC8A0C0, 0xFFF4E8, k));
+}
+// くろい おひさま (とうの てっぺん)
+void drawSunBoss(Screen& s, const ShadeSim& m, int t) {
+    using B = ShadeSim::Boss;
+    const int x = static_cast<int>(m.bx);
+    int y = static_cast<int>(m.by) - 16;
+    if (m.boss == B::Down) {  // かげが ほどけて、ほんとうの おひさまが のぼる
+        const int up = std::min(70, m.bt);
+        y -= up * std::max(0, y - 84) / 70;
+        for (int k = 0; k < 28; ++k) {
+            const double a = k * 0.2244 + t * 0.006;
+            for (int d = 24; d < 30 + up / 2 + (k % 2) * 14; d += 1) s.pset(x + static_cast<int>(d * std::cos(a)), y + static_cast<int>(d * std::sin(a)), k % 2 ? hex(0xFFF8D0) : hex(0xF8D058));
+        }
+        disc(s, x, y, 24, hex(0xF8C850));
+        disc(s, x, y, 20, hex(0xFFF0A8));
+        for (int k = 0; k < 26 && up < 70; ++k) {
+            const double a = k * 2.4;
+            const int d = 14 + up * (2 + k % 3);
+            disc(s, x + static_cast<int>(d * std::cos(a)), y + static_cast<int>(d * std::sin(a) * 0.8) - up / 2, 4 - up / 24, hex(0x281848));
+        }
+        return;
+    }
+    const bool stun = m.boss == B::Stun, aim = m.boss == B::Aim;
+    const int puff = aim ? std::min(5, m.bt / 6) : 0, sh = aim && (t / 2) % 2 ? 1 : 0, lit = m.litTorches();
+    const int mad = m.bossHp() - m.bhp;
+    for (int k = 0; k < 20; ++k) {  // ほのおの わ
+        const double a = k * 0.314 + t * (stun ? 0.005 : 0.02 + mad * 0.01);
+        const int r = 21 + puff + (k % 2) * 7 + static_cast<int>(2 * std::sin(t * 0.15 + k));
+        for (int d = 17; d < r; ++d) s.fillRect(x + sh + static_cast<int>(d * std::cos(a)), y + static_cast<int>(d * std::sin(a)), 2, 2, stun ? hex(0xB89870) : aim ? hex(0xF86040) : d > 22 ? hex(0xF08038) : hex(0xF8D060));
+    }
+    disc(s, x + sh, y, 18 + puff, stun ? hex(0xD0B080) : hex(0xF8E098));
+    disc(s, x + sh, y, 16 + puff, hex(0x140A2C));
+    for (int k = 0; k < 5; ++k)  // なかで うごめく かげ
+        disc(s, x + static_cast<int>(9 * std::cos(t * 0.03 + k * 1.3)), y + static_cast<int>(8 * std::sin(t * 0.04 + k * 2.1)), 3, hex(0x382058));
+    if (stun) {
+        for (int d : {-8, 4})
+            for (int k = 0; k < 5; ++k) { s.fillRect(x + d + k, y - 3 + k, 2, 1, kWhite); s.fillRect(x + d + 4 - k, y - 3 + k, 2, 1, kWhite); }
+        for (int k = 0; k < 4; ++k) ui::star(s, x - 3 + static_cast<int>(24 * std::cos(t * 0.1 + k * 1.57)), y - 26 + static_cast<int>(5 * std::sin(t * 0.1 + k * 1.57)));
+    } else {
+        const int look = std::clamp(static_cast<int>(m.x - m.bx) / 24, -3, 3), open = (t % 170) < 6 ? 1 : 6;
+        s.fillRect(x - 9 + sh, y - open / 2 - 1, 18, open + 2, hex(0xF8F0E0));  // ひとつめ
+        s.fillRect(x - 11 + sh, y - 1, 22, 2, hex(0xF8F0E0));
+        s.fillRect(x - 3 + look + sh, y - open / 2 - 1, 6, open + 2, mad >= 2 ? hex(0xE82840) : hex(0xE88020));
+        s.fillRect(x - 1 + look + sh, y - open / 2, 2, open, hex(0x140A2C));
+    }
+    if (m.boss == B::Charge && m.bt < 60 && (t / 5) % 2)  // なぎはらう ところ
+        for (int k = 0; k < 14; ++k) s.fillRect(8 + k * 16, 232, 9, 3, hex(0xF86040));
+    for (int k = 0; k < lit; ++k) {  // せいかの ひかりが さす
+        int n = 0;
+        for (const auto& f : m.torches)
+            if (f.lit && n++ == k)
+                for (int j = 0; j < 30; ++j) s.fillRect(static_cast<int>(f.x + (x - f.x) * j / 30), static_cast<int>(f.y - 14 + (y - f.y + 14) * j / 30), 2, 2, (j + t / 3) % 5 < 2 ? kWhite : hex(0xF8E080));
+    }
+}
 // せいどうの きょじん タロ (うしろに そびえる からだ)
 void drawGiantBody(Screen& s, const ShadeSim& m, int off, int t) {
     const int cx = (m.arena + 7) * 16 - off;
@@ -382,14 +503,18 @@ void drawShadeGate(Screen& s, int x, int y, uint32_t frame) {
 }
 
 // ------------------------------------------------------------ ステージを えがく (こうりゃくぼんでも つかう)
-void drawShadeWorld(Screen& s, const ShadeSim& m, float cam, int t, bool actors) {
+void drawShadeWorld(Screen& s, const ShadeSim& m, float cam, int t, bool actors, float camY) {
+    const int offY = static_cast<int>(camY);
+    const bool dawn = m.stage >= 2;
     const bool city = m.stage == 1;
     if (city) drawCityBack(s, cam, t);
+    else if (m.tower()) drawTowerBack(s, m, camY, t);
+    else if (m.stage == 3) drawHomeBack(s, m, cam, t);
     else drawSkyBack(s, cam, t);
     const int c0 = static_cast<int>(cam) / 16 - 1, off = static_cast<int>(cam);
     auto each = [&](auto fn) {
         for (int cx = std::max(0, c0 - 1); cx <= std::min(m.width() - 1, c0 + 18); ++cx)
-            for (int cy = 0; cy < ShadeSim::kRows; ++cy) fn(cx, cy, cx * 16 - off, cy * 16, m.at(cx, cy));
+            for (int cy = std::max(0, offY / 16 - 1); cy <= std::min(m.height() - 1, offY / 16 + 18); ++cy) fn(cx, cy, cx * 16 - off, cy * 16 - offY, m.at(cx, cy));
     };
     if (city) drawGiantBody(s, m, off, t);
     each([&](int cx, int, int x, int y, char c) {
@@ -400,6 +525,14 @@ void drawShadeWorld(Screen& s, const ShadeSim& m, float cam, int t, bool actors)
         switch (c) {
             case '#': groundCell(s, m, cx, cy, x, y); break;
             case '=': slab(s, x, y, 16, false); break;
+            case 'N': {  // はずむ くも
+                const int sq = std::fabs(m.x - cx * 16 - 8) < 14 && std::fabs(m.y - cy * 16) < 14 ? 3 : 0;
+                disc(s, x + 8, y + 7 + sq, 8, hex(0xF0C8E0));
+                disc(s, x + 8, y + 5 + sq, 7, kWhite);
+                s.hline(x + 2, y + 12, 12, hex(0xE0A8D0));
+                if ((t / 16) % 2) { s.pset(x + 6, y - 3, kWhite); s.pset(x + 10, y - 5, kWhite); }
+                break;
+            }
             case 'D': {
                 const int k = m.crumble[static_cast<size_t>(cy * m.width() + cx)];
                 if (k < 36) slab(s, x + (k > 0 ? (t / 2) % 2 : 0), y, 16, true);
@@ -480,13 +613,28 @@ void drawShadeWorld(Screen& s, const ShadeSim& m, float cam, int t, bool actors)
     }
     for (const auto& b : m.bridges) {
         if (b.t < 60 && (t / 4) % 2) continue;
-        const int x = static_cast<int>(b.x) - off, y = static_cast<int>(b.y), w = std::min(ShadeSim::kBridgeW, (241 - b.t) * 8);
+        const int x = static_cast<int>(b.x) - off, y = static_cast<int>(b.y) - offY, w = std::min(ShadeSim::kBridgeW, (241 - b.t) * 8);
         s.fillRect(x, y, w, 5, hex(0xF8D860));
         s.fillRect(x, y, w, 2, kWhite);
         for (int k = 4; k < w; k += 8) s.vline(x + k, y + 5, 3 + (t / 5 + k) % 6, hex(0xF8E8A0));
     }
+    for (const auto& l : m.lifts) {  // まわる くるまの じくと スポーク
+        if (l.wheel <= 0) continue;
+        const int hx = static_cast<int>(l.homeX) + 24 - off, hy = static_cast<int>(l.homeY) - offY, tx = static_cast<int>(l.x) + 24 - off, ty = static_cast<int>(l.y) + 3 - offY;
+        for (int k = 0; k <= 22; ++k) s.fillRect(hx + (tx - hx) * k / 22 - 1, hy + (ty - hy) * k / 22 - 1, 3, 3, k % 2 ? kGold : hex(0xA87830));
+        for (int k = 0; k < 40 && l.phase == 0; ++k) {
+            const double a = k * 0.157 + t * 0.011;
+            s.fillRect(hx + static_cast<int>(30 * std::cos(a)), hy + static_cast<int>(30 * std::sin(a)), 3, 3, k % 4 ? kGold : hex(0xF8E8A0));
+        }
+        disc(s, hx, hy, 9, hex(0xA87830));
+        disc(s, hx, hy, 6, hex(0xF8E090));
+    }
+    for (const auto& f : m.torches) {
+        brazier(s, static_cast<int>(f.x) - 8 - off, static_cast<int>(f.y) - 16 - offY, f.lit, t);
+        if (!f.lit && (t / 20) % 2) s.rect(static_cast<int>(f.x) - 9 - off, static_cast<int>(f.y) - 17 - offY, 18, 18, hex(0xF8E8A0));
+    }
     for (const auto& l : m.lifts) {
-        const int x = static_cast<int>(l.x) - off, y = static_cast<int>(l.y);
+        const int x = static_cast<int>(l.x) - off, y = static_cast<int>(l.y) - offY;
         if (x < -50 || x > kScreenW) continue;
         if (l.endX > 0) {  // てんまの くるま
             const int hop = l.run && l.dx > 0 ? static_cast<int>(3 * std::sin(t * 0.3)) : 0, hx = x + 58, hy = y - 4 + hop;
@@ -518,7 +666,7 @@ void drawShadeWorld(Screen& s, const ShadeSim& m, float cam, int t, bool actors)
         s.fillRect(x + 21, y + 11, 6, 2, (t / 8) % 2 ? hex(0xF0A0F0) : hex(0xB060C0));
     }
     // もんばんが いる あいだは いりぐちに こうしが おりる
-    if (m.boss != ShadeSim::Boss::Off && m.boss != ShadeSim::Boss::Down) {
+    if (!dawn && m.boss != ShadeSim::Boss::Off && m.boss != ShadeSim::Boss::Down) {
         const int x = (m.arena - 1) * 16 - off;
         for (int k = 0; k < 3; ++k) {
             s.fillRect(x + 1 + k * 5, 0, 3, 240, hex(0xA87830));
@@ -528,8 +676,8 @@ void drawShadeWorld(Screen& s, const ShadeSim& m, float cam, int t, bool actors)
     }
     if (!actors) t = 0;
     for (const auto& f : m.foes) {
-        const int x = static_cast<int>(std::lround(f.x)) - off, y = static_cast<int>(std::lround(f.y));
-        if (f.dead || x < -20 || x > kScreenW + 20) continue;
+        const int x = static_cast<int>(std::lround(f.x)) - off, y = static_cast<int>(std::lround(f.y)) - offY;
+        if (f.dead || x < -20 || x > kScreenW + 20 || y < -20 || y > kScreenH + 40) continue;
         switch (f.kind) {
             case Foe::Amphora: s.blit(amphora(), x - 8, y - 16 - (f.t / 8) % 2, {.flipX = f.vx > 0}); break;
             case Foe::Harpy: s.blit(harpy((f.t / 8) % 2), x - 8, y - 12, {.flipX = f.vx > 0}); break;
@@ -537,7 +685,12 @@ void drawShadeWorld(Screen& s, const ShadeSim& m, float cam, int t, bool actors)
             case Foe::Statue: s.blit(statue(!f.stone), x - 8 + (f.stone ? 0 : (t / 3) % 2), y - 26, {.flipX = m.x > f.x}); break;
             case Foe::Gorgon: s.blit(gorgon(f.t % 150 > 110), x - 8, y - 18); break;
             case Foe::Orb:
-                if (city) {  // きんの や
+                if (m.tower() && m.boss != ShadeSim::Boss::Off) {  // くろい ひのたま
+                    disc(s, x, y - 4, 6, (f.t / 4) % 2 ? hex(0xF88040) : hex(0xF8C050));
+                    disc(s, x, y - 4, 4, hex(0x201038));
+                    break;
+                }
+                if (city || m.tower()) {  // きんの や
                     const float n = std::max(0.1f, std::sqrt(f.vx * f.vx + f.vy * f.vy));
                     for (int k = -7; k < 7; ++k) s.fillRect(x + static_cast<int>(f.vx / n * k), y - 4 + static_cast<int>(f.vy / n * k), 2, 2, k > 3 ? kWhite : k < -4 ? hex(0xE05070) : hex(0xB07818));
                     break;
@@ -567,8 +720,9 @@ void drawShadeWorld(Screen& s, const ShadeSim& m, float cam, int t, bool actors)
         }
     }
     if (city) drawGiantFist(s, m, off, t);
+    if (m.tower() && m.boss != ShadeSim::Boss::Off) drawSunBoss(s, m, t);
     // もんばん ケルベ
-    if (!city) {
+    if (m.stage == 0) {
         const int x = static_cast<int>(m.bx) - off;
         if (x > -40 && x < kScreenW + 40) {
             const bool down = m.boss == ShadeSim::Boss::Down, stun = m.boss == ShadeSim::Boss::Stun;
@@ -673,6 +827,53 @@ const Lines kShadowLost = {
     "{N}の かげは\nかなしそうに くびを ふった。",
     "エコー「かげは ここで まってる…\nてる。 また いこう… こう。」",
 };
+// あけがたの とう
+const Lines kTowerIntro = {
+    "ヤソマガ「わたしも とおれた…！\nおまえの かげの おかげだ。」",
+    "ヤソマガ「もんは すぐに とじようと\nする。わたしが ささえよう。」",
+    "ヤソマガ「{N}、ユラを たのむ。\nけっして ふりかえるな。」",
+    "くもの はてまで とどく とう…\n『あけがたの とう』だ！",
+    "したから かげの なみが\nせりあがって くる！ のぼろう！",
+};
+const Lines kZenosLines = {
+    "ゼノス「よく ここまで のぼった。」",
+    "{N}「ユラを かえして！」",
+    "ゼノス「みよ。あの おひさまは\nひかりを うしなって しまった。」",
+    "ゼノス「わたしが かげを もやさねば\nこの くには こおりつく。」",
+    "ゼノス「おうとして まけられぬ。\nいかずちよ、きたれ！」",
+};
+const Lines kZenosWon = {
+    "ゼノス「おまえの ちびがみは…\nなんと あたたかい ひかりか。」",
+    "ユラ「おうさま、もう やめて！\nおひさまは きえて ないの！」",
+    "ユラ「もやした かげの けむりが\nそらを かくして いるだけ！」",
+    "ゼノス「な… なんだと…！\nわたしの したことが…！」",
+};
+const Lines kSunLines = {
+    "くろい おひさまが\nめを ひらいた…！",
+    "ユラ「3つの せいかを ともして！\nまぶしくて おちて くるから！」",
+    "ユラ「おちたら うえから ふんで！」",
+};
+const Lines kZenosLost = {
+    "ゼノス「まだ その ひかりでは\nこの くにを てらせぬ。」",
+    "ゼノス「であなおして くるが いい。\nわたしは ここに いる。」",
+};
+const Lines kSunWin = {
+    "くろい おひさまから\nかげが あふれだした…！",
+    "かげは ひとつ ひとつ\nもとの ひとへ かえって いく。",
+    "ユラ「わたしの かげも もどった！」",
+    "ゼノス「すまなかった…\nひかりの うらに かげは ある。」",
+    "ゼノス「わたしは こわくて\nそれを わすれて いたのだな。」",
+    "ゼノス「のこった かげが あばれる！\nとうが くずれるぞ！ もんへ！」",
+};
+const Lines kHomeStart = {
+    "ユラは {N}の てを\nぎゅっと にぎった。",
+    "ユラ「いこう、{N}！\nぜったい ふりかえらないでね！」",
+};
+const Lines kHomeGoal = {
+    "ヤソマガが もんの むこうから\nてを のばして いる！",
+    "ヤソマガ「こんどは… はなさない！」",
+    "3にんは てを つないで\nひかりの なかへ とびこんだ…！",
+};
 struct HintDef { int stage; char ch; int nth, lead; const char* text; };
 const HintDef kHints[] = {
     {0, 'E', 0, 9, "エコー「つぼの へいしは\nうえから ふもう… ふもう。」"},
@@ -686,6 +887,15 @@ const HintDef kHints[] = {
     {1, '1', 0, 7, "エコー「あかと あおの ゆかは\nこうたいで きえるの… えるの。」"},
     {1, 'K', 0, 6, "エコー「せきぞうは みていない ときに\nうごくの… くの。 ふりむいて！」"},
     {1, 'V', 0, 6, "エコー「てんまの くるまに のって…\nのって。 とりに きをつけて。」"},
+    {2, 'W', 0, 3, "かぜの はしらで いっきに のぼろう。"},
+    {2, 'N', 0, 3, "くもの ゆかは たかく はずむ！\nよこに うごいて のりうつろう。"},
+    {2, 'T', 0, 3, "いばらの むこうに かけら！\nひか よるの こなら いける。"},
+    {2, 'R', 0, 6, "まわる くるまに のって\nうえまで はこんで もらおう。"},
+    {3, '^', 0, 12, "うしろから こえが する…\n『おーい… まって…』"},
+    {3, 'H', 0, 14, "ユラ「きいちゃ だめ！\nかげの なみの こえだよ！」"},
+    {3, '1', 0, 10, "『こっちを みて…\nほんの すこしで いいから…』"},
+    {3, 'C', 1, 16, "ユラ「{N}の て、あったかい。\nもう すこしだよ！」"},
+    {3, 'X', 0, 22, "ヤソマガ「ユラ…！\nこっちだ！ はしれ！」"},
     {1, '^', 0, 7, "エコー「とげの おくに かけら… けら。\nかねか よるの こなら… なら。」"},
 };
 
@@ -700,12 +910,29 @@ public:
     void enter(Console& c) override {
         applyOptions(c, g_.opt);
         fade_ = 16;
+        if (tale_ != 0 && stage_ == 2) {  // ゼノスとの しょうぶの あと
+            if (tale_ == 1) g_.beaten.set(kZenosBit);
+            if (g_.opt.autosave) saveGame(c, g_, kAutoKey);
+            begin(c, 2);
+            toTop();
+            nameT_ = 0;
+            if (tale_ == 2) {
+                m_.y = 240;
+                phase_ = Phase::Tale;
+                say(kZenosLost, [this] { phase_ = Phase::Leave; });
+            }
+            return;
+        }
         if (stage_ < 0 && g_.beat(kShadeStageBit)) {  // どこへ いくか えらぶ
             stage_ = g_.beat(kCityStageBit) ? 1 : 0;
             m_ = ShadeSim(stage_);
             phase_ = Phase::Select;
             c.audio().playMusic(&music::shade());
-            if (!g_.beat(kCityIntroBit)) select_ = 1;
+            listChoices();
+            // いちばん あたらしい ばしょに カーソルを あわせる
+            const int want = g_.beat(kDawnBit) ? 0 : g_.beat(kTowerBit) ? 3 : g_.beat(kTowerTopBit) ? 4 : g_.beat(kShadowBit) ? 2 : g_.beat(kCityStageBit) ? 5 : 1;
+            for (size_t i = 0; i < choices_.size(); ++i)
+                if (choices_[i].to == want) select_ = static_cast<int>(i);
             return;
         }
         begin(c, std::max(0, stage_));
@@ -723,7 +950,15 @@ public:
         say(tale_ == 1 ? kShadowWon : kShadowLost, [this] { phase_ = Phase::Leave; });
     }
 
-    const Song* song() const { return stage_ == 1 ? &music::shadeCity() : &music::shade(); }
+    const Song* song() const {
+        return stage_ == 1 ? &music::shadeCity() : stage_ == 2 ? &music::shadeTower() : stage_ == 3 ? &music::shadeHome() : &music::shade();
+    }
+    void toTop() {
+        m_.checkX = 120;
+        m_.checkY = 240;
+        m_.respawn(true);
+        camY_ = 0;
+    }
 
     void begin(Console& c, int stage) {
         stage_ = stage;
@@ -732,8 +967,17 @@ public:
         c.audio().playMusic(song());
         pick(0);
         m_.respawn(true);
+        camY_ = camYTo();
+        trail_.clear();
+        bossTold_ = pathTold_ = false;
+        nameT_ = stage == 3 ? 0 : nameT_;
         const auto& st = shadeStage(stage);
         auto col = [&](char ch, int nth) {
+            if (stage == 2) {  // とうでは したからの たかさ
+                for (int j = m_.height() - 1; j >= 0; --j)
+                    if (st[static_cast<size_t>(j)].find(ch) != std::string::npos && nth-- == 0) return m_.height() - j;
+                return 1 << 20;
+            }
             for (int i = 0; i < m_.width(); ++i)
                 for (const auto& r : st)
                     if (r[static_cast<size_t>(i)] == ch && nth-- == 0) return i;
@@ -743,17 +987,25 @@ public:
         for (const auto& h : kHints)
             if (h.stage == stage) hints_.push_back({col(h.ch, h.nth) - h.lead, h.text});
         fade_ = 16;
-        if (tale_ != 0) return;
-        if (!g_.beat(kShadeEchoBit)) say(kIntro, [this] { g_.beaten.set(kShadeEchoBit); });
+        if (tale_ != 0 && stage != 3) return;
+        if (stage == 3) say(kHomeStart);
+        else if (stage == 2 && !g_.beat(kTowerIntroBit)) say(kTowerIntro, [this] { g_.beaten.set(kTowerIntroBit); });
+        else if (!g_.beat(kShadeEchoBit)) say(kIntro, [this] { g_.beaten.set(kShadeEchoBit); });
         else if (stage == 1 && !g_.beat(kCityIntroBit)) say(kCityIntro, [this] { g_.beaten.set(kCityIntroBit); });
     }
 
     void update(Console& c) override {
         ++t_;
         ++g_.playFrames;
+        const float cy = camYTo();
+        camY_ = std::fabs(cy - camY_) > 260 ? cy : camY_ + (cy - camY_) * 0.14f;
         Input& in = c.input();
         g_talking = box_.active() || phase_ != Phase::Play;
         if (fade_ > 0 && phase_ != Phase::Leave && phase_ != Phase::Fight) { --fade_; return; }
+        if (phase_ == Phase::Play && !box_.active()) {
+            trail_.push_back({m_.x, m_.y, m_.dir, m_.anim});
+            if (trail_.size() > 11) trail_.erase(trail_.begin());
+        }
         for (auto& p : dust_) { p.x += p.vx; p.y += p.vy; p.vy += p.g; --p.life; }
         dust_.erase(std::remove_if(dust_.begin(), dust_.end(), [](const Dust& p) { return p.life <= 0; }), dust_.end());
         if (box_.active()) {
@@ -791,11 +1043,14 @@ public:
             case Phase::Won:
                 if (!m_.ground) m_.step(0, 0);  // ちゃくちするまで
                 m_.bt = std::min(70, m_.bt + 1);
-                if (++wait_ == 80) say(stage_ == 0 ? kWinLines : meetsShadow() ? kCityWin : Lines{kCityWin[0]}, [this] { phase_ = Phase::Result; wait_ = 0; });
+                if (++wait_ == 80) say(stage_ == 3 ? kHomeGoal : stage_ == 2 ? kSunWin : stage_ == 0 ? kWinLines : meetsShadow() ? kCityWin : Lines{kCityWin[0]}, [this] { phase_ = stage_ == 3 ? Phase::Leave : Phase::Result; wait_ = 0; });
                 break;
             case Phase::Result:
                 if (++wait_ == 1) settle(c);
-                if (wait_ > 60 && in.pressed(kA)) phase_ = meetsShadow() ? Phase::Fight : Phase::Leave;
+                if (wait_ > 60 && in.pressed(kA)) {
+                    if (stage_ == 2 && !g_.beat(kDawnBit)) begin(c, 3);  // つづけて にげる
+                    else phase_ = meetsShadow() ? Phase::Fight : Phase::Leave;
+                }
                 break;
             case Phase::Leave:
                 if (++fade_ >= 16) leave(c);
@@ -806,14 +1061,16 @@ public:
     void draw(Console&, Screen& s) override {
         const int t = static_cast<int>(t_);
         const float cam = phase_ == Phase::Select ? static_cast<float>(t % 4000) * 0.5f : camera();
-        drawShadeWorld(s, m_, cam, t, true);
+        drawShadeWorld(s, m_, cam, t, true, camY_);
         if (phase_ == Phase::Select) return drawSelect(s);
         if (phase_ == Phase::Won || phase_ == Phase::Result || phase_ == Phase::Tale || phase_ == Phase::Fight) drawMyShade(s, cam);
-        const bool meet = !g_.beat(kShadeEchoBit) || (stage_ == 1 && !g_.beat(kCityIntroBit)) || (phase_ == Phase::Tale && box_.page() < (tale_ == 1 ? 7u : 9u));
+        drawCast(s, cam);
+        const bool meet = !g_.beat(kShadeEchoBit) || (stage_ == 1 && !g_.beat(kCityIntroBit)) || (stage_ == 1 && phase_ == Phase::Tale && box_.page() < (tale_ == 1 ? 7u : 9u));
         if (meet && box_.active()) s.blit(echoGirl(), phase_ == Phase::Tale ? 96 : 74, 218 + static_cast<int>(2 * std::sin(t * 0.07)), {.flipX = true});
         drawHero(s, cam);
-        for (const auto& p : dust_) s.fillRect(static_cast<int>(p.x - cam), static_cast<int>(p.y), p.size, p.size, p.c);
-        if (m_.chasing()) drawWave(s, cam);
+        for (const auto& p : dust_) s.fillRect(static_cast<int>(p.x - cam), static_cast<int>(p.y - camY_), p.size, p.size, p.c);
+        if (m_.chasing() && m_.boss != ShadeSim::Boss::Down) drawWave(s, cam);
+        if (m_.tide < 9e5f) drawTide(s);
         drawHud(s);
         if (hintT_ > 0 && !box_.active()) {
             ui::window(s, 4, 46, kScreenW - 8, 44);
@@ -827,7 +1084,7 @@ public:
         }
         if (phase_ == Phase::Dead) {
             s.blendRect(0, 0, kScreenW, kScreenH, hex(0x100820), std::min(13, wait_ / 3));
-            const char* l = "かげに のまれた…";
+            const char* l = "かげに のまれた…";  // どの ステージも おなじ
             s.text((kScreenW - Screen::textWidth(l)) / 2, 130, l, hex(0xD8C0F0), kInk);
         }
         if (phase_ == Phase::Result) drawResult(s);
@@ -839,6 +1096,8 @@ private:
     enum class Phase { Select, Tale, Fight, Play, Pause, Dead, Won, Result, Leave };
     struct Dust { float x, y, vx, vy, g; int life, size; Color c; };
     struct Hint { int col; const char* text; };
+    struct Step { float x, y; int dir, anim; };
+    struct Choice { const char* name; int to, shards; };  // to: 0〜3 ステージ、4 とうの てっぺん、5 じぶんの かげ、-1 もどる
 
     void say(const Lines& l, std::function<void()> f = nullptr) {
         box_.place(44, 60);  // ゆかが かくれないように うえに だす
@@ -864,34 +1123,61 @@ private:
 
     // はじめて みやこを こえた とき・まだ かげに かっていない ときは つづけて しょうぶ
     bool meetsShadow() const { return stage_ == 1 && !g_.beat(kShadowBit); }
-    int choices() const { return g_.beat(kCityStageBit) ? 3 : 2; }
+    void listChoices() {
+        choices_ = {{"たそがれの しんでん", 0, kShadeShardBit}, {"オリュンの みやこ", 1, kCityShardBit}};
+        if (g_.beat(kShadowBit)) choices_.push_back({"あけがたの とう", 2, kTowerShardBit});
+        if (g_.beat(kTowerTopBit)) choices_.push_back({"とうの てっぺん", 4, -1});
+        if (g_.beat(kTowerBit)) choices_.push_back({"かえりみち", 3, -1});
+        if (g_.beat(kCityStageBit)) choices_.push_back({"じぶんの かげと しょうぶ", 5, -1});
+        choices_.push_back({"むらへ もどる", -1, -1});
+    }
     void choose(Console& c, Input& in) {
-        const int n = choices() + 1;
+        const int n = static_cast<int>(choices_.size());
         if (in.repeat(kUp)) { select_ = (select_ + n - 1) % n; c.audio().play(uri::sfx::cursor()); }
         if (in.repeat(kDown)) { select_ = (select_ + 1) % n; c.audio().play(uri::sfx::cursor()); }
-        const bool back = in.pressed(kB) || (in.pressed(kA) && select_ == n - 1);
-        if (!back && !in.pressed(kA)) return;
-        c.audio().play(back ? uri::sfx::cancel() : uri::sfx::confirm());
-        if (back) phase_ = Phase::Leave;
-        else if (select_ == 2) { phase_ = Phase::Fight; stage_ = 1; }
-        else begin(c, select_);
+        const int to = in.pressed(kB) ? -1 : choices_[static_cast<size_t>(select_)].to;
+        if (!in.pressed(kB) && !in.pressed(kA)) return;
+        c.audio().play(to < 0 ? uri::sfx::cancel() : uri::sfx::confirm());
+        if (to < 0) phase_ = Phase::Leave;
+        else if (to == 5) { phase_ = Phase::Fight; stage_ = 1; }
+        else if (to == 4) { begin(c, 2); toTop(); }
+        else begin(c, to);
     }
     void drawSelect(Screen& s) const {
-        const int n = choices() + 1;
-        static const char* const kNames[] = {"たそがれの しんでん", "オリュンの みやこ", "じぶんの かげと しょうぶ"};
-        ui::window(s, 22, 60, 196, 30 + n * 26);
+        const int n = static_cast<int>(choices_.size());
+        ui::window(s, 22, 50, 196, 30 + n * 26);
         for (int i = 0; i < n; ++i) {
-            const int y = 78 + i * 26;
-            s.text(52, y, i == n - 1 ? "むらへ もどる" : kNames[i], ui::kText, ui::kTextShadow);
-            if (i < 2 && i < n - 1)
-                for (int k = 0; k < 3; ++k) shard(s, 160 + k * 16, y - 4, static_cast<int>(t_), g_.beat((i ? kCityShardBit : kShadeShardBit) + k));
+            const Choice& o = choices_[static_cast<size_t>(i)];
+            const int y = 68 + i * 26;
+            s.text(52, y, o.name, ui::kText, ui::kTextShadow);
+            for (int k = 0; k < 3 && o.shards >= 0; ++k) shard(s, 160 + k * 16, y - 4, static_cast<int>(t_), g_.beat(o.shards + k));
         }
-        ui::cursor(s, 38, 78 + select_ * 26, t_);
+        ui::cursor(s, 38, 68 + select_ * 26, t_);
         if (fade_ > 0) s.blendRect(0, 0, kScreenW, kScreenH, hex(0x180C30), std::min(16, fade_));
+    }
+    // とうの てっぺんの おう
+    void fightZenos(Console& c) {
+        g_.healParty();
+        int lv = 55;
+        for (const auto& p : g_.party) lv = std::max(lv, p.level);
+        lv = std::min(lv, 80);
+        BattleSetup b;
+        b.kind = BattleKind::Last;
+        b.trainer = b.zenos = b.boss = true;
+        b.trainerName = "ゼノス";
+        b.trainerLook = Look::Zenos;
+        b.color = hex(0xE0A838);
+        for (SpeciesId id : {SpeciesId::Goraikou, SpeciesId::Shinatobe, SpeciesId::Mikaboshi, SpeciesId::Masokagami, SpeciesId::Hyouka}) b.enemies.push_back(makeChibi(id, lv));
+        b.enemies.push_back(makeChibi(SpeciesId::Raiji, std::min(kMaxLevel, lv + 2)));
+        b.loseLine = "「この ひかりは… おひさまと\nおなじ あたたかさ…」";
+        b.reward = 9000;
+        c.goTo(makeBattle(g_, b), 3);
+        g_live = nullptr;
     }
     // じぶんの かげ: てもちの まえから 4たいと おなじ ちびがみを つかう
     void fight(Console& c) {
         if (++fade_ < 16) return;
+        if (stage_ == 2) return fightZenos(c);
         g_.healParty();
         BattleSetup b;
         b.kind = BattleKind::Last;
@@ -929,16 +1215,18 @@ private:
         if (quake_ > 0) --quake_;
         sounds(c);
         for (auto& h : hints_)
-            if (m_.x > h.col * 16 && m_.x < (h.col + 30) * 16) {
+            if (stage_ == 2 ? m_.height() - m_.y / 16 > h.col && m_.height() - m_.y / 16 < h.col + 14 : m_.x > h.col * 16 && m_.x < (h.col + 30) * 16) {
                 hint_ = h.text;
+                if (const auto at = hint_.find("{N}"); at != std::string::npos) hint_.replace(at, 3, g_.name);
                 hintT_ = 230;
                 h.col = 1 << 20;
             }
-        if (!pathTold_ && m_.pathB > 0 && m_.x > (m_.pathA - 4) * 16 && m_.ground) {
+        if (!pathTold_ && stage_ == 0 && m_.x > (m_.pathA - 4) * 16 && m_.ground) {
             pathTold_ = true;
             say(kPathLines);
         }
         if (was == ShadeSim::Boss::Off && m_.boss == ShadeSim::Boss::Idle) {
+            if (stage_ == 2) return atTop(c);
             c.audio().playMusic(&music::shadeBoss());
             if (!bossTold_) say(stage_ == 1 ? kGiantLines : kBossLines);
             bossTold_ = true;
@@ -954,6 +1242,35 @@ private:
             wait_ = 0;
             c.audio().stopMusic();
         }
+    }
+
+    // てっぺんに ついた: かけらと オリーブは ここで うけとる
+    void atTop(Console& c) {
+        g_.beaten.set(kTowerTopBit);
+        if (!g_.beat(kZenosBit)) {
+            g_.money = std::min(kMoneyMax, g_.money + takeShards() + m_.olives * 30);
+            if (g_.opt.autosave) saveGame(c, g_, kAutoKey);
+            c.audio().playMusic(&music::shadeBoss());
+            say(kZenosLines, [this] { phase_ = Phase::Fight; fade_ = 0; });
+            return;
+        }
+        c.audio().playMusic(&music::shadeBoss());
+        if (!bossTold_) {
+            Lines l = tale_ == 1 ? kZenosWon : Lines{};
+            l.insert(l.end(), kSunLines.begin(), kSunLines.end());
+            say(l);
+        }
+        bossTold_ = true;
+    }
+    int takeShards() {
+        static const int kBase[] = {kShadeShardBit, kCityShardBit, kTowerShardBit};
+        int got = 0;
+        for (int i = 0; i < 3 && stage_ < 3; ++i)
+            if (((m_.shards >> i) & 1) && !g_.beat(kBase[stage_] + i)) {
+                g_.beaten.set(static_cast<size_t>(kBase[stage_] + i));
+                got += 1500;
+            }
+        return got;
     }
 
     void sounds(Console& c) {
@@ -994,19 +1311,27 @@ private:
         if (on(S::EvDash)) c.audio().play(brk);
         if (on(S::EvBubble)) { c.audio().play(bub); burst(m_.x, m_.y, 18, hex(0xA0D8FF), 2.2f); }
         if (on(S::EvCart)) c.audio().play(holy);
+        if (on(S::EvTorch)) { c.audio().play(fire); c.audio().play(holy); burst(m_.x, m_.y - 12, 14, hex(0xF8D060), 1.6f); }
+        if (on(S::EvBounce)) { c.audio().play(bub); burst(m_.x, m_.y, 10, kWhite, 1.6f); }
         if (on(S::EvSlam)) { c.audio().play(brk); quake_ = 14; for (int d : {-14, 14}) burst(m_.bx + d, 238, 10, hex(0xE0C898), 2.0f); }
         if (on(S::EvBossRoar)) c.audio().play(roar);
         if (on(S::EvBossHit)) { c.audio().play(brk); c.audio().play(pop); burst(m_.bx, m_.by - 30, 16, hex(0xF8E080), 2.0f); }
     }
 
+    float camYTo() const {
+        if (!m_.tower() || m_.boss != ShadeSim::Boss::Off) return 0;
+        return std::clamp(m_.y - 172, 0.f, m_.height() * 16.f - kScreenH);
+    }
     float camera() const {
+        if (stage_ == 3) return std::clamp(m_.x - 88, 0.f, (m_.width() - 15) * 16.f);
+        if (m_.tower()) return quake_ > 0 ? (quake_ / 2 % 2 ? 2.f : -2.f) : 0.f;
         const float end = (m_.width() - 15) * 16.f;
         if (m_.boss != ShadeSim::Boss::Off) return std::min(end, m_.arena * 16.f - 10) + (quake_ > 0 ? (quake_ / 2 % 2 ? 2 : -2) : 0);
         return std::clamp(m_.x - 104, 0.f, end);
     }
 
     void drawHero(Screen& s, float cam) const {
-        const int x = static_cast<int>(std::lround(m_.x - cam)), y = static_cast<int>(std::lround(m_.y));
+        const int x = static_cast<int>(std::lround(m_.x - cam)), y = static_cast<int>(std::lround(m_.y - camY_));
         const Color bc = boonColor(m_.boon);
         if (m_.cast > 2 && host()) {  // やどっている かみの すがたが かさなる
             const int lift = 24 - m_.cast;
@@ -1064,7 +1389,7 @@ private:
             }
         if (m_.vine > 0) {
             const int fx = x, fy = y - 10;
-            int tx = x + static_cast<int>(m_.vineX - m_.x), ty = static_cast<int>(m_.vineY);
+            int tx = x + static_cast<int>(m_.vineX - m_.x), ty = static_cast<int>(m_.vineY - camY_);
             if (m_.vineLen == 0) tx = x + d * (12 * (m_.vine > 6 ? 12 - m_.vine : m_.vine));
             const int n = std::max(1, std::max(std::abs(tx - fx), std::abs(ty - fy)) / 2);
             for (int k = 0; k <= n; ++k) {
@@ -1090,7 +1415,8 @@ private:
             const int px = static_cast<int>(f.x - m_.x) + x;
             if (f.t > 15) s.blendRect(0, 38, kScreenW, kScreenH - 38, kWhite, 7);
             int bx = px + 9;
-            for (int yy = 0; yy < static_cast<int>(f.y); yy += 12) {
+            const int fy = static_cast<int>(f.y - camY_);
+            for (int yy = 0; yy < fy; yy += 12) {
                 const int nx = px + ((yy * 7 + f.t / 3 * 5) % 19) - 9;
                 for (int k = 0; k < 12; ++k) {
                     const int lx = bx + (nx - bx) * k / 12;
@@ -1099,11 +1425,60 @@ private:
                 }
                 bx = nx;
             }
-            disc(s, px, static_cast<int>(f.y) - 6, f.t / 2, hex(0xF8E878));
+            disc(s, px, fy - 6, f.t / 2, hex(0xF8E878));
+        }
+    }
+    // とうと かえりみちの ひとたち
+    void drawCast(Screen& s, float cam) const {
+        const int t = static_cast<int>(t_), bob = static_cast<int>(2 * std::sin(t * 0.07));
+        if (stage_ == 2) {
+            const int gy = static_cast<int>((m_.height() - 3) * 16 - camY_);
+            if (gy < kScreenH + 20) {  // いりぐちで もんを ささえる ヤソマガ
+                drawShadeGate(s, 176, gy - 16, t_);
+                drawPerson(s, Look::Yasomaga, Dir::Left, 0, 158, gy - 16);
+            }
+            if (m_.boss == ShadeSim::Boss::Off && phase_ != Phase::Tale) return;
+            if (!box_.active() && phase_ != Phase::Fight && phase_ != Phase::Result) return;
+            const bool right = m_.x > 120;
+            s.blit(king(), right ? 30 : 190, 210, {.flipX = right});
+            s.blit(echoGirl(), right ? 54 : 168, 221 + bob, {.flipX = right});
+        } else if (stage_ == 3) {
+            const int gx = static_cast<int>((m_.goal + 4) * 16 - cam);
+            if (gx < kScreenW + 40) {
+                for (int k = 0; k < 12; ++k) {  // もんから あふれる ひかり
+                    const double a = k * 0.5236 + t * 0.01;
+                    for (int d = 20; d < 44; d += 2) s.fillRect(gx + 8 + static_cast<int>(d * std::cos(a)), 224 + static_cast<int>(d * std::sin(a) * 0.9), 2, 2, hex(0xFFF4C0));
+                }
+                drawShadeGate(s, gx, 224, t_);
+                drawPerson(s, Look::Yasomaga, Dir::Left, (t / 12) % 2, gx - 16, 224);
+            }
+            if (trail_.empty() || (phase_ == Phase::Dead)) return;
+            const Step& p = trail_.front();  // てを つないで はしる ユラ
+            const float px = std::fabs(p.x - m_.x) < 7 ? m_.x - m_.dir * 13 : p.x;
+            const int hx = static_cast<int>(m_.x - cam), hy = static_cast<int>(m_.y) - 7, gx2 = static_cast<int>(px - cam), gy2 = static_cast<int>(p.y);
+            const bool run = p.anim > 0;
+            s.blit(echoGirl(), gx2 - 8, gy2 - 19 - (run && (t / 5) % 2 ? 2 : 0), {.flipX = p.dir < 0});
+            for (int k = 0; k <= 8; ++k) s.fillRect(gx2 + (hx - gx2) * k / 8, gy2 - 7 + (hy - gy2 + 7) * k / 8, 2, 2, hex(0xF8D8C8));
+        }
+    }
+    void drawTide(Screen& s) const {
+        const int edge = static_cast<int>(m_.tide - camY_);
+        for (int x = 0; x < kScreenW; ++x) {
+            const int y = edge + static_cast<int>(5 * std::sin(x * 0.06 + t_ * 0.07) + 3 * std::sin(x * 0.17 - t_ * 0.1));
+            if (y >= kScreenH) continue;
+            s.vline(x, std::max(0, y), kScreenH - std::max(0, y), hex(0x100820));
+            s.vline(x, y - 3, 3, hex(0x7848A8));
+        }
+        for (int i = 0; i < 6; ++i) {
+            const int x = 14 + i * 38 + static_cast<int>(5 * std::sin(t_ * 0.04 + i)), y = edge + 14 + (i * 17) % 30;
+            if (y > kScreenH || (t_ / 10 + static_cast<uint32_t>(i) * 3) % 11 == 0) continue;
+            s.fillRect(x, y, 3, 4, hex(0xE8D0F8));
+            s.fillRect(x + 7, y, 3, 4, hex(0xE8D0F8));
         }
     }
     // もう ひとりの じぶん
     void drawMyShade(Screen& s, float cam) const {
+        if (stage_ >= 2) return;
         const size_t pg = box_.page();
         const bool heroRight = m_.x - cam > 120;  // おうさまは はんたいがわに たつ
         if (stage_ == 1) {  // おうさまと、たちあがる かげ
@@ -1158,7 +1533,7 @@ private:
         s.fillRect(40, 18, w, 5, hex(0x302048));
         s.fillRect(40, 18, static_cast<int>(m_.gauge) * 3 / 5, 5, boonColor(m_.boon));
         s.text(40, 27, boonName(m_.boon), boonColor(m_.boon), kInk);
-        for (int i = 0; i < 3; ++i) shard(s, 146 + i * 14, 2, static_cast<int>(t_), (m_.shards >> i) & 1);
+        for (int i = 0; i < 3 && stage_ < 3; ++i) shard(s, 146 + i * 14, 2, static_cast<int>(t_), (m_.shards >> i) & 1);
         olive(s, 196, 3);
         s.text(212, 8, "x" + std::to_string(m_.olives), kWhite, kInk);
         if (nameT_ > 0 && !box_.active() && phase_ == Phase::Play && hintT_ == 0) {
@@ -1166,7 +1541,7 @@ private:
             s.text(16, 56, boonHelp(m_.boon), ui::kText, kClear, 15);
         }
         if (m_.boss != ShadeSim::Boss::Off && m_.boss != ShadeSim::Boss::Down) {
-            s.text(stage_ == 1 ? 150 : 146, 24, stage_ == 1 ? "タロ" : "ケルベ", hex(0xF0C8E8), kInk);
+            s.text(stage_ == 2 ? 124 : stage_ == 1 ? 150 : 146, 24, stage_ == 2 ? "おひさま" : stage_ == 1 ? "タロ" : "ケルベ", hex(0xF0C8E8), kInk);
             for (int i = 0; i < m_.bossHp(); ++i) drawHeart(s, 182 + i * 10, 25, i < m_.bhp);
         }
     }
@@ -1174,14 +1549,9 @@ private:
     // けっか: オリーブは もんに、はじめての かけらは ごほうびに
     void settle(Console& c) {
         c.audio().play(sfx::save());
-        const int clear = stage_ == 1 ? kCityStageBit : kShadeStageBit, piece = stage_ == 1 ? kCityShardBit : kShadeShardBit;
+        const int clear = stage_ == 2 ? kTowerBit : stage_ == 1 ? kCityStageBit : kShadeStageBit;
         first_ = !g_.beat(clear);
-        gain_ = m_.olives * 30;
-        for (int i = 0; i < 3; ++i)
-            if (((m_.shards >> i) & 1) && !g_.beat(piece + i)) {
-                g_.beaten.set(static_cast<size_t>(piece + i));
-                gain_ += 1500;
-            }
+        gain_ = m_.olives * 30 + takeShards();
         if (first_) {
             g_.beaten.set(static_cast<size_t>(clear));
             g_.item(ItemId::KiwamiDango) = std::min(kItemMax, g_.item(ItemId::KiwamiDango) + 5);
@@ -1194,29 +1564,34 @@ private:
     void drawResult(Screen& s) const {
         s.blendRect(0, 0, kScreenW, kScreenH, kInk, 9);
         ui::window(s, 20, 54, 200, 180);
-        const char* h = stage_ == 1 ? "オリュンの みやこ" : "たそがれの しんでん";
+        const char* h = stage_ == 2 ? "あけがたの とう" : stage_ == 1 ? "オリュンの みやこ" : "たそがれの しんでん";
         s.text(120 - Screen::textWidth(h) / 2, 66, h, ui::kAccent, kClear);
-        for (int i = 0; i < 3; ++i) shard(s, 84 + i * 26, 84, static_cast<int>(t_), g_.beat((stage_ == 1 ? kCityShardBit : kShadeShardBit) + i));
+        for (int i = 0; i < 3; ++i) shard(s, 84 + i * 26, 84, static_cast<int>(t_), g_.beat((stage_ == 2 ? kTowerShardBit : stage_ == 1 ? kCityShardBit : kShadeShardBit) + i));
         auto row = [&](int y, const char* a, const std::string& b) {
             s.text(38, y, a, ui::kText, kClear);
             s.text(202 - Screen::textWidth(b), y, b, ui::kText, kClear);
         };
         const int sec = m_.t / 60;
         row(110, "オリーブ", std::to_string(m_.olives) + "こ");
-        row(128, stage_ == 1 ? "くもに おちた" : "かわに おちた", std::to_string(m_.falls) + "かい");
+        row(128, stage_ == 2 ? "かげに のまれた" : stage_ == 1 ? "くもに おちた" : "かわに おちた", std::to_string(m_.falls) + "かい");
         row(146, "じかん", std::to_string(sec / 60) + "ふん" + std::to_string(sec % 60) + "びょう");
         row(164, "ごほうび", std::to_string(gain_) + "もん");
         if (first_) row(182, "きわみだんご", "5こ");
-        if (wait_ > 60 && (t_ / 24) % 2) s.text(meetsShadow() ? 60 : 86, 210, meetsShadow() ? "A: かげと むきあう" : "A: むらへ", hex(0x808088), kClear);
+        if (wait_ > 60 && (t_ / 24) % 2) s.text(meetsShadow() || stage_ == 2 ? 60 : 86, 210, stage_ == 2 && !g_.beat(kDawnBit) ? "A: ユラと はしる！" : meetsShadow() ? "A: かげと むきあう" : "A: むらへ", hex(0x808088), kClear);
     }
     void leave(Console& c) {
+        if (stage_ == 3 && m_.boss == ShadeSim::Boss::Down && !g_.beat(kDawnBit)) {
+            c.goTo(makeShadeDawn(g_), 3);
+            g_live = nullptr;
+            return;
+        }
         g_.map = MapId::Town;
         g_.x = 16;
         g_.y = 22;
         g_.dir = Dir::Up;
         const bool won = stage_ == 0 && first_ && m_.boss == ShadeSim::Boss::Down;
-        const FieldEvent ev = won ? FieldEvent::ShadeWon : tale_ == 1 && !g_.beat(kShadowBit) ? FieldEvent::CityWon : FieldEvent::None;
-        if (tale_ == 1) g_.beaten.set(kShadowBit);
+        const FieldEvent ev = won ? FieldEvent::ShadeWon : stage_ == 1 && tale_ == 1 && !g_.beat(kShadowBit) ? FieldEvent::CityWon : FieldEvent::None;
+        if (stage_ == 1 && tale_ == 1) g_.beaten.set(kShadowBit);
         if (g_.opt.autosave && tale_ != 0) saveGame(c, g_, kAutoKey);
         c.goTo(makeField(g_, false, ev), 3);
         g_live = nullptr;
@@ -1233,6 +1608,9 @@ private:
     int fade_ = 0, wait_ = 0, pauseSel_ = 0, host_ = 0, nameT_ = 0, hintT_ = 0, gain_ = 0;
     uint16_t prev_ = 0;
     bool pathTold_ = false, bossTold_ = false, first_ = false;
+    float camY_ = 0;
+    std::vector<Step> trail_;
+    std::vector<Choice> choices_;
     std::vector<Hint> hints_;
     std::string hint_;
     std::vector<Dust> dust_;
@@ -1244,13 +1622,35 @@ const ShadeSim* shadeLive() { return g_live; }
 bool shadeTalking() { return g_talking; }
 std::vector<std::string> shadeLines() {
     Lines v;
-    for (const Lines* l : {&kIntro, &kPathLines, &kBossLines, &kWinLines, &kCityIntro, &kGiantLines, &kCityWin, &kShadowWon, &kShadowLost}) v.insert(v.end(), l->begin(), l->end());
+    for (const Lines* l : {&kIntro, &kPathLines, &kBossLines, &kWinLines, &kCityIntro, &kGiantLines, &kCityWin, &kShadowWon, &kShadowLost, &kTowerIntro, &kZenosLines, &kZenosWon, &kSunLines, &kZenosLost, &kSunWin, &kHomeStart, &kHomeGoal}) v.insert(v.end(), l->begin(), l->end());
     for (const auto& h : kHints) v.push_back(h.text);
     for (int b = 1; b < static_cast<int>(Boon::Count); ++b) v.push_back(boonHelp(static_cast<Boon>(b)));
+    for (const auto& l : shadeDawnLines()) v.push_back(l);
     return v;
 }
 std::unique_ptr<Scene> makeShade(const GameState& g, int stage, int tale) { return std::make_unique<ShadeScene>(g, stage, tale); }
-void drawShadeArena(Screen& s, uint32_t t) {
+void drawShadeLand(Screen& s, int t) {  // おひさまの もどった みやこ
+    dawnSky(s, 1.0, t);
+    disc(s, 60, 62, 30, hex(0xF8D868));
+    disc(s, 60, 62, 25, hex(0xFFF8D0));
+    for (int i = 0; i < 7; ++i) {
+        if (i % 3 == 1) temple(s, i * 40 - 10, 214, 62, 44, hex(0xD8D0DC), kWhite);
+        else dome(s, i * 40 - 6, 216, 32 + i % 2 * 6, 52 + i * 17 % 40, hex(0xD8DCE8), kWhite, hex(0xF0B840));
+    }
+    cloudRow(s, t * 0.05f, 206, 34, hex(0xF8E8E8), kWhite);
+    s.fillRect(0, 214, kScreenW, 74, hex(0xF0E8EC));
+    for (int x = 0; x < kScreenW; x += 24) s.vline(x + 6, 214, 74, hex(0xD8CCD8));
+    s.fillRect(0, 212, kScreenW, 4, hex(0xF0C050));
+}
+void drawKing(Screen& s, int x, int y, int scale) { s.blit(king(), x, y, {.scale = scale}); }
+void drawShadeArena(Screen& s, uint32_t t, bool top) {
+    if (top) {
+        static const ShadeSim m(2);
+        drawTowerBack(s, m, 0, static_cast<int>(t));
+        disc(s, 60, 60, 27, hex(0xF8D070));
+        disc(s, 60, 60, 23, hex(0x140A2C));
+        return;
+    }
     drawCityBack(s, 400.f, static_cast<int>(t));
 }
 

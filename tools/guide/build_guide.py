@@ -643,6 +643,15 @@ def city_pages():
          f'<div class="tips"><b>せいどうの きょじん タロ</b><ul>{li(C.CITY_BOSS)}</ul></div>'
          f'<div class="tips"><b>じぶんの かげ</b><ul>{li(C.CITY_SHADOW)}</ul></div>', "data", None, "みやこの しかけ")
 
+    page("dawn", head(None, "あけがたの とう", "かげの まき 3") + f'<p class="lead small">{C.DAWN_STORY}</p><div class="shgrid">' +
+         "".join(f'<div class="shcard"><img src="img/shade/{k + 8}.png" alt="{n}"><b>{n}</b><p>{x}</p></div>' for k, (n, x) in enumerate(C.DAWN_SPOTS)) + '</div>', "data", None, "あけがたの とう")
+    page("dawn2", head(None, "とうの てっぺんへ", "かげの まき 3") +
+         "".join(f'<div class="hcard"><b>{n}</b><p>{x}</p></div>' for n, x in C.DAWN_TRICKS) +
+         f'<div class="tips"><b>おう ゼノス</b><ul>{li(C.DAWN_ZENOS)}</ul></div>'
+         f'<div class="tips"><b>くろい おひさま</b><ul>{li(C.DAWN_SUN)}</ul></div>', "data", None, "とうの てっぺんへ")
+    page("dawn3", head(None, "かえりみち", "かげの まき 3") + '<div class="shgrid"><div class="shcard" style="grid-column:1/-1"><img src="img/shade/12.png" alt="かえりみち"></div></div>'
+         f'<div class="tips"><b>ふりかえらずに はしれ！</b><ul>{li(C.DAWN_HOME)}</ul></div>', "data", None, "かえりみち")
+
 
 def where_found():
     w = {}

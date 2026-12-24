@@ -2011,13 +2011,20 @@ void checkShards(Context& ctx, int stage, const std::vector<ShardWay>& ways) {
         for (int i = 0; i < n.s.width(); ++i)
             for (int j = 0; j < ShadeSim::kRows; ++j)
                 if (n.s.at(i, j) == 'S' && no++ == w.bit) sx = i, sy = j;
+        if (n.s.tower()) {  // とうの かけらは したから。ばしょは マスで じかに
+            no = 0;
+            for (int j = n.s.height() - 1; j >= 0; --j)
+                for (int i = 0; i < n.s.width(); ++i)
+                    if (n.s.at(i, j) == 'S' && no++ == w.bit) sx = i, sy = j;
+        }
         n.s.checkX = (sx + w.fromX) * 16.f + 8;
-        n.s.checkY = w.fromY * 16.f;
+        n.s.checkY = (n.s.tower() ? sy + w.fromY : w.fromY) * 16.f;
         n.s.respawn(true);
         const bool ok = searchShade(
-            n, {kRight, kRight | kA, kRight | kB, kRight | kA | kB, kA, kB, 0, kLeft}, 60, 110,
+            n, stage == 2 ? std::vector<uint16_t>{kRight, kRight | kA, kRight | kB, kLeft, kLeft | kA, kLeft | kB, kLeft | kA | kB, kA, kA | kB, kB, 0}
+                          : std::vector<uint16_t>{kRight, kRight | kA, kRight | kB, kRight | kA | kB, kA, kB, 0, kLeft}, 60, 110,
             [&](const ShadeSim& s) {
-                return -std::abs(s.x - sx * 16 - 8) - 0.6 * std::abs(s.y - sy * 16 - 16) - s.falls * 500 + s.life * 5 + (s.at(sx - 3, sy) == 'T' ? 0 : 60) + (s.phase > 0 ? 30 : 0);
+                return -std::abs(s.x - sx * 16 - 8) - 0.6 * std::abs(s.y - sy * 16 - 16) - s.falls * 500 + s.life * 5 + (s.at(sx - 3, sy) == 'T' || s.at(sx + 2, sy) == 'T' || s.at(sx - 4, sy) == 'B' ? 0 : 60) + (s.phase > 0 ? 30 : 0);
             },
             [&](const ShadeSim& s) { return ((s.shards >> w.bit) & 1) != 0; });
         std::printf("  stage %d shard %d with %s: %s\n", stage, w.bit, boonName(w.boon), ok ? "ok" : "NO");
@@ -2090,6 +2097,136 @@ void city(Context& ctx) {
         GameState back;
         if (it == ctx.storage.end() || !back.deserialize(it->second) || back.beat(kShadowBit) != (won == 1)) ctx.fail("shadow result is not saved");
     }
+}
+
+// あけがたの とう: たてに のぼって、せいかを ともして、おひさまを しずめる
+bool clearTower(ShadeNode& n, size_t keep) {
+    return searchShade(
+        n, {kRight, kRight | kA, 0, kA, kLeft, kLeft | kA}, keep, 1300,
+        [](const ShadeSim& s) {
+            double v = (s.ground ? 14 : 0) - s.falls * 400 + s.life * 14;
+            if (s.boss == ShadeSim::Boss::Off) return v - s.y;
+            v += 9000 + (s.bossHp() - s.bhp) * 2000;
+            if (s.boss == ShadeSim::Boss::Stun) return v + 1000 - std::abs(s.x - s.bx) + (240 - s.y) * 0.4;
+            if (s.boss == ShadeSim::Boss::Bark || s.boss == ShadeSim::Boss::Down) return v;
+            double near = 400;
+            for (const auto& f : s.torches)
+                if (!f.lit) near = std::min<double>(near, std::abs(f.x - s.x) + 1.5 * std::abs(f.y - s.y));
+            return v + s.litTorches() * 300 - near;
+        },
+        [](const ShadeSim& s) { return s.boss == ShadeSim::Boss::Down; });
+}
+GameState shadeState(std::initializer_list<int> bits) {
+    GameState g;
+    g.name = "ウリ";
+    g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+    for (int b : {kClearBit, kShadeIntroBit, kShadeEchoBit, kShadeStageBit, kCityStageBit, kCityIntroBit, kShadowBit}) g.beaten.set(static_cast<size_t>(b));
+    for (int b : bits) g.beaten.set(static_cast<size_t>(b));
+    g.party = {lead(SpeciesId::Honoko, 50), lead(SpeciesId::Raiji, 50), lead(SpeciesId::Shirahime, 50)};
+    return g;
+}
+bool savedBit(Context& ctx, int bit) {
+    const auto it = ctx.storage.find(kAutoKey);
+    GameState g;
+    return it != ctx.storage.end() && g.deserialize(it->second) && g.beat(bit);
+}
+void tower(Context& ctx) {
+    checkShards(ctx, 2, {{0, Boon::Fire, 5, 1}, {0, Boon::Night, 5, 1}, {1, Boon::Wind, 2, 7}, {1, Boon::Water, 2, 7}, {1, Boon::Grass, 2, 7}, {1, Boon::Light, 2, 7}, {2, Boon::Earth, -6, 1}, {2, Boon::Night, -6, 1}});
+    ShadeNode n;
+    n.s = ShadeSim(2);
+    if (!clearTower(n, 80)) {
+        ctx.fail("tower is not clearable by jumping only");
+        return;
+    }
+    std::printf("  tower clear: %d frames, %d falls, life %d\n", n.s.t, n.s.falls, n.s.life);
+    if (!ctx.bootCart("やおよろず")) return;
+    // ゼノスとの しょうぶ (まだ かって いない とき)
+    ctx.console.goTo(makeShade(shadeState({kTowerIntroBit, kTowerTopBit})), 1);
+    ctx.play({{0, 0, 60, "a0_select"}, {kA, 2, 60, "a1_top"}});
+    for (int i = 0; i < 30 && !inBattle(ctx); ++i) {
+        char b[24];
+        std::snprintf(b, sizeof b, "a2_%02d", i);
+        ctx.play({{kA, 2, 40, b}});
+    }
+    if (!inBattle(ctx)) {
+        ctx.fail("no battle with Zenos");
+        return;
+    }
+    ctx.play({{0, 0, 60, "b0_zenos"}, {kA, 2, 60, "b1_zenos"}, {kA, 2, 100, "b2_zenos"}, {kA, 2, 100, "b3_zenos"}});
+    if (!savedBit(ctx, kTowerTopBit)) ctx.fail("top is not saved");
+    for (int won = 0; won < 2; ++won) {
+        GameState h = shadeState({kTowerIntroBit, kTowerTopBit});
+        BattleSetup b;
+        b.kind = BattleKind::Last;
+        b.trainer = b.zenos = true;
+        b.trainerName = "ゼノス";
+        b.trainerLook = Look::Zenos;
+        h.party = {lead(SpeciesId::Raiji, won ? 90 : 3)};
+        b.enemies = {lead(SpeciesId::Honoko, won ? 3 : 90)};
+        ctx.console.goTo(makeBattle(h, b), 1);
+        ctx.play({{0, 0, 30, nullptr}});
+        for (int i = 0; i < 80 && inBattle(ctx); ++i) ctx.play({{kA, 2, 40, nullptr}});
+        ctx.play({{0, 0, 60, nullptr}});
+        if (inBattle(ctx) || !shadeLive()) {
+            ctx.fail(won ? "no tale after beating Zenos" : "no tale after losing to Zenos");
+            return;
+        }
+        for (int i = 0; i < 16 && shadeLive() && (i == 0 || shadeTalking()); ++i) {
+            char nm[24];
+            std::snprintf(nm, sizeof nm, "%c_%02d", won ? 'd' : 'c', i);
+            ctx.play({{kA, 2, 50, nm}});
+        }
+        if (won ? !shadeLive() || shadeLive()->boss == ShadeSim::Boss::Off : shadeLive() != nullptr) ctx.fail("wrong state after Zenos");
+        if (savedBit(ctx, kZenosBit) != (won == 1)) ctx.fail("Zenos result is not saved");
+    }
+    // したから てっぺんまで、ほんものの がめんで
+    ctx.console.goTo(makeShade(shadeState({kZenosBit}), 2), 1);
+    if (!replayShade(ctx, n.keys, 't', 300)) return;
+    ctx.play({{0, 0, 40, "u0_down"}, {0, 0, 80, "u1_down"}});
+    for (int i = 0; i < 24 && shadeLive() && shadeLive()->stage == 2; ++i) {
+        char nm[24];
+        std::snprintf(nm, sizeof nm, "u2_%02d", i);
+        ctx.play({{kA, 2, 60, nm}});
+    }
+    if (!shadeLive() || shadeLive()->stage != 3) ctx.fail("the way home did not start");
+    if (!savedBit(ctx, kTowerBit)) ctx.fail("tower is not saved");
+}
+void dawn(Context& ctx) {
+    ShadeNode n;
+    n.s = ShadeSim(3);
+    if (!clearShade(n, 60)) {
+        ctx.fail("the way home is not clearable by jumping only");
+        return;
+    }
+    std::printf("  way home: %d frames, %d falls, life %d\n", n.s.t, n.s.falls, n.s.life);
+    {  // ふりかえると のまれる
+        ShadeSim m(3);
+        for (int i = 0; i < 240; ++i) m.step(kRight, 0);
+        const int before = m.falls;
+        for (int i = 0; i < 90; ++i) m.step(kLeft, 0);
+        if (m.falls == before) ctx.fail("looking back should be dangerous");
+    }
+    if (!ctx.bootCart("やおよろず")) return;
+    ctx.console.goTo(makeShade(shadeState({kZenosBit, kTowerBit}), 3), 1);
+    if (!replayShade(ctx, n.keys, 'v', 300)) return;
+    for (int i = 0; i < 12 && shadeLive(); ++i) {
+        char nm[24];
+        std::snprintf(nm, sizeof nm, "w0_%02d", i);
+        ctx.play({{0, 0, 30, nullptr}, {kA, 2, 30, nm}});
+    }
+    if (shadeLive()) {
+        ctx.fail("did not reach the dawn");
+        return;
+    }
+    for (int i = 0; i < 30; ++i) {
+        char nm[24];
+        std::snprintf(nm, sizeof nm, "x0_%02d", i);
+        ctx.play({{0, 0, 40, nm}, {kA, 2, 20, nullptr}});
+    }
+    ctx.play({{0, 0, 200, "x1_roll"}, {kA, 900, 10, "x2_end"}, {0, 0, 200, "x3_end"}, {kA, 2, 80, "x4_field"}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}, {0, 0, 20, "x5_field"}});
+    const auto it = ctx.storage.find(kSaveKey);
+    GameState back;
+    if (it == ctx.storage.end() || !back.deserialize(it->second) || !back.beat(kDawnBit)) ctx.fail("the ending is not saved");
 }
 
 void shade(Context& ctx) {
@@ -2193,10 +2330,12 @@ void shade(Context& ctx) {
 
 }  // namespace
 
-// ながいので 9つに わけて、べつべつに (いっしょに) はしらせられるように している
+// ながいので 11に わけて、べつべつに (いっしょに) はしらせられるように している
 URI_CART_TEST("rpg", run);
 URI_CART_TEST("rpg8", shade);
 URI_CART_TEST("rpg9", city);
+URI_CART_TEST("rpg10", tower);
+URI_CART_TEST("rpg11", dawn);
 URI_CART_TEST("rpg2", runForest);
 URI_CART_TEST("rpg7", [](Context& ctx) {
     if (ctx.bootCart("やおよろず")) comfort(ctx);

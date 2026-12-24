@@ -30,6 +30,8 @@ enum class Look : int {
     Miko, // みこ (あかい はかま)
     Tsukuyomi, // つきよみ (こんの ころも)
     Yukionna, // ゆきおんな (しろい きもの)
+    Yura,     // ユラ (ヤソマガの いもうと)
+    Zenos,    // ゼノス (オリュンの みやこの おう)
     Count,
 };
 

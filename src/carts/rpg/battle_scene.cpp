@@ -1084,7 +1084,7 @@ private:
         }
         over_ = true;
         result_ = Result::Lost;
-        if (setup_.rival || setup_.shade) {
+        if (setup_.rival || setup_.shade || setup_.zenos) {
             call([this] { trainerOut_ = false; trainerBack_ = true; });
             msg(setup_.trainerName + "との\nうでくらべに まけた…");
         } else {
@@ -1103,7 +1103,10 @@ private:
             if (m.status == Status::Sleep) m.cure();  // ねむりは バトルが おわると さめる
         GameState g = g_;
         FieldEvent ev = FieldEvent::None;
-        if (setup_.shade) {
+        if (setup_.zenos) {
+            ev = result_ == Result::Won ? FieldEvent::ZenosWon : FieldEvent::ZenosLost;
+            g.healParty();
+        } else if (setup_.shade) {
             ev = result_ == Result::Won ? FieldEvent::ShadowWon : FieldEvent::ShadowLost;
             g.healParty();
         } else if (setup_.rival) {
@@ -1139,8 +1142,8 @@ private:
 
     // ------------------------------------------------------------ 描画
     void drawField(Screen& s) const {
-        if (setup_.shade) {
-            drawShadeArena(s, static_cast<uint32_t>(t_));
+        if (setup_.shade || setup_.zenos) {
+            drawShadeArena(s, static_cast<uint32_t>(t_), setup_.zenos);
             for (int k = 0; k < 9; ++k) {  // だいりせきの だい
                 const int hw = static_cast<int>(50 * std::sqrt(1.0 - (k - 4) * (k - 4) / 20.0));
                 s.hline(176 - hw, 102 + k, hw * 2, k < 2 ? kWhite : hex(0xC8D4E4));
@@ -1167,6 +1170,7 @@ private:
     }
 
     void drawFoePerson(Screen& s, int x, int y) const {
+        if (setup_.zenos) return drawKing(s, x, y - 14, 2);
         if (!setup_.shade) return drawPersonBig(s, setup_.trainerLook, x, y, 3, false);
         static thread_local Screen tmp;  // まっくろな じぶん
         tmp.clear(hex(0xFF00FF));

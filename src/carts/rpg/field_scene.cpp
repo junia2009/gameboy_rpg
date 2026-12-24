@@ -127,10 +127,15 @@ public:
             case FieldEvent::CityWon:
                 openTalk({"ヤソマガ「ユラが…\nユラが いきて いたのか！」", "ヤソマガ「あの こは むかしから\nうたが すきな こ だった…」",
                           "ヤソマガ「こんどは ふりかえらぬ。\nかならず つれて かえる。」", "ー かげの まき だい2まく ー",
-                          "つづき『あけがたの とう』は\nただいま せいさくちゅう！"});
+                          "もんを しらべると『あけがたの\nとう』へ いけるように なった！"});
                 return;
             case FieldEvent::ShadowWon:
-            case FieldEvent::ShadowLost: return;
+            case FieldEvent::ShadowLost:
+            case FieldEvent::ZenosWon:
+            case FieldEvent::ZenosLost: return;
+            case FieldEvent::DawnDone:
+                openTalk({"かげの まきを さいごまで\nよみおわった！", "もんの まえに ユラと\nめずらしい おきゃくさんが いるよ。"});
+                return;
             case FieldEvent::RivalWon:
             case FieldEvent::RivalLost:
                 g_.set(kFlagGotStarter);
@@ -171,10 +176,10 @@ public:
     }
 
     void update(Console& c) override {
-        if (event_ == FieldEvent::ShadowWon || event_ == FieldEvent::ShadowLost) {  // みやこの つづきへ
-            const int tale = event_ == FieldEvent::ShadowWon ? 1 : 2;
+        if (event_ >= FieldEvent::ShadowWon && event_ <= FieldEvent::ZenosLost) {  // かげの まきの つづきへ
+            const int tale = event_ == FieldEvent::ShadowWon || event_ == FieldEvent::ZenosWon ? 1 : 2, stage = event_ >= FieldEvent::ZenosWon ? 2 : 1;
             event_ = FieldEvent::None;
-            c.goTo(makeShade(g_, 1, tale), 16);
+            c.goTo(makeShade(g_, stage, tale), 16);
             return;
         }
         ++g_.playFrames;

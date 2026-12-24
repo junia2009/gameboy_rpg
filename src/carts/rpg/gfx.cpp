@@ -1,3 +1,4 @@
+#include <string>
 #include <algorithm>
 #include <cmath>
 #include "gfx.h"
@@ -152,6 +153,98 @@ const Rows kHairSide = {
     ".12122444444441.",
     ".13222444444441.",
     "..113224444411..",
+};
+// かんむりと ひげ (ゼノス)
+const Rows kCrownDown = {
+    "...5..5555..5...",
+    "...55555555555..",
+    "...55665566555..",
+    "..1555555555551.",
+    "..144444444441..",
+    ".14422222222441.",
+    ".14222222222241.",
+    ".14211222211241.",
+    ".14222222222241.",
+    ".14244444444241.",
+    ".14444433444441.",
+    ".14444444444441.",
+    "..144444444441..",
+};
+const Rows kCrownUp = {
+    "...5..5555..5...",
+    "...55555555555..",
+    "...55665566555..",
+    "..1555555555551.",
+    "..144444444441..",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    "..144444444441..",
+};
+const Rows kCrownSide = {
+    "...5..5555..5...",
+    "...55555555555..",
+    "...55665566555..",
+    "..1555555555551.",
+    "..144444444441..",
+    ".12224444444441.",
+    ".12222444444441.",
+    ".12122444444441.",
+    ".12222444444441.",
+    ".14442444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    "..144444444441..",
+};
+// ながい かみ (ユラ)
+const Rows kLongDown = {
+    "................",
+    "....11111111....",
+    "...1444444441...",
+    "..144444444441..",
+    "..166666666661..",
+    ".16644444444661.",
+    ".14444444444441.",
+    ".14442222224441.",
+    ".14422222222441.",
+    ".14212222221241.",
+    ".14212222221241.",
+    ".14322222222341.",
+    ".14113222231141.",
+};
+const Rows kLongUp = {
+    "................",
+    "....11111111....",
+    "...1444444441...",
+    "..144444444441..",
+    "..166666666661..",
+    ".16644444444661.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+    ".14444444444441.",
+};
+const Rows kLongSide = {
+    "................",
+    "....11111111....",
+    "...1444444441...",
+    "..144444444441..",
+    "..166666666661..",
+    ".14446666666661.",
+    ".14444444444441.",
+    ".12224444444441.",
+    ".12222444444441.",
+    ".12122444444441.",
+    ".12122444444441.",
+    ".13222444444441.",
+    "..113224444441..",
 };
 // おだんご頭 (おばば)
 const Rows kBunDown = {
@@ -327,6 +420,13 @@ Pal personPal(Look look) {
             hair = hex(0xD8D8E0); shirt = hex(0x683878); shirtS = hex(0x482858); pants = hex(0x281828);
             pantsS = hex(0x181018); shoes = hex(0x101010);
             break;
+        case Look::Yura:
+            hair = hex(0xB8E8E8); band = hex(0x3898A8); shirt = hex(0xF8F8FF); shirtS = hex(0xC8D0F0); pants = hex(0x68B8C0); pantsS = hex(0x4890A0); shoes = hex(0xE0B050);
+            break;
+        case Look::Zenos:
+            skin = hex(0xE8C0A0); skinS = hex(0xC09878); hat = hex(0xF0C040); band = hex(0xD03050); hair = hex(0xF0F0F8);
+            shirt = hex(0x3858B0); shirtS = hex(0x284080); pants = hex(0xF0C040); pantsS = hex(0xC89028); shoes = hex(0x282048);
+            break;
         case Look::Count: break;
     }
     return {kClear, out, skin, skinS, hair, hat, band, shirt, shirtS, pants, pantsS, kClear, shoes, kClear, kClear, kClear};
@@ -347,6 +447,8 @@ const std::array<std::array<Sprite, 6>, static_cast<size_t>(Look::Count)>& perso
                 look == Look::Tengu) {
                 down = &kHatDown; up = &kHatUp; side = &kHatSide;
             }
+            if (look == Look::Zenos) { down = &kCrownDown; up = &kCrownUp; side = &kCrownSide; }
+            if (look == Look::Yura) { down = &kLongDown; up = &kLongUp; side = &kLongSide; }
             if (look == Look::Obaba) { down = &kBunDown; up = &kBunUp; side = &kBunSide; }
             auto& o = out[static_cast<size_t>(l)];
             o[0] = makeSprite(concat(*down, kBodyFront), pal);
@@ -355,6 +457,26 @@ const std::array<std::array<Sprite, 6>, static_cast<size_t>(Look::Count)>& perso
             o[3] = makeSprite(concat(*up, kBodyFrontWalk), pal);
             o[4] = makeSprite(concat(*side, kBodySide), pal);
             o[5] = makeSprite(concat(*side, kBodySideWalk), pal);
+            if (look == Look::Yura) {  // せなかまで とどく かみ
+                auto hang = [&](const Rows& head, const Rows& body, bool sideways) {
+                    Rows r = concat(head, body);
+                    std::array<std::string, 4> own;  // かきかえた ぎょう
+                    for (size_t j = 13; j < 17; ++j) {
+                        std::string& l = own[j - 13];
+                        l = r[j];
+                        for (auto [i, ch] : {std::pair<size_t, char>{1, '1'}, {2, '4'}, {3, '4'}, {12, '4'}, {13, '4'}, {14, '1'}})
+                            if (l[i] == '.' && (!sideways || i > 8)) l[i] = j == 16 ? '1' : ch;
+                        r[j] = l;
+                    }
+                    return makeSprite(r, pal);
+                };
+                o[0] = hang(*down, kBodyFront, false);
+                o[1] = hang(*down, kBodyFrontWalk, false);
+                o[2] = hang(*up, kBodyFront, false);
+                o[3] = hang(*up, kBodyFrontWalk, false);
+                o[4] = hang(*side, kBodySide, true);
+                o[5] = hang(*side, kBodySideWalk, true);
+            }
         }
         return out;
     }();
