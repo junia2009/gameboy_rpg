@@ -2377,6 +2377,13 @@ void musubiTest(Context& ctx) {
         }
         if (n > 2) ctx.fail("musubi page too long: " + l);
     }
+    // ちょうちんは うえの マスに かぶって みえるので、ひとと ユラに はなしかける ばしょの すぐ したには おかない
+    for (const auto& p : mapDef(MapId::Town).props) {
+        if (p.kind != PropKind::Lantern) continue;
+        bool hit = p.x == 14 && p.y == 23;
+        for (const auto& n : mapDef(MapId::Town).npcs) hit = hit || (!n.wander && n.x == p.x && (n.y == p.y || n.y == p.y - 1));
+        if (hit) ctx.fail("lantern hides someone: " + std::to_string(p.x) + "," + std::to_string(p.y));
+    }
     if (!ctx.bootCart("やおよろず")) return;
     GameState g = shadeState({kZenosBit, kTowerBit, kDawnBit});
     auto go = [&](MapId m, int x, int y, Dir d, const char* shot) {

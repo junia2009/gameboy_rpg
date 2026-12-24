@@ -174,7 +174,7 @@ void addMusubi(std::vector<MapDef>& maps) {
     // ねっこむらの おまつりの かざり (むすぶ たびに ふえる)
     MapDef& t = maps[static_cast<size_t>(MapId::Town)];
     static constexpr struct { int x, y; ShowFn f; } lamps[] = {{11, 16, showCount<1>}, {14, 16, showCount<1>}, {11, 12, showCount<2>}, {14, 12, showCount<2>}, {14, 6, showCount<3>}, {11, 7, showCount<3>},
-                                                              {14, 9, showCount<4>}, {11, 9, showCount<4>}, {11, 21, showCount<6>}, {18, 20, showCount<6>}, {21, 20, showCount<7>}, {14, 23, showCount<8>}, {19, 23, showCount<8>}};
+                                                              {14, 9, showCount<4>}, {11, 9, showCount<4>}, {11, 21, showCount<6>}, {18, 20, showCount<6>}, {21, 20, showCount<7>}, {17, 23, showCount<8>}, {21, 23, showCount<8>}};
     for (const auto& l : lamps) t.props.push_back({l.x, l.y, PropKind::Lantern, readLantern, -1, l.f});
     t.props.push_back({15, 8, PropKind::Stall, readRiceStall, -1, showTied<0>});
     t.props.push_back({16, 8, PropKind::Hidden, readRiceStall, -1, showTied<0>});
