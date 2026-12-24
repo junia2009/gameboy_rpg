@@ -12,6 +12,7 @@ namespace uri::depart {
 struct Book {
     int nights = 0, coins = 0, best = 0, wins = 0, ending = 0, story = 0;
     uint32_t recipes = 0, foes = 0, combos = 0, shiny = 0, wishes = 0, chats = 0;
+    uint32_t lost = 0, back = 0, nightsTalk = 0;  // みつけた わすれもの・かえした わすれもの・みた よるの おしゃべり
     int fac[FacilityCount] = {};
     int count[FoeCount] = {}, star[FoeCount] = {}, heard[FoeCount] = {};  // heard = きいた おもいでの かず
 
@@ -40,18 +41,18 @@ struct Book {
         static constexpr int carts[] = {2, 3, 4, 6}, beds[] = {0, 8, 16, 26};
         Loadout l;
         l.cart = carts[fac[AtCart]], l.hp = beds[fac[AtBed]], l.perks = std::min(2, fac[AtTools]), l.pan = fac[AtTools] >= 3;
-        l.food = fac[AtKitchen], l.luck = fac[AtLantern], l.saved = kinds(), l.wishes = wishes;
+        l.food = fac[AtKitchen], l.luck = fac[AtLantern], l.saved = kinds(), l.wishes = wishes, l.lost = lost;
         return l;
     }
     std::string encode() const {
         std::ostringstream o;
-        o << 3;
+        o << 4;
         for (int v : {nights, coins, best, wins, ending, story}) o << ' ' << v;
         for (uint32_t v : {recipes, foes, combos, shiny}) o << ' ' << v;
         for (int v : fac) o << ' ' << v;
         for (int i = 0; i < FoeCount; ++i) o << ' ' << count[i] << ' ' << star[i];
         for (int v : heard) o << ' ' << v;
-        o << ' ' << wishes << ' ' << chats;
+        o << ' ' << wishes << ' ' << chats << ' ' << lost << ' ' << back << ' ' << nightsTalk;
         return o.str();
     }
     void decode(const std::string& s) {
@@ -67,12 +68,13 @@ struct Book {
             i >> b.nights >> b.coins >> b.best >> b.wins >> b.ending >> b.story >> b.recipes >> b.foes >> b.combos >> b.shiny;
             for (int& v : b.fac) i >> v, v = std::clamp(v, 0, 3);
             for (int k = 0; k < FoeCount; ++k) i >> b.count[k] >> b.star[k], b.star[k] = std::clamp(b.star[k], 0, 3);
-            if (version == 3) {
+            if (version >= 3) {
                 for (int k = 0; k < FoeCount; ++k) i >> b.heard[k], b.heard[k] = std::clamp(b.heard[k], 0, 3);
                 i >> b.wishes >> b.chats;
+                if (version >= 4) i >> b.lost >> b.back >> b.nightsTalk;
             }
         }
-        *this = !i.fail() && version >= 1 && version <= 3 ? b : Book{};
+        *this = !i.fail() && version >= 1 && version <= 4 ? b : Book{};
     }
 };
 

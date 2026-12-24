@@ -135,6 +135,29 @@ inline const Sprite& gran() {
     static const Sprite s = half({"......00", ".....0dd", "....0ddd", "....0333", "...03333", "...0dd22", "...0d202", "...0d2e2", "....0222", "...00011", "..011777", ".0110777", ".0220787", "..000777", "....0ddd", "....0000"});
     return s;
 }
+// まいごの かげ (10x12)
+inline const Sprite& kid() {
+    static const Sprite s = full({"...0000...", "..0ffff0..", ".0ffffff0.", ".0f1ff1f0.", ".0f0ff0f0.", ".0ffffff0.", "..0f33f0..", "...0000...", "..0eeee0..", ".0feeeef0.", "..0eeee0..", "..00..00.."});
+    return s;
+}
+// わすれものを とりに くる おきゃくさん (かみと ふくの いろちがい)
+inline const Sprite& person(int look) {
+    static const std::vector<Sprite> v = [] {
+        const Rows crop = {"....0000", "..00dddd", ".0dddddd", ".0dddddd", ".0dd2222", ".0d22222", ".0222022", ".0222022", "..02e222", "...02223", "....0222", "..009991", ".0999991", ".0220999", "..00aaaa", "...0aa00"};
+        const Rows lank = {"....0000", "..00dddd", ".0dddddd", ".0dddddd", ".0dd2222", ".0dd2222", ".0dd2022", ".0dd2022", ".0dde222", ".0dd2223", ".0dd0222", "..009999", ".0999199", ".0220999", "..009999", "...02200"};
+        struct Dress { bool lank; Color hair, cloth, leg; };
+        static constexpr Dress d[] = {{true, hex(0x8a5030), hex(0xf8f0e0), hex(0xe07050)}, {false, hex(0x2c2838), hex(0x68b058), hex(0x6c5040)}, {false, hex(0xa8a8b0), hex(0xe8f0f8), hex(0x506080)},
+                                      {true, hex(0x403040), hex(0x9060b0), hex(0x403058)}, {true, hex(0xc07840), hex(0xf8b0c8), hex(0x5890d0)}, {true, hex(0xd8d8e0), hex(0xe890a8), hex(0x805070)}, {false, hex(0xe0e0e8), hex(0x708858), hex(0x504838)}};
+        std::vector<Sprite> o;
+        for (auto& q : d) {
+            Sprite s = half(q.lank ? lank : crop);
+            for (Color& c : s.px) c = c == kPal[13] ? q.hair : c == kPal[9] ? q.cloth : c == kPal[10] ? q.leg : c;
+            o.push_back(s);
+        }
+        return o;
+    }();
+    return v[static_cast<size_t>(look)];
+}
 inline const Sprite& bossArt() {
     static const Sprite s = half({
         "...............0", "..............06", ".............066", "...........00d6", ".........00dddd", "......000dddddd",

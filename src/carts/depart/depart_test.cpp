@@ -18,7 +18,7 @@ Game bare(int floor = 1) {
     g.start(7);
     g.enterFloor(floor);
     g.foes.clear(), g.drops.clear(), g.danger.clear();
-    g.shopX = g.shopY = g.saleRoom = -1;
+    g.shopX = g.shopY = g.saleRoom = -1, g.event = Calm, g.kid = 0;
     g.tile.fill(Wall), g.room.fill(kHall);
     g.rooms = {{5, 5, 20, 20}, {28, 28, 5, 5}};
     for (size_t k = 0; k < g.rooms.size(); ++k)
@@ -99,8 +99,26 @@ void rules(test::Context& ctx) {
     }
     for (auto& c : chats) for (auto& s : c) lines(s.text, 21, 4);
     for (auto& c : corners) fits(c.name, 12);
+    for (auto& l : losts) {
+        fits(l.name, 14), lines(l.note, 26, 2), fits(l.owner, 9);
+        for (auto* part : {&l.find, &l.back})
+            for (auto& s : *part) if (s.text) lines(s.text, s.who == Narrator ? 26 : 21, 4);
+        check(l.find[0].text && l.find[0].who == Narrator && l.back[0].text, "lost item has both scenes");
+    }
+    for (auto& e : evenings) for (auto& s : e.say) if (s.text) {
+        lines(s.text, s.who == Narrator ? 26 : 21, 4);
+        check(s.who == Narrator || s.who == e.a || s.who == e.b || s.who == e.c, "only the people on stage talk");
+    }
+    for (auto& h : hello) for (auto& s : h) if (s.text) lines(s.text, 21, 4);
+    for (auto& d : roof) lines(d.say, 21, 4), lines(d.reply, 21, 4);
+    for (auto& v : voices) for (auto* s : v) fits(s, 14);
+    for (auto* const* set : {newsLater, newsDream}) for (int f = 1; f <= kRoof; ++f) lines(set[f], 26, 4);
+    for (auto* s : eventNews) lines(s, 26, 4);
+    for (auto* s : letter) lines(s, 25, 9);
+    for (auto* s : strayMemos) fits(s, 28);
 
     // フロア: かいだんは 1つ、しかけを ふまずに たどりつける
+    int events[EventCount] = {};
     for (int f = 1; f < kRoof; ++f)
         for (uint32_t seed = 1; seed <= 150; ++seed) {
             Game g;
@@ -114,7 +132,7 @@ void rules(test::Context& ctx) {
                     const int a = q[i].first + DX[d], b = q[i].second + DY[d];
                     shop = shop || (a == g.shopX && b == g.shopY);
                     const Tile t = g.at(a, b);
-                    if ((t != Floor && t != Stairs && t != Spot) || !g.open(a, b) || !seen.insert({a, b}).second) continue;
+                    if ((t != Floor && t != Stairs && t != Spot && t != Left) || !g.open(a, b) || !seen.insert({a, b}).second) continue;
                     stairs = stairs || t == Stairs;
                     q.push_back({a, b});
                 }
@@ -130,6 +148,10 @@ void rules(test::Context& ctx) {
             }
             for (auto& q : g.rooms) staff += q.corner == StaffRoom;
             for (auto k : g.tile) spots += k == Spot;
+            int left = 0;
+            for (int i = 0; i < kMap * kMap; ++i) if (g.tile[static_cast<size_t>(i)] == Left) ++left, check(seen.count({i % kMap, i / kMap}), "lost item unreachable");
+            check(left == 1, "one lost item"), ++events[g.event];
+            if (g.kid) check(g.kid == 1 && g.event == Stray && seen.count({g.kidX, g.kidY}), "stray child reachable");
             check(staff == 1 && spots == 1, "one staff room and one attraction");
             for (auto& d : g.drops) {
                 bool ok = d.item.kind == Coin;
@@ -138,6 +160,7 @@ void rules(test::Context& ctx) {
                 check(ok || d.item.kind == Anpan || d.item.kind == Coffee || d.item.kind == Battery, "goods on a wrong floor");
             }
         }
+    for (int n : events) check(n > 60, "every event happens");
     for (int k = 0; k < kNeeded; ++k) check(homeFloor(k) > 0, "everyone lives somewhere");
 
     {  // おなじ たねなら、とちゅうの こうどうが ちがっても おなじ フロア (きょうの デパート)
@@ -288,6 +311,10 @@ void rules(test::Context& ctx) {
         check(c.encode() == b.encode() && c.count[Tv] == 1 && c.star[Tv] == 3 && c.missing() == kNeeded - 1, "book round trip");
         c.decode("1 7 2 0 900 12 0 0 5 77");
         check(c.recipes == 5 && c.nights == 0, "old book keeps recipes");
+        std::string old = b.encode();  // ひとつ まえの ばんは わすれものの 3つの かずが ない
+        for (int i = 0; i < 3; ++i) old.resize(old.rfind(' '));
+        old[0] = '3', c = Book{}, c.decode(old);
+        check(c.encode() == b.encode(), "previous book carries over");
         c.decode("junk");
         check(c.best == 0, "broken book");
     }
@@ -361,6 +388,25 @@ void rules(test::Context& ctx) {
         g.party.clear(), g.move(3);
         check(g.hp >= 300 && g.at(13, 12) == Floor, "tasting corner");
     }
+    {  // わすれもの・まいご・ていでん
+        Game g = bare(3);
+        g.tile[Game::id(13, 12)] = Left, g.lost = 0;
+        g.move(3);
+        check(g.found == 3 && g.lost == 4 && g.at(13, 12) == Floor, "lost item found");
+        g.kid = 1, g.kidX = 14, g.kidY = 12, g.move(3);
+        check(g.kid == 2 && !g.found, "hand in hand");
+        g.rooms[0].corner = StaffRoom, g.hp = 10, g.move(3);
+        check(g.kid == 3 && g.hp == g.maxHp && g.coins > 0, "child gets home");
+        put(g, Robot, 20, 12);
+        check(g.visible(20, 12), "lights on");
+        g.event = Blackout;
+        check(!g.visible(20, 12) && g.visible(g.x + 1, g.y), "blackout");
+        Loadout l;
+        l.lost = 0x1FF;
+        Game h;
+        h.start(5, l);
+        for (auto k : h.tile) check(k != Left, "found items stay found");
+    }
     {  // ひじょうぐち と くらい みち
         Game g = bare(2);
         check(g.gate(), "gate on 2F");
@@ -416,7 +462,7 @@ void run(test::Context& ctx) {
         g.tile[Game::id(g.x, g.y)] = Stairs;
         open(g, "11_stairs", {{kA, 2, 30, "12_gate"}, {kDown, 2, 4, nullptr}, {kDown, 2, 4, "13_dark"}, {kUp, 2, 4, nullptr}, {kUp, 2, 4, nullptr}, {kA, 2, 60, "14_parade"}});
         for (int i = 0; i < 4; ++i) ctx.play({{kA, 2, 30, i == 2 ? "15_shiny" : nullptr}});
-        ctx.play({{0, 0, 5, "16_summary"}, {kA, 2, 120, "17_story"}, {kStart, 2, 60, "18_home"}});
+        ctx.play({{0, 0, 5, "16_summary"}, {kA, 2, 120, "17_story"}, {kStart, 2, 80, "18_evening"}, {kStart, 2, 30, "18_home"}});
         if (bookNow().rescued() != 4 || bookNow().coins < 500 || !(bookNow().shiny >> Fan & 1) || bookNow().story != 1) ctx.fail("rescue not recorded");
         if (!ctx.storage["depart.run"].empty()) ctx.fail("run should end after going home");
         ctx.play({{kLeft, 40, 4, nullptr}, {kUp, 10, 4, nullptr}, {kA, 2, 10, "19_works"}, {kDown, 2, 4, nullptr}, {kA, 2, 10, nullptr}, {kB, 2, 10, nullptr}});
@@ -439,6 +485,44 @@ void run(test::Context& ctx) {
         ally(h, Melon), ally(h, Vacuum);
         open(h, "1f_chat", {{0, 0, 60, "1f_chat"}, {kStart, 2, 4, nullptr}}, 0);
         if (!(bookNow().chats >> 1 & 1)) ctx.fail("chat not recorded");
+    }
+    for (int f : {5, 9}) {  // わすれもの
+        Game g = bare(f);
+        g.known.fill(1), g.lost = 0;
+        if (f == 5) ally(g, Mannequin);
+        g.tile[Game::id(14, 12)] = Left;
+        const std::string n = "80_lost" + std::to_string(f);
+        open(g, n, {{kRight, 2, 20, nullptr}, {kRight, 2, 90, (n + "a").c_str()}, {kA, 2, 4, nullptr}, {kA, 2, 100, (n + "b").c_str()}, {kStart, 2, 4, nullptr}});
+        if (!(bookNow().lost >> (f - 1) & 1)) ctx.fail("lost item not recorded");
+    }
+    {  // まいごと ていでん
+        Game g = bare(4);
+        g.known.fill(1), g.event = Stray, g.kid = 1, g.kidX = 14, g.kidY = 12;
+        ally(g, Bear);
+        open(g, "81_stray", {{kRight, 2, 20, nullptr}, {kRight, 2, 20, nullptr}, {kRight, 2, 20, "82_hand"}});
+        g.event = Blackout, g.kid = 0;
+        open(g, "83_blackout");
+    }
+    {  // ひとこと
+        Game g = bare(3);
+        g.maxHp = 500, g.hp = 155;
+        ally(g, Armor);
+        put(g, Robot, 13, 12), put(g, Robot, 11, 12), put(g, Robot, 12, 13);
+        open(g, "86_voice", {{kL, 2, 40, "86_voice1"}, {kL, 2, 40, "86_voice2"}});
+    }
+    {  // おくじょうの もんどうと よまわりさんの おねがい
+        Book b = bookNow();
+        b.count[Guard] = b.star[Guard] = b.heard[Guard] = 1;
+        ctx.storage["depart.book"] = b.encode();
+        Game g;
+        g.start(9, kit()), g.pending = 0;
+        g.party.clear(), ally(g, Guard);
+        g.enterFloor(9);
+        g.foes.clear(), g.tile[Game::id(g.x, g.y)] = Stairs;
+        open(g, "84_before_roof", {{kA, 2, 30, nullptr}});
+        ctx.play({{0, 0, 40, "84_gate"}, {kDown, 2, 4, nullptr}, {kA, 2, 80, "84_news"}});
+        for (int i = 0; i < 24; ++i) ctx.play({{kA, 2, 25, i % 4 == 0 ? ("85_roof" + std::to_string(i)).c_str() : nullptr}});
+        if (!(bookNow().wishes >> Guard & 1)) ctx.fail("the watchman should meet the clock");
     }
     for (int f = 1; f < kRoof; ++f) {  // うりばの ようす
         Game g;
@@ -538,6 +622,19 @@ void run(test::Context& ctx) {
         open(w, "52_boss", {{kRight, 2, 200, nullptr}, {kA, 2, 30, nullptr}, {kA, 2, 80, nullptr}});
         for (int i = 0; i < 9; ++i) ctx.play({{0, 0, 330, i == 1 ? "53_end" : i == 4 ? "54_end" : nullptr}, {kA, 2, 6, nullptr}});
         ctx.play({{0, 0, 60, "55_home_full"}});
+        {  // よるの おしゃべり → わすれものの もちぬしが くる → さいごの おはなし
+            for (int i = 0; i < 12; ++i) ctx.play({{kA, 2, 8, nullptr}});
+            Book e = bookNow();
+            e.lost = 0x1FF, e.back = 0;
+            for (int i = 0; i < 10; ++i) {
+                ctx.storage["depart.book"] = e.encode(), ctx.storage["depart.run"] = "";
+                ctx.console.setPower(false), ctx.bootCart("よふかしデパート");
+                ctx.play({{kA, 2, 90, i < 9 ? ("90_owner" + std::to_string(i)).c_str() : nullptr}});
+                if (i < 9) ctx.play({{kStart, 2, 60, i == 8 ? "91_last_tale" : nullptr}});
+                e = bookNow();
+            }
+            if (e.back != 0x1FF || e.story != 10) ctx.fail("owners should all come");
+        }
         if (!bookNow().ending || !bookNow().count[Boss]) ctx.fail("ending not recorded");
         ctx.play({{kRight, 60, 4, nullptr}, {kUp, 20, 4, nullptr}, {kA, 2, 10, "56_album"}, {kR, 2, 10, "57_combos"}, {kR, 2, 10, "58_recipes"}, {kR, 2, 10, "58_floors"}, {kB, 2, 10, nullptr}, {kUp, 20, 4, nullptr}, {kA, 2, 10, "59_ready"}, {kA, 2, 4, nullptr}, {kRight, 2, 4, nullptr}, {kA, 2, 4, nullptr}, {kRight, 2, 4, "5a_ready"}, {kB, 2, 4, nullptr}, {kB, 2, 80, "5b_title"}, {kDown, 2, 4, nullptr}, {kA, 2, 10, "5c_help"}, {kA, 2, 10, "5d_help"}, {kA, 2, 10, "5e_help"}, {kB, 2, 10, nullptr}, {kUp, 2, 4, nullptr}, {kA, 2, 60, nullptr}, {kDown, 25, 4, nullptr}, {kA, 2, 10, "5f_talk"}, {0, 0, 1, nullptr}});
     }

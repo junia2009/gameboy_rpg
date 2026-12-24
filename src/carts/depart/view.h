@@ -131,6 +131,33 @@ inline void attraction(Screen& s, int zone, int x, int y, int t) {
     if (t % 40 < 28) s.text(x + 4, y - 14 - t / 10 % 2, "◆", gold, ink);
 }
 
+// わすれもの: ふだの ついた ちいさな つつみ
+inline void keepsake(Screen& s, int x, int y, int t) {
+    s.blendRect(x + 2, y + 12, 12, 3, ink, 6);
+    s.fillRect(x + 3, y + 5, 10, 8, hex(0xf0dcb0)), s.rect(x + 2, y + 4, 12, 10, ink);
+    s.vline(x + 7, y + 5, 8, red), s.hline(x + 3, y + 8, 10, red);
+    s.fillRect(x + 10, y + 2, 5, 4, paper), s.rect(x + 9, y + 1, 7, 6, ink);
+    for (int i = 0; i < 3; ++i) {
+        const int k = (t / 4 + i * 9) % 27;
+        if (k < 14) s.fillRect(x + 1 + i * 6, y + 6 - k / 2, 1, 1 + k % 3, gold);
+    }
+}
+// うりばごとの かべの かざり
+inline void wallDecor(Screen& s, int zone, int x, int y, int t, unsigned h) {
+    if (zone == 0) {  // ちょうちん
+        s.vline(x + 7, y + 4, 2, ink), s.roundRect(x + 4, y + 5, 8, 7, h % 2 ? red : hex(0xf8f0e0), ink), s.hline(x + 5, y + 8, 6, h % 2 ? gold : red);
+    } else if (zone == 1) {  // さんかくの はた
+        for (int i = 0; i < 4; ++i) for (int j = 0; j < 3; ++j) s.hline(x + i * 4 + j / 2, y + 5 + j, 3 - j, (static_cast<unsigned>(i) + h) % 3 == 0 ? red : (static_cast<unsigned>(i) + h) % 3 == 1 ? gold : hex(0x58b0f0));
+    } else if (zone == 2) {  // がくの なかの ファッションが
+        s.fillRect(x + 4, y + 4, 9, 8, gold), s.fillRect(x + 5, y + 5, 7, 6, hex(0xfff0f4)), s.fillRect(x + 8, y + 5, 2, 2, hex(0x503040)), s.fillRect(x + 7, y + 7, 4, 4, h % 2 ? hex(0xe85888) : hex(0x6878d8));
+    } else if (zone == 3) {  // ネオン
+        const Color c = (t / 20 + static_cast<int>(h)) % 5 ? hex(0x60f0e0) : hex(0x306870);
+        s.rect(x + 2, y + 5, 12, 6, c), s.hline(x + 5, y + 8, 6, hex(0xff70c0));
+    } else {  // ふるい しゃしん
+        s.fillRect(x + 2, y + 4, 5, 6, hex(0x5c3828)), s.fillRect(x + 3, y + 5, 3, 4, hex(0xe8dcc0)), s.fillRect(x + 9, y + 5, 5, 6, hex(0x5c3828)), s.fillRect(x + 10, y + 6, 3, 4, hex(0xc8b088));
+    }
+}
+
 inline void drawTile(Screen& s, const Game& g, int mx, int my, int x, int y, int t) {
     const Theme& th = theme(g.floor);
     const Tile k = g.at(mx, my);
@@ -154,6 +181,7 @@ inline void drawTile(Screen& s, const Game& g, int mx, int my, int x, int y, int
         if (const int c = cornerAt(g, mx, my + 1); c >= 0) {
             s.fillRect(x, y + 1, 16, 4, accent(c)), s.hline(x, y + 4, 16, mix(accent(c), ink, 6));
             if (mx % 3 == 1) s.fillRect(x + 3, y + 2, 10, 1, paper);
+            if (mx % 3 == 0 && g.floor < kRoof) wallDecor(s, zoneOf(g.floor), x, y, t, grain(mx, my));
         } else if (grain(mx, my) % 7 == 0) {  // ポスター
             s.fillRect(x + 4, y + 3, 8, 7, paper);
             s.fillRect(x + 5, y + 4, 6, 3, grain(my, mx) % 2 ? th.g1 : th.g2);
@@ -220,6 +248,7 @@ inline void drawTile(Screen& s, const Game& g, int mx, int my, int x, int y, int
             break;
         }
         case Spot: attraction(s, zoneOf(g.floor), x, y, t); break;
+        case Left: keepsake(s, x, y, t); break;
         case Fit:
             s.fillRect(x, y - 2, 16, 18, hex(0x603c70));
             for (int i = 0; i < 16; i += 2) s.vline(x + i, y + 2, 12, i % 4 ? hex(0xe05878) : hex(0xb03860));
@@ -255,7 +284,7 @@ inline void minimap(Screen& s, const Game& g, int ox, int oy, int z, int t, bool
             const Tile k = g.at(a, b);
             if (k == Wall) continue;
             const int cn = cornerAt(g, a, b);
-            const Color c = k == Stairs ? gold : k == Shelf ? hex(0x685878) : k == Spot ? hex(0xff88b0) : g.roomAt(a, b) == kHall ? hex(0x7088c0) : cn >= 0 ? mix(accent(cn), paper, 5) : hex(0xa8c0f0);
+            const Color c = k == Stairs ? gold : k == Shelf ? hex(0x685878) : k == Spot ? hex(0xff88b0) : k == Left ? paper : g.roomAt(a, b) == kHall ? hex(0x7088c0) : cn >= 0 ? mix(accent(cn), paper, 5) : hex(0xa8c0f0);
             if (big || k == Stairs) s.fillRect(ox + a * z, oy + b * z, z, z, c);
             else s.blendRect(ox + a * z, oy + b * z, z, z, c, 9);
         }
@@ -271,7 +300,7 @@ inline void minimap(Screen& s, const Game& g, int ox, int oy, int z, int t, bool
 }
 
 // あしもとの まるい ひかり。はなれるほど よるの いろに する
-inline void lighting(Screen& s, bool roof) {
+inline void lighting(Screen& s, bool roof, bool blackout = false) {
     static constexpr int bayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
     static const std::vector<uint8_t> level = [] {
         std::vector<uint8_t> v(static_cast<size_t>(kScreenW * kViewH));
@@ -287,7 +316,7 @@ inline void lighting(Screen& s, bool roof) {
     for (int y = 0; y < kViewH; ++y)
         for (int x = 0; x < kScreenW; ++x) {
             const int k = level[static_cast<size_t>(y * kScreenW + x)];
-            if (k) s.pset(x, y + kTop, mix(s.get(x, y + kTop), night, roof ? k / 2 : k));
+            if (k) s.pset(x, y + kTop, mix(s.get(x, y + kTop), night, roof ? k / 2 : blackout ? std::min(15, k * 2 + 2) : k));
         }
 }
 
@@ -318,6 +347,7 @@ inline void hud(Screen& s, const Game& g, int t) {
 }
 
 // p256 = うごきの すすみぐあい (0〜256)、since = こうどうしてからの フレーム
+inline bool walkBob(int t) { return t / 6 % 2; }
 inline void field(Screen& s, const Game& g, const std::vector<Live>& live, int t, int p256, int since) {
     auto slide = [&](int from, int to) { return from * 16 + (to - from) * 16 * p256 / 256; };
     int shake = 0;
@@ -351,6 +381,11 @@ inline void field(Screen& s, const Game& g, const std::vector<Live>& live, int t
                 if (!g.open(a, b)) break;
                 s.blendRect(a * 16 - camX + 2, b * 16 - camY + 2, 12, 12, gold, t % 16 < 8 ? 8 : 4);
             }
+    if (g.kid == 1 && g.visible(g.kidX, g.kidY)) {
+        const int x = g.kidX * 16 - camX, y = g.kidY * 16 - camY;
+        s.blendRect(x + 3, y + 13, 10, 3, hex(0x8040e0), 9), s.blit(art::kid(), x + 3, y + 3 - t / 16 % 2);
+        s.text(x + 5, y - 7 - t / 12 % 2, "？", gold, ink);
+    }
     for (auto& d : g.drops) {
         if (!g.known[Game::id(d.x, d.y)]) continue;
         const int x = d.x * 16 - camX, y = d.y * 16 - camY;
@@ -399,6 +434,10 @@ inline void field(Screen& s, const Game& g, const std::vector<Live>& live, int t
             int x = slide(g.ox, g.x) - camX, y = slide(g.oy, g.y) - camY - 3;
             bump(g.lunge, 0, x, y);
             shadow(x, y + 3, 10);
+            if (g.kid == 2 && g.phase == Phase::Play) {  // てを つないだ まいごの かげ
+                const int kx = x + (g.face == 2 ? 10 : -7), ky = y + 6 - (walkBob(t) ? 1 : 0);
+                s.blit(art::kid(), kx, ky);
+            }
             const int pose = g.face == 0 ? 0 : g.face == 1 ? 1 : 2;
             const bool walk = p256 < 256 && (g.ox != g.x || g.oy != g.y);
             if (g.phase == Phase::Dead) {
@@ -464,7 +503,7 @@ inline void field(Screen& s, const Game& g, const std::vector<Live>& live, int t
         }
         if (f.loot.kind != None && f.kind == Hanger) s.blit(art::icon(f.loot.kind), x + 2, y - 12);
     }
-    lighting(s, g.floor >= kRoof);
+    lighting(s, g.floor >= kRoof, g.event == Blackout);
     if (g.sleepy >= 700) {  // まぶたが おりてくる
         const int h = (g.sleepy - 700) * 30 / 300 + (t / 20 % 6 < 1 ? 5 : 0);
         s.blendRect(0, kTop, 240, h, night, 11), s.blendRect(0, kTop + kViewH - h, 240, h, night, 11);

@@ -32,6 +32,7 @@ bool Game::visible(int px, int py) const {
     if (std::abs(px - x) <= 1 && std::abs(py - y) <= 1) return true;
     const int r = roomAt(x, y);
     if (r == kHall) return false;
+    if (event == Blackout && std::abs(px - x) + std::abs(py - y) > 3) return false;  // ていでん: てもとしか みえない
     const Room& q = rooms[static_cast<size_t>(r)];
     return px >= q.x - 1 && py >= q.y - 1 && px <= q.x + q.w && py <= q.y + q.h;
 }
@@ -259,6 +260,7 @@ void Game::enterFloor(int f) {
     for (auto& a : party) a.x = a.y = -1;
     foes.clear(), born_.clear(), drops.clear(), danger.clear(), stock.clear(), fx.clear();
     shopX = shopY = saleRoom = -1;
+    event = Calm, kid = 0, kidX = kidY = -1, found = 0;
     known.fill(0);
     rng.s = static_cast<uint32_t>(seed) * 2654435761u + static_cast<uint32_t>(floor) * 2246822519u;
     if (!rng.s) rng.s = 1;
@@ -380,6 +382,22 @@ void Game::enterFloor(int f) {
                     if (it.kind != Anpan && it.kind != Coffee) stock.push_back(it);
                 }
             }
+            // わすれものと かんない ほうそうの できごと
+            auto quiet = [&] {  // はじまり・ばいてん・きゅうけいしつ いがいの ゆか
+                for (int i = 0; i < 60; ++i)
+                    if (randomSpot(a, b, start) && roomAt(a, b) != shopRoom && roomAt(a, b) != staff && roomAt(a, b) != saleRoom && !dropAt(a, b) && seen[id(a, b)]) return true;
+                return false;
+            };
+            if (!(lost >> (floor - 1) & 1) && quiet()) tile[id(a, b)] = Left;
+            if (saleRoom >= 0) event = Sale;
+            else if (floor > 1 && rng.pct(22)) event = Blackout;
+            else if ((floor > 1 || saved) && rng.pct(35) && quiet()) event = Stray, kid = 1, kidX = a, kidY = b;
+            if (event == Blackout) {  // くらい ぶん ねている こも おとしものも おおい
+                for (auto& f : foes)
+                    if (f.kind != Jack && rng.pct(60)) f.how = Sleep, f.stun = 999;
+                for (int i = 0; i < 3; ++i)
+                    if (quiet()) drops.push_back({a, b, i ? goodsOf(rooms[static_cast<size_t>(roomAt(a, b))].corner) : Item{Coin, 30 + floor * 10}});
+            }
             break;
         }
     }
@@ -407,7 +425,7 @@ void Game::start(uint32_t runSeed, const Loadout& kit) {
     if (kit.food >= 2) bag.push_back({Morning, 0});
     if (kit.food >= 3) bag.push_back({Stirfry, 0});
     party = kit.guests;
-    wishes = static_cast<int>(kit.wishes);
+    wishes = static_cast<int>(kit.wishes), lost = static_cast<int>(kit.lost);
     for (auto& a : party) a.guest = 1, a.hp = allyMax(a), a.charge = talents[a.kind].turns / 2;
     enterFloor(1);
     if (kit.perks) pending = kit.perks, rollOffer();
@@ -1018,7 +1036,7 @@ void Game::arrive() {
 }
 bool Game::move(int dir) {
     begin();
-    atShop = false;
+    atShop = false, found = 0;
     face = dir;
     const int nx = x + DX[dir], ny = y + DY[dir];
     if (nx == shopX && ny == shopY) {
@@ -1058,6 +1076,24 @@ bool Game::move(int dir) {
     }
     arrive();
     if (at(x, y) == Spot) enjoy();
+    if (at(x, y) == Left) {
+        tile[id(x, y)] = Floor, found = floor, lost |= 1 << (floor - 1);
+        say("わすれものを みつけた: " + std::string(losts[floor - 1].name));
+        sound(Snd::Level, 4);
+    }
+    if (kid == 1 && x == kidX && y == kidY) {
+        kid = 2, say("まいごと てを つないだ。きゅうけいしつへ!");
+        sound(Snd::Join, 4), effect(Fx::Heart, x, y, 4);
+    }
+    if (const int r = roomAt(x, y); kid == 2 && r != kHall && rooms[static_cast<size_t>(r)].corner == StaffRoom) {
+        kid = 3, coins += 60 + floor * 15;
+        say(strayMemos[rng(kStrayMemos)]);
+        say("おれいに コイン " + std::to_string(60 + floor * 15) + "と げんきを もらった");
+        sound(Snd::StarUp, 4), effect(Fx::White, x, y, 6);
+        hp = maxHp, sleepy = std::max(0, sleepy - 200);
+        for (size_t i = 0; i < party.size(); ++i)
+            if (active(i)) party[i].hp = allyMax(party[i]), party[i].charge = talents[party[i].kind].turns;
+    }
     if (saleRoom >= 0 && roomAt(x, y) == saleRoom && before != saleRoom) {
         bool napping = false;
         for (auto& f : foes) napping = napping || (f.how == Sleep && f.stun >= 900 && roomAt(f.x, f.y) == saleRoom);
@@ -1364,7 +1400,7 @@ template <class A> void item(A& a, Item& it) {
 template <class A> void Game::archive(A& a) {
     int dice = static_cast<int>(rng.s), ph = static_cast<int>(phase);
     int bf = static_cast<int>(bookFoes), br = static_cast<int>(bookRecipes), bc = static_cast<int>(bookCombos);
-    for (int* v : {&dice, &seed, &level, &floor, &turns, &floorTurns, &coins, &kills, &dark, &cart, &luck, &saved, &giant, &gutsUsed, &wishes, &x, &y, &face, &hp, &maxHp, &exp, &might,
+    for (int* v : {&dice, &seed, &level, &floor, &turns, &floorTurns, &coins, &kills, &dark, &cart, &luck, &saved, &giant, &gutsUsed, &wishes, &lost, &event, &kid, &kidX, &kidY, &x, &y, &face, &hp, &maxHp, &exp, &might,
                    &sleepy, &held, &hidden, &regen, &hand, &body, &pending, &ph, &shopX, &shopY, &saleRoom, &bf, &br, &bc})
         a.num(*v);
     rng.s = static_cast<uint32_t>(dice), phase = static_cast<Phase>(ph);
@@ -1396,18 +1432,18 @@ template <class A> void Game::archive(A& a) {
             std::fill_n(m->begin() + static_cast<long>(i), n, static_cast<uint8_t>(v));
             i += static_cast<size_t>(n);
         }
-    int mark = 20263;
+    int mark = 20264;
     a.num(mark);
-    if (mark != 20263) level = -1;
+    if (mark != 20264) level = -1;
 }
 std::string Game::encode() const {
     Game copy = *this;
     Writer w;
     copy.archive(w);
-    return "3 " + w.o.str();
+    return "4 " + w.o.str();
 }
 bool Game::decode(const std::string& text) {
-    if (text.compare(0, 2, "3 ") != 0) return false;
+    if (text.compare(0, 2, "4 ") != 0) return false;
     Game g;
     Reader r{std::istringstream(text.substr(2))};
     g.archive(r);
@@ -1420,7 +1456,7 @@ bool Game::decode(const std::string& text) {
     for (int p : g.offer) ok = ok && p >= 0 && p < PerkCount;
     for (int i = 0; i < kMap * kMap; ++i) {
         const auto k = static_cast<size_t>(i);
-        ok = ok && g.tile[k] <= Spot && (g.room[k] == kHall || g.room[k] < g.rooms.size());
+        ok = ok && g.tile[k] <= Left && (g.room[k] == kHall || g.room[k] < g.rooms.size());
     }
     if (!ok) return false;
     g.ox = g.x, g.oy = g.y;

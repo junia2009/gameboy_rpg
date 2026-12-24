@@ -12,7 +12,18 @@ public:
     enum Spot { None, Door, Counter, Shelves, Friend };
     int who = -1;  // はなしている こ
 
+    // よるの おしゃべり: でる こを きみの まえに ならべる
+    void stage(const std::vector<int>& who, int look = -1) {
+        guest_ = look;
+        int n = 0;
+        for (auto& p : pals_)
+            if (std::find(who.begin(), who.end(), p.kind) != who.end()) p.x = 84 + n++ * 28, p.y = 118, p.wait = 400;
+            else if (p.x > 66 && p.x < 168 && p.y > 92 && p.y < 150) p.y = 160 + p.y % 40;
+        x_ = 112, y_ = look >= 0 ? 90 : 88, face_ = 0;
+    }
+    void leave() { guest_ = -1; }
     void enter(const Book& b, uint32_t seed) {
+        guest_ = -1;
         rng_.s = seed | 1u;
         for (int i = 0; i < 6; ++i) rng_.next();
         pals_.clear();
@@ -110,6 +121,9 @@ public:
             else s.blit(art::pal(p->kind, b.shiny >> p->kind & 1), p->x, p->y - hop);
         }
         if (!drawn) me();
+        if (guest_ >= 0) s.blendRect(143, 90, 12, 3, ink, 6), s.blit(art::person(guest_), 141, 76);  // とびらから きた おきゃくさん
+        for (int i = 0; i < kLost; ++i)  // もちぬしを まつ わすれもの → かえった しるし
+            if (b.lost >> i & 1) s.fillRect(14 + i * 5, 50, 4, 5, b.back >> i & 1 ? gold : paper), s.pset(15 + i * 5, 51, red);
         if (joy < 12 && !b.ending) s.blendRect(0, 0, 240, 236, night, (12 - joy) / 2);
         const Spot n = near();
         if (guide && n != None) {
@@ -137,6 +151,7 @@ private:
     std::vector<Pal> pals_;
     mutable int near_ = -1;
     Rng rng_;
+    int guest_ = -1;
     int x_ = 112, y_ = 90, face_ = 0, t_ = 0;
     bool moving_ = false;
 };

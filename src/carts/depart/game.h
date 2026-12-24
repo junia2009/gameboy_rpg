@@ -8,11 +8,12 @@
 
 #include "cast.h"
 #include "data.h"
+#include "life.h"
 
 namespace uri::depart {
 
 constexpr int kMap = 36;
-enum Tile : uint8_t { Wall, Floor, Shelf, Stairs, Wet, BeltD, BeltU, BeltL, BeltR, Fit, Shock, Spot };  // Spot = うりばの めいぶつ (1かいだけ つかえる)
+enum Tile : uint8_t { Wall, Floor, Shelf, Stairs, Wet, BeltD, BeltU, BeltL, BeltR, Fit, Shock, Spot, Left };  // Spot = うりばの めいぶつ (1かいだけ つかえる) / Left = わすれもの
 // むき: 0=した 1=うえ 2=ひだり 3=みぎ
 inline constexpr int DX[4] = {0, 0, -1, 1};
 inline constexpr int DY[4] = {1, -1, 0, 0};
@@ -58,6 +59,7 @@ struct Loadout {
     int cart = 2, hp = 0, perks = 0, pan = 0, food = 0, luck = 0;
     std::vector<Ally> guests;
     uint32_t saved = 0;  // もう おみせに いる しゅるい
+    uint32_t lost = 0;    // もう みつけた わすれもの
     uint32_t wishes = 0;  // おねがいを かなえた しゅるい
 };
 struct Danger { int x = 0, y = 0, fuse = 0, power = 0; };
@@ -79,7 +81,8 @@ public:
     // --- じょうたい ---------------------------------------------------
     Rng rng;
     int level = 0, floor = 1, turns = 0, floorTurns = 0, coins = 0, kills = 0;  // level: 0 から
-    int dark = 0, seed = 1, cart = 2, luck = 0, saved = 0, giant = 0, gutsUsed = 0, wishes = 0;  // seed: かいごとの かたちは これと かいの かずだけで きまる
+    int dark = 0, seed = 1, cart = 2, luck = 0, saved = 0, giant = 0, gutsUsed = 0, wishes = 0, lost = 0;  // seed: かいごとの かたちは これと かいの かずだけで きまる
+    int event = 0, kid = 0, kidX = -1, kidY = -1;  // event = EventAt / kid: まいご 0=いない 1=まっている 2=てを つないでいる 3=かえった
     int x = 0, y = 0, face = 0, hp = 30, maxHp = 30, exp = 0, might = 0;
     int sleepy = 0;  // 0..1000
     int held = 0, hidden = 0, regen = 0, hand = -1, body = -1;  // hand, body = bag の ばんごう
@@ -109,6 +112,7 @@ public:
     int ox = 0, oy = 0, lunge = -1;  // うごく まえの ばしょ
     int clock = 0;                   // この ターンの えんしゅつの ながさ
     bool atShop = false;             // ばいてんに はなしかけた
+    int found = 0;                   // わすれものを みつけた かい (がめんが おはなしを だす)
 
     // --- そうさ (true = ターンが すすんだ) ----------------------------
     void start(uint32_t seed, const Loadout& kit = {});
