@@ -152,9 +152,14 @@ public:
                 openTalk({"おばば「おや、だいじょうぶかい？\nちびがみは やすませておいたよ。」",
                           "おばば「むりは しないように\nするんだよ。」"});
                 break;
+            case FieldEvent::LegendsBack:
+                openTalk({"とおくで ふしぎな こえが した…", "たおした でんせつの ちびがみが\nもとの ばしょに もどってきた！"});
+                break;
+            case FieldEvent::TowerWonLegends:
             case FieldEvent::TowerWon: {
                 const int f = g_.towerFloor;
                 Lines l = {"{N}は " + std::to_string(f) + "かいを とっぱ した！"};
+                if (ev == FieldEvent::TowerWonLegends) l.push_back("たおした でんせつの ちびがみが\nもとの ばしょに もどってきた！");
                 if (f % kTowerRest == 0) {
                     const TowerPrize p = towerPrize(f);
                     g_.item(p.item) = std::min(kItemMax, g_.item(p.item) + p.count);
@@ -973,6 +978,7 @@ private:
             }
             case Action::Box:
                 mode_ = Mode::Box;
+                boxSort_ = 0;
                 boxCol_ = 0;
                 boxSel_[0] = boxSel_[1] = 0;
                 boxTop_ = 0;
@@ -1678,13 +1684,13 @@ private:
             if (in.repeat(kUp)) { sel = (sel + n - 1) % n; c.audio().play(uri::sfx::cursor()); }
             if (in.repeat(kDown)) { sel = (sel + 1) % n; c.audio().play(uri::sfx::cursor()); }
         }
-        if (in.pressed(kStart) && nBox > 1) {  // ならべかえ: つよい じゅん → ずかんの じゅん
-            boxSort_ ^= 1;
+        if (in.pressed(kStart) && nBox > 1) {  // ならべかえ: ずかんの ばんごう じゅん → つよい じゅん
+            boxSort_ = boxSort_ == 1 ? 2 : 1;
             std::stable_sort(g_.box.begin(), g_.box.end(), [this](const Chibi& a, const Chibi& b) {
-                return boxSort_ ? a.level > b.level : zukanNo(a.species) < zukanNo(b.species);
+                return boxSort_ == 2 ? a.level > b.level : zukanNo(a.species) < zukanNo(b.species);
             });
             boxSel_[1] = boxTop_ = 0;
-            partyNote(c, boxSort_ ? "つよい じゅんに ならべた" : "ずかんの じゅんに ならべた", true);
+            partyNote(c, boxSort_ == 2 ? "つよい じゅんに ならべた" : "ずかんの ばんごう じゅんに ならべた", true);
         }
         if (boxSel_[1] < boxTop_) boxTop_ = boxSel_[1];
         if (boxSel_[1] >= boxTop_ + kBoxRows) boxTop_ = boxSel_[1] - kBoxRows + 1;
@@ -1769,6 +1775,9 @@ private:
             const int tw = Screen::textWidth(typeName(m->def().type)) + 12;
             s.roundRect(88, dy + 30, tw, 14, typeColor(m->def().type), mix(typeColor(m->def().type), 0, 6));
             s.text(94, dy + 33, typeName(m->def().type), kWhite, kClear);
+            char no[16];
+            std::snprintf(no, sizeof no, "No.%03d", zukanNo(m->species));
+            s.text(94 + tw, dy + 33, no, hex(0x807870), kClear);
             s.text(88, dy + 52, "HP " + std::to_string(m->hp) + "/" + std::to_string(m->maxHp()), ui::kText, kClear);
         }
         s.text(14, kScreenH - 18, "A:えらぶ  START:ならべかえ  B:おわる", hex(0x8A7A68), kClear);
@@ -2485,7 +2494,7 @@ private:
     Action pendingAction_ = Action::None;
     int pendingLegend_ = -1;
     bool legendHere(const LegendDef& L) const {
-        return !g_.beat(L.bit) && (!L.show || L.show(g_));
+        return !legendGone(g_, L.bit) && (!L.show || L.show(g_));
     }
     bool askedLast_ = false;
     BattleSetup pendingBattle_;
@@ -2528,7 +2537,7 @@ private:
     int menuSel_ = 0;
     Pop pop_;
     int swapFrom_ = -1;  // なかま がめんで いれかえる もとの こ (-1 = いれかえ ちゅう でない)
-    int boxSort_ = 0;
+    int boxSort_ = 0;  // 0 そのまま / 1 ばんごう / 2 つよい
     int boxCol_ = 0, boxSel_[2] = {0, 0}, boxTop_ = 0;
     bool releaseFromParty_ = true;
     int releaseIdx_ = 0;

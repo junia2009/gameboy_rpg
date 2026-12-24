@@ -334,6 +334,52 @@ void extras(Context& ctx) {
     for (int i = 0; i < 60 && inBattle(ctx); ++i) ctx.play({{kA, 2, 40, nullptr}});
     if (inBattle(ctx)) ctx.fail("tower loss did not end");
     ctx.play({{0, 0, 80, "s9_lost"}});
+    // でんせつ: たおした だけなら もどってくる。なかまに した ものは もどらない
+    {
+        GameState h = g;
+        h.legendBack = 0;
+        h.party = {lead(SpeciesId::Mizuhame, 100), lead(SpeciesId::Ootengu, 100)};  // でんせつを いれると「なかまに した」ことに なる
+        for (int i = 0; i < 12; ++i) h.beaten.set(static_cast<size_t>(kLegendBit + i));  // まえの セーブで たおした
+        for (int i = 0; i < 256; ++i) h.caught.reset(static_cast<size_t>(i));
+        h.own(SpeciesId::Kagutsuchi);
+        if (missingLegends(h, true).size() != 11) ctx.fail("defeated legends");
+        for (const auto& l : mapDef(MapId::Town).npcs)
+            if (l.look == Look::Hiker)
+                for (const auto& p : l.talk(h).lines) {
+                    std::string_view v = p;
+                    const size_t e = v.find('\n');
+                    if (Screen::textWidth(v.substr(0, e)) > 206 || (e != std::string_view::npos && (Screen::textWidth(v.substr(e + 1)) > 206 || v.find('\n', e + 1) != std::string_view::npos))) ctx.fail("sage line: " + p);
+                }
+        GameState d;
+        if (!d.deserialize(h.serialize()) || reviveLegends(d) != 11 || reviveLegends(d) != 0) ctx.fail("revive count");
+        if (!legendGone(d, kLegendBit) || legendGone(d, kLegendBit + 1) || !d.beat(kLegendAmateru)) ctx.fail("revive bits");
+        GameState e;
+        if (!e.deserialize(d.serialize()) || e.legendBack != d.legendBack) ctx.fail("revive save");
+        legendBeaten(e, kLegendBit + 1);
+        if (!legendGone(e, kLegendBit + 1) || reviveLegends(e) != 1) ctx.fail("revive twice");
+        auto saved = [&](const char* key, const char* what) {
+            const auto it = ctx.storage.find(key);
+            GameState b;
+            if (it == ctx.storage.end() || !b.deserialize(it->second) || legendGone(b, kLegendBit + 1) || !legendGone(b, kLegendBit)) ctx.fail(std::string("legends did not return: ") + what);
+        };
+        const GameState keep = g;
+        g = h;
+        at(MapId::Town, 5, 12, Dir::Down);
+        for (int i = 0; i < 14; ++i) ctx.play({{kA, 2, 110, ("t0_sage" + std::to_string(i)).c_str()}});
+        at(MapId::Tower, 4, 3, Dir::Up);
+        for (int i = 0; i < 20 && !inBattle(ctx); ++i) ctx.play({{kA, 2, 40, nullptr}});
+        for (int i = 0; i < 400 && inBattle(ctx); ++i) ctx.play({{kA, 2, 30, nullptr}});
+        ctx.play({{0, 0, 120, nullptr}, {kA, 2, 130, "t1_tower"}});
+        for (int i = 0; i < 16; ++i) ctx.play({{kB, 2, 60, nullptr}});
+        ctx.play({{kDown, 90, 90, "t2_out"}});
+        saved(kAutoKey, "tower");
+        ctx.console.goTo(makeEnding(h), 1);
+        ctx.storage.erase(kSaveKey);
+        for (int i = 0; i < 400 && !ctx.storage.count(kSaveKey); ++i) ctx.play({{kA, 40, 8, nullptr}});
+        ctx.play({{0, 0, 190, "t3_ending"}});
+        saved(kSaveKey, "ending");
+        g = keep;
+    }
     // やしろの ぬしと さいせん
     g.party = {lead(SpeciesId::Raiji, 100), lead(SpeciesId::Amateru, 100)};
     at(MapId::Trial, 4, 3, Dir::Up);
@@ -1788,7 +1834,7 @@ void runLate(Context& ctx) {
         at(MapId::Town, 21, 12, Dir::Down);
         ctx.play({{0, 0, 10, "wc_ookuni"}});
         fight("ookuni");
-        at(MapId::Town, 5, 14, Dir::Up);
+        at(MapId::Town, 5, 12, Dir::Down);
         ctx.play({{kA, 2, 30, "wd_sage"}});
     }
 
@@ -2333,6 +2379,36 @@ void shade(Context& ctx) {
     if (shadeLive()) ctx.fail("pause menu did not leave");
 }
 
+// おやしろの ならべかえ: START 1かいで ばんごう じゅん、2かいで つよい じゅん
+void boxSorting(Context& ctx) {
+    GameState g = shadeState({});
+    g.map = MapId::Kawase;
+    g.x = 10;
+    g.y = 7;
+    g.dir = Dir::Up;
+    for (int i = 0; i < 40; ++i) g.box.push_back(makeChibi(static_cast<SpeciesId>((i * 37 + 11) % 188), 5 + i * 7 % 60));
+    for (int k = 1; k <= 2; ++k) {
+        ctx.storage.erase(kSaveKey);
+        ctx.console.goTo(makeField(g, false), 1);
+        ctx.play({{0, 0, 50, nullptr}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}, {kA, 2, 40, nullptr}});
+        for (int i = 0; i < k; ++i) ctx.play({{kStart, 2, 30, nullptr}});
+        ctx.play({{kRight, 2, 20, k == 1 ? "sort1" : "sort2"}, {0, 0, 80, k == 1 ? "sort1b" : nullptr}, {kB, 2, 20, nullptr}, {kStart, 2, 20, nullptr}});
+        for (int i = 0; i < 5; ++i) ctx.play({{kDown, 2, 8, nullptr}});
+        for (int i = 0; i < 6; ++i) ctx.play({{kA, 2, 60, nullptr}});
+        const auto it = ctx.storage.find(kSaveKey);
+        GameState b;
+        if (it == ctx.storage.end() || !b.deserialize(it->second) || b.box.size() != g.box.size()) {
+            ctx.fail("box sort: no save");
+            continue;
+        }
+        for (size_t i = 1; i < b.box.size(); ++i)
+            if (k == 1 ? zukanNo(b.box[i - 1].species) > zukanNo(b.box[i].species) : b.box[i - 1].level < b.box[i].level) {
+                ctx.fail("box is not sorted " + std::to_string(k));
+                break;
+            }
+    }
+}
+
 // むすびの まき: ぜんぶの いとむすびが とける、くみあわせ、おまつりの おしまいまで
 void musubiTest(Context& ctx) {
     for (int no = 0; no < static_cast<int>(threadDefs().size()); ++no) {
@@ -2508,7 +2584,9 @@ URI_CART_TEST("rpg11", dawn);
 URI_CART_TEST("rpg12", musubiTest);
 URI_CART_TEST("rpg2", runForest);
 URI_CART_TEST("rpg7", [](Context& ctx) {
-    if (ctx.bootCart("やおよろず")) comfort(ctx);
+    if (!ctx.bootCart("やおよろず")) return;
+    comfort(ctx);
+    boxSorting(ctx);
 });
 URI_CART_TEST("rpg6", [](Context& ctx) {
     if (ctx.bootCart("やおよろず")) raising(ctx);

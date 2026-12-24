@@ -118,6 +118,12 @@ struct LegendDef {
     TalkFn talk;      // しょうぶの まえの ことば
     ShowFn show = nullptr;
 };
+// たおした だけの でんせつは、エンディングを もういちど みるか ためしの とうで かつと もどってくる
+// (たおした きろく beaten は のこすので、ものがたりの みちは とじない)
+bool legendGone(const GameState& g, int bit);                 // いまは いない
+void legendBeaten(GameState& g, int bit);                     // かった・なかまに した
+int reviveLegends(GameState& g);                              // もどってきた かず
+std::vector<SpeciesId> missingLegends(const GameState& g, bool gone);  // まだ なかまに していない (gone = たおして しまった ものだけ)
 constexpr int kClearBit = 199;  // エンディングを みた
 
 struct BuildingDef {
