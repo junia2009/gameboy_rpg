@@ -14,16 +14,19 @@ struct Party final:Scene {
     Random rng;
     Page page=Menu;
     int selected=Rolling,t=0,stage=0,total=0,order[Count]{},best[Count+1]{},timer=0;
+    // The v1 record keeps all seven original games and the challenge total.
+    // Only update active slots, leaving retired records untouched.
+    static constexpr int slot[Count+1]={7,0,4,6}; // Rolling, Sumo, King, total
+    int saved[8]{};
     bool cup=false,record=false;
     void enter(Console& c) override {
         std::istringstream data(c.loadData(key));
-        // Keep the original six records and challenge total in their saved slots.
-        for(int i=0;i<=Count;i++) {
-            int slot=i==Rolling?Count:i==Count?Rolling:i;
+        for(int i=0;i<8;i++) {
             int n;
-            if(!(data>>n) || n<0 || n>(slot==Count?300:100)) break;
-            best[slot]=n;
+            if(!(data>>n) || n<0 || n>(i==6?300:100)) break;
+            saved[i]=n;
         }
+        for(int i=0;i<=Count;i++) best[i]=saved[slot[i]];
     }
     void begin() {
         g.begin(Game(cup?order[stage]:selected),rng);
@@ -44,8 +47,8 @@ struct Party final:Scene {
             best[Count]=std::max(best[Count],total);
         }
         std::string data;
-        for(int i=0;i<Rolling;i++) data+=to_string(best[i])+" ";
-        data+=to_string(best[Count])+" "+to_string(best[Rolling]);
+        for(int i=0;i<=Count;i++) saved[slot[i]]=best[i];
+        for(int n:saved) data+=to_string(n)+" ";
         c.saveData(key,data);
         c.audio().play(record?sfx::loadDone():sfx::confirm());
     }
@@ -77,7 +80,7 @@ struct Party final:Scene {
                 if(!--timer) a.play(sfx::confirm());
                 return;
             }
-            g.tick(in,rng);
+            g.tick(in);
             switch(g.effect) {
                 case Hit:a.play(g.game==Sumo || g.impact==14?sfx::uriboCry():sfx::step());break;
                 case Rush:a.play(sfx::cursor());break;
@@ -116,14 +119,14 @@ struct Party final:Scene {
         for(int i=0;i<7;i++) star(s,18+34*i,94+(i*23+t/2)%62,hues[i%4]);
         s.roundRect(9,170,222,91,ink,white);
         mid(s,178,cup?"↑  チャレンジ  ↓":"↑  フリー  ↓",mint);
-        if(cup) mid(s,199,"ランダム 3しゅ",gold,2);
+        if(cup) mid(s,199,"3しゅ たいかい",gold,2);
         else {
             mid(s,199,names[selected],white,2);
             mid(s,200,"<",gold,2,26);mid(s,200,">",gold,2,214);
         }
         mid(s,224,"BEST  "+to_string(best[cup?Count:selected])+(cup?" / 300":" / 100"),gold);
-        if(!cup) for(int i=0;i<Count;i++) disc(s,72+((i+1)%Count)*16,246,i==selected?5:3,i==selected?gold:best[i]==100?mint:blue);
-        else mid(s,242,"3つの ごうけいで しょうぶ！");
+        if(!cup) for(int i=0;i<Count;i++) disc(s,120+(i-1)*18,246,i==selected?5:3,i==selected?gold:best[i]==100?mint:blue);
+        else mid(s,242,"じゅんばんは ランダム！");
         mid(s,270,"A あそぶ    B ホーム");
     }
     void draw(Console&,Screen& s) override {
@@ -184,7 +187,7 @@ struct Party final:Scene {
 };
 struct Cart final:Cartridge {
     std::string_view title() const override {return party::title;}
-    std::string_view description() const override {return "ひとりで 7しゅもく！\nA:きどう";}
+    std::string_view description() const override {return "ひとりで 3しゅもく！\nA:きどう";}
     const Sprite& label() const override {
         static const Sprite art=[]{
             Sprite img{26,13,std::vector<Color>(338,blue)};
