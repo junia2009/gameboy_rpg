@@ -8,6 +8,7 @@ void run(test::Context& ctx) {
     Input in;
     Round g;
     auto check=[&](bool v,const char* why){if(!v)ctx.fail(why);};
+    static_assert(Count==3);
     for(int i=0;i<100;i++) {
         int order[Count];
         r.draw(order);
@@ -15,7 +16,7 @@ void run(test::Context& ctx) {
         g.begin(Game(i%Count),r);
         for(int j=0;j<=g.limit()+300 && !g.done;j++) {
             in.latch((j%53==0?kA:0)|(1<<r.pick(4)));
-            g.tick(in,r);
+            g.tick(in);
         }
         check(g.done && g.score>=0 && g.score<=100,"bounded play");
     }
@@ -39,9 +40,9 @@ void run(test::Context& ctx) {
     g.b[0].p=radial(.08f,98);
     g.b[1].p=radial(.5f,98);
     g.b[2].p={-24,0};g.b[3].p={24,0};
-    in.reset();g.tick(in,r);
+    in.reset();g.tick(in);
     check(!g.done && !g.b[1].out,"last safe frame");
-    g.tick(in,r);
+    g.tick(in);
     check(g.done && g.b[0].out && g.b[1].out,"collapse affects both player and CPU");
     Roll spin;
     spin.advance(Roll::radius*1.5707963f,0);
@@ -50,14 +51,14 @@ void run(test::Context& ctx) {
     spin.advance(-Roll::radius*1.5707963f,0);
     check(std::abs(spin.w-1)<.001f,"reverse the path to restore the face");
     g.begin(Rolling,r);
-    in.reset();g.tick(in,r);
+    in.reset();g.tick(in);
     check(g.b[0].roll.w==1 && g.count==4,"resting balls");
     g.b[3].p={0,70};g.b[0].p={0,0};g.b[1].p={35,0};g.b[1].v={-3,0};
-    in.latch(kB);g.tick(in,r);
+    in.latch(kB);g.tick(in);
     check(g.impact && g.b[1].v.x>6 && g.guardWait,"timed deflection");
     for(int i=1;i<4;i++) g.b[i].p=radial(i*1.57f,110);
     in.reset();
-    for(int n=0;n<6;n++) g.tick(in,r);
+    for(int n=0;n<6;n++) g.tick(in);
     check(g.done && g.score==100,"last pig on the island");
     Bout m;
     auto fight=[&](int buttons) {in.latch(buttons);m.tick(in);};
@@ -81,31 +82,20 @@ void run(test::Context& ctx) {
     in.reset();m.reset();
     for(int t=0;t<4500 && !m.finished;t++)fight(m.me.face>0?kRight:kLeft);
     check(m.finished && m.round==2 && m.wins==0,"walking alone cannot sweep the tournament");
-    g.begin(Harvest,r);
-    in.reset();in.latch(kA);g.tick(in,r);in.latch(kB);g.tick(in,r);
-    check(!g.b[0].dash && g.b[0].p.len()<11,"brake cancels dash");
-    g.begin(Smash,r);
+    g.begin(King,r);
+    in.reset();in.latch(kA);g.tick(in);in.latch(kB);g.tick(in);
+    check(!g.b[0].dash && (g.b[0].p-V{0,59}).len()<11,"brake cancels dash");
+    g.begin(King,r);
     in.reset();
     in.latch(kA);
-    g.tick(in,r);
+    g.tick(in);
     check(g.b[0].v.y<-5 && g.b[0].cool,"dash");
     g.b[0].p={0,0};g.b[0].v={6,0};g.b[1].p={23,0};g.collide(0,1);
     check(g.b[1].v.x>6 && g.b[1].stun,"impact");
-    g.begin(Goal,r);
-    in.reset();
-    for(int n=0;n<3;n++) {
-        g.b[1].out=0;g.b[1].p={99,0};
-        g.tick(in,r);
-    }
-    check(g.done && g.score==100,"three goals");
-    g.begin(Smash,r);
-    for(int i=1;i<6;i++) g.b[i].p=radial(i*1.25f,103);
-    g.tick(in,r);
-    check(g.score==100 && g.done,"barrels");
-    ctx.storage["party.records.v1"]="33 20 10 30 40 66 272";
+    ctx.storage["party.records.v1"]="100 20 10 30 100 66 272 100";
     if(!ctx.bootCart("うりぼうパーティ"))return;
     ctx.shot("title");
-    for(const char* name:{"rolling","sumo","harvest","smash","storm","king","goal"}) {
+    for(const char* name:{"rolling","sumo","king"}) {
         ctx.play({{kA,1,1,nullptr},{kA,1,77,name},{kStart,1,3,"pause"},
                   {kB,1,1,nullptr},{kRight,1,1,nullptr}});
     }
@@ -114,7 +104,7 @@ void run(test::Context& ctx) {
         ctx.play({{kA,1,4650,"result"}});
         if(i<2) ctx.play({{kA,1,1,nullptr}});
     }
-    check(ctx.storage["party.records.v1"].find(" 272 ")!=std::string::npos,"legacy challenge best");
+    check(ctx.storage["party.records.v1"]=="100 20 10 30 100 66 272 100 ","preserve all v1 slots");
     ctx.play({{kB,1,1,nullptr},{kB,1,100,"home"}});
 }
 URI_CART_TEST("party",run);
