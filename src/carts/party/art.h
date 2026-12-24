@@ -47,6 +47,59 @@ inline void boar(Screen& s,int x,int y,int i,int scale=1) {
     static const Sprite sprites[]={pig(0),pig(1),pig(2),pig(3)};
     s.blit(sprites[i],x-9*scale,y-9*scale,{false,scale});
 }
+// Inverse-project the visible hemisphere into the pig's local coordinates.
+// The coat, cheeks and eyes turn together. Light stays fixed above the arena.
+inline void orb(Screen& s,int x,int y,int id,const Roll& q) {
+    static const Sprite skin[]={pig(0),pig(1),pig(2),pig(3)};
+    const auto& face=skin[id];
+    constexpr int r=Roll::radius;
+    float xx=1-2*(q.y*q.y+q.z*q.z),xy=2*(q.x*q.y-q.w*q.z),xz=2*(q.x*q.z+q.w*q.y);
+    float yx=2*(q.x*q.y+q.w*q.z),yy=1-2*(q.x*q.x+q.z*q.z),yz=2*(q.y*q.z-q.w*q.x);
+    float zx=2*(q.x*q.z-q.w*q.y),zy=2*(q.y*q.z+q.w*q.x),zz=1-2*(q.x*q.x+q.y*q.y);
+    Color coat=face.at(8,6),stripe=face.at(9,3);
+    for(int j=-r;j<=r;++j) for(int i=-r;i<=r;++i) {
+        int rr=r*r-i*i-j*j;
+        if(rr<0) continue;
+        if(rr<42) {s.pset(x+i,y+j,ink);continue;}
+        float z=std::sqrt(float(rr));
+        float u=xx*i+yx*j+zx*z,v=xy*i+yy*j+zy*z,w=xz*i+yz*j+zz*z;
+        Color c=coat;
+        float side=std::abs(u);
+        if(v< -7 && (side<2 || (side>5 && side<9))) c=stripe;
+        if(v>10) c=stripe;
+        if(side>13 && v>5 && v<8) c=hues[id];
+        if(w<0) {
+            // Three tapered dorsal stripes and a little curled tail.
+            if((side<2.2f || (side>5 && side<9.5f)) && v<5-side*.28f) c=stripe;
+            if(side>12 && v<0 && v>-11) c=mix(coat,stripe,9);
+            float tail=u*u+(v-8)*(v-8);
+            if(tail<16) c=ink;
+            if(tail<9) c=pink;
+            if(tail<2 || (u>0 && u<4 && v>8 && v<10)) c=wood;
+        } else {
+            int col=int(9.5f+u*.51f),row=int(8.5f+v*.51f);
+            if(col>=1 && col<=17 && row>=4 && row<=14) {
+                auto tex=face.at(col,row);
+                if(tex!=kClear && (tex!=ink || (col>=4 && col<=14))) c=tex;
+            }
+        }
+        float light=.78f*z-.38f*i-.48f*j;
+        if(c!=ink && c!=white) {
+            if(light<2) c=mix(c,ink,6);
+            else if(light<8) c=mix(c,ink,3);
+            else if(light>15) c=mix(c,white,3);
+        }
+        s.pset(x+i,y+j,c);
+    }
+    for(int sign:{-1,1}) {
+        float a=sign*10.f,b=-11.f,c=10.f;
+        float depth=zx*a+zy*b+zz*c;
+        if(depth< -4) continue;
+        int ex=x+int(xx*a+xy*b+xz*c),ey=y+int(yx*a+yy*b+yz*c);
+        int ear=depth<4?3:4;
+        disc(s,ex,ey,ear,ink);disc(s,ex,ey,ear-1,coat);disc(s,ex,ey,ear-2,pink);
+    }
+}
 inline void sea(Screen& s,int t,bool ice=false) {
     s.gradientV(0,0,240,288,ice?hex(0x5447a8):hex(0x12509c),ice?blue:hex(0x1acfc8));
     for(int i=0;i<65;i++) {
@@ -62,7 +115,7 @@ inline void arena(Screen& s,const Round& g,int t) {
     disc(s,120,148,r+4,ink);
     disc(s,120,146,r+3,ice?blue:wood);
     disc(s,120,139,r+3,ink);
-    disc(s,120,139,r+1,white);
+    disc(s,120,139,r+1,g.game==Rolling && g.frame<120?mint:white);
     disc(s,120,139,r,ice?blue:hex(0xcd6340));
     disc(s,120,139,r-5,ice?hex(0xadf4ff):hex(0xffcb78));
     for(int j=12;j<r-8;j+=14) {
@@ -114,16 +167,23 @@ inline void arena(Screen& s,const Round& g,int t) {
         } else if(i && ice) {
             disc(s,x,y,12,ink);disc(s,x,y,10,white);disc(s,x,y,5,blue);
         } else {
-            if(!i || a.warn) {
-                V p=(i?a.face:g.aim(a.face))*16;
-                disc(s,x+int(p.x),y+int(p.y),4,ink);
-                disc(s,x+int(p.x),y+int(p.y),3,i?red:gold);
+            disc(s,x,y+13,16,ice?blue:wood,6);
+            if(!i && g.guard) {
+                disc(s,x,y,21,white);disc(s,x,y,20,mint);
             }
-            if(!i) {disc(s,x,y,12,ink);disc(s,x,y,11,gold);}
-            boar(s,x,y-(a.v.len()>.8f?(t/5)%2:0),i);
-            if(a.warn) mid(s,y-24,"!",red,2,x);
-            else if(a.stun) star(s,x,y-13,white);
-            else if(!i) mid(s,y-27,"YOU",gold,1,x);
+            orb(s,x,y,i,a.roll);
+            if(!i || a.warn) {
+                V p=(i?a.face:g.aim(a.face))*22;
+                disc(s,x+int(p.x),y+int(p.y),3,ink);
+                disc(s,x+int(p.x),y+int(p.y),2,i?red:gold);
+            }
+            if(a.warn) mid(s,y-34,"!",red,2,x);
+            else if(a.stun) star(s,x,y-19,white);
+            else if(!i) {
+                int label=y<64?y+24:y-33;
+                s.roundRect(x-13,label-1,27,11,ink,gold);
+                mid(s,label+1,"YOU",gold,1,x);
+            }
         }
     }
     for(int i=0;i<g.count;i++) if(g.foam[i]) {

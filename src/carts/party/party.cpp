@@ -13,14 +13,16 @@ struct Party final:Scene {
     Round g;
     Random rng;
     Page page=Menu;
-    int selected=0,t=0,stage=0,total=0,order[Count]{},best[Count+1]{},timer=0;
+    int selected=Rolling,t=0,stage=0,total=0,order[Count]{},best[Count+1]{},timer=0;
     bool cup=false,record=false;
     void enter(Console& c) override {
         std::istringstream data(c.loadData(key));
+        // Keep the original six records and challenge total in their saved slots.
         for(int i=0;i<=Count;i++) {
+            int slot=i==Rolling?Count:i==Count?Rolling:i;
             int n;
-            if(!(data>>n) || n<0 || n>(i==Count?300:100)) break;
-            best[i]=n;
+            if(!(data>>n) || n<0 || n>(slot==Count?300:100)) break;
+            best[slot]=n;
         }
     }
     void begin() {
@@ -42,7 +44,8 @@ struct Party final:Scene {
             best[Count]=std::max(best[Count],total);
         }
         std::string data;
-        for(int n:best) data+=to_string(n)+" ";
+        for(int i=0;i<Rolling;i++) data+=to_string(best[i])+" ";
+        data+=to_string(best[Count])+" "+to_string(best[Rolling]);
         c.saveData(key,data);
         c.audio().play(record?sfx::loadDone():sfx::confirm());
     }
@@ -108,7 +111,7 @@ struct Party final:Scene {
         for(int i:{1,2,0}) {
             int x=i==1?59:i==2?179:120;
             disc(s,x,144,i?20:26,wood,5);
-            boar(s,x,(i?124:118)-int(std::abs(std::sin(t*.08+i))*9),i,i?2:3);
+            boar(s,x,i?124:118,i,i?2:3);
         }
         for(int i=0;i<7;i++) star(s,18+34*i,94+(i*23+t/2)%62,hues[i%4]);
         s.roundRect(9,170,222,91,ink,white);
@@ -119,7 +122,7 @@ struct Party final:Scene {
             mid(s,200,"<",gold,2,26);mid(s,200,">",gold,2,214);
         }
         mid(s,224,"BEST  "+to_string(best[cup?Count:selected])+(cup?" / 300":" / 100"),gold);
-        if(!cup) for(int i=0;i<Count;i++) disc(s,80+i*16,246,i==selected?5:3,i==selected?gold:best[i]==100?mint:blue);
+        if(!cup) for(int i=0;i<Count;i++) disc(s,72+((i+1)%Count)*16,246,i==selected?5:3,i==selected?gold:best[i]==100?mint:blue);
         else mid(s,242,"3つの ごうけいで しょうぶ！");
         mid(s,270,"A あそぶ    B ホーム");
     }
@@ -137,8 +140,11 @@ struct Party final:Scene {
         mid(s,9,to_string(g.score)+" PT",mint,1,209);
         s.fillRect(0,26,240*(g.limit()-g.frame)/g.limit(),3,gold);
         s.fillRect(0,251,240,37,ink);
-        mid(s,257,"A ダッシュ   B ブレーキ",white);
-        mid(s,273,g.b[0].out?"おちた！":g.b[0].cool?"チャージ...":"ダッシュ OK!",mint);
+        mid(s,257,g.game==Rolling?"A とっしん   B はじく":"A ダッシュ   B ブレーキ",white);
+        if(g.game==Rolling && !g.b[0].out) {
+            mid(s,273,g.b[0].cool?"A ...":"A OK",gold,1,74);
+            mid(s,273,g.guardWait?"B ...":"B OK",mint,1,166);
+        } else mid(s,273,g.b[0].out?"おちた！":g.b[0].cool?"チャージ...":"ダッシュ OK!",mint);
         if(page==Play) {
 
             if(g.b[0].cool) s.fillRect(75,285,3*(Round::recovery-g.b[0].cool),2,gold);
@@ -156,7 +162,7 @@ struct Party final:Scene {
             mid(s,125,tips[g.game]);
             mid(s,142,hints[g.game]);
             mid(s,166,sumo?"← → すりあし   A はりて":"じゅうじキー で うごく",mint);
-            mid(s,179,sumo?"A ながおし より   B ガード・なげ":"A ダッシュ   B ブレーキ",mint);
+            mid(s,179,sumo?"A ながおし より   B ガード・なげ":g.game==Rolling?"A とっしん   B はじく":"A ダッシュ   B ブレーキ",mint);
             mid(s,205,"A スタート   B もどる",gold);
         } else if(page==Pause) {
             mid(s,89,"PAUSE",gold,2);
@@ -178,7 +184,7 @@ struct Party final:Scene {
 };
 struct Cart final:Cartridge {
     std::string_view title() const override {return party::title;}
-    std::string_view description() const override {return "ひとりで 6しゅもく！\nA:きどう";}
+    std::string_view description() const override {return "ひとりで 7しゅもく！\nA:きどう";}
     const Sprite& label() const override {
         static const Sprite art=[]{
             Sprite img{26,13,std::vector<Color>(338,blue)};
