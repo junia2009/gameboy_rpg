@@ -12,6 +12,7 @@
   - **[ABYSS](src/carts/abyss/README.md)** (`src/carts/abyss/`) … ライトを切り替えて深海生物と遺跡を観測する潜水艇アドベンチャー。
   - **[RALLY RUSH](src/carts/rally/README.md)** (`src/carts/rally/`) … ジャストミートやダイビングで打ち合う、5モードのテニス。
   - **[SKY BREAKER](src/carts/sky/README.md)** (`src/carts/sky/`) … 敵弾をかすめてブレイクを放つ、全3面の縦スクロールシューティング。
+  - **[よふかしデパート](src/carts/depart/README.md)** (`src/carts/depart/`) … 入るたびに形が変わる真夜中のデパートを、道具を合わせて屋上へ登るローグライク。
 - テーマカラー・サウンド・ライトは「せってい」で変更・保存 (ライトは本体のライトボタンでも切り替え)
 
 ## 遊びかた
