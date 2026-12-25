@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include "gfx.h"
+#include "trial.h"
 
 #include <array>
 #include <string_view>
@@ -1428,6 +1429,7 @@ void drawMarbleTile(Screen& s, char t, int x, int y, uint32_t frame) {
 
 void drawTile(Screen& s, char t, int x, int y, uint32_t frame) {
     if (t >= '0' && t <= '4') return drawMarbleTile(s, t, x, y, frame);
+    if (isTrialTile(t)) return drawTrialTile(s, TrialState{}, t, x / kTile, y / kTile, x, y, frame);
     const TileSet& ts = tiles();
     const Sprite* sp = nullptr;
     // 位置で模様を少し変える

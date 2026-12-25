@@ -15,6 +15,7 @@
 #include "musubi.h"
 #include "scenes.h"
 #include "shade.h"
+#include "trial.h"
 #include "ui.h"
 #include "world.h"
 
@@ -65,10 +66,10 @@ struct Actor {
     }
 };
 
-enum class Mode { Walk, Talk, Menu, Card, Party, Zukan, Box, Bag, Shop, Warp, Exclaim, Spotted, Choose, Sleep, Encounter, Detail, Fly, Flying, Option };
+enum class Mode { Walk, Talk, Menu, Card, Party, Zukan, Box, Bag, Shop, Warp, Exclaim, Spotted, Choose, Sleep, Encounter, Detail, Fly, Flying, Option, Drum };
 enum class After {
     None, PushBack, AskReport, AskQuit, Quit, DoAction, ConfirmStarter, StartRival, AfterRival, StartTrainer,
-    StartLegend, StartRematch
+    StartLegend, StartRematch, TrialHelp, StartDrum
 };
 
 const char* const kMenuItems[] = {"なかま", "バッグ", "ずかん", "{N}", "ひとっとび", "たびにっき", "せってい", "おわる", "とじる"};
@@ -85,6 +86,7 @@ public:
         applyOptions(c, g_.opt);
         loadMap(g_.map, g_.x, g_.y, g_.dir);
         unstick();
+        trialEntrance();
         if (showBanner_) bannerT_ = 150;
         fade_ = 16;
         fadeDir_ = -1;
@@ -107,6 +109,18 @@ public:
                 }
             }
         loadMap(g_.map, bx, by, g_.dir);
+    }
+
+    // しれんの とちゅうの セーブ: しかけは もとに もどるので、いりぐちから
+    void trialEntrance() {
+        if (trial_.kind == TrialKind::None || trialOpen(g_, g_.map) || player_.y >= trialHallY(g_.map)) return;
+        loadMap(g_.map, 7, trialHallY(g_.map) + 1, Dir::Up);
+    }
+    // しれんの へやに はいった
+    bool trialWelcome() {
+        if (trial_.kind == TrialKind::None || trialDone(g_, g_.map) || player_.y < trialHallY(g_.map)) return false;
+        openTalk(trialIntro(g_, g_.map));
+        return true;
     }
 
     // バトルから もどってきたときの つづき
@@ -187,6 +201,10 @@ public:
     }
 
     void update(Console& c) override {
+        updateField(c);
+        if (trial_.kind != TrialKind::None) trialProbe() = {trial_, player_.x, player_.y, mode_ == Mode::Walk && !player_.moving(), mode_ == Mode::Drum, mode_ == Mode::Drum ? drum_.due() : '\0'};
+    }
+    void updateField(Console& c) {
         if (event_ >= FieldEvent::ShadowWon && event_ <= FieldEvent::ZenosLost) {  // かげの まきの つづきへ
             const int tale = event_ == FieldEvent::ShadowWon || event_ == FieldEvent::ZenosWon ? 1 : 2, stage = event_ >= FieldEvent::ZenosWon ? 2 : 1;
             event_ = FieldEvent::None;
@@ -198,7 +216,7 @@ public:
         g_.tod = todOf(now_.tm_hour);
         g_.wday = now_.tm_wday;
         // ばしょの きょく (バトルに はいる ときは バトルの きょく)
-        if (mode_ != Mode::Encounter) c.audio().playMusic(&music::forMap(g_.map));
+        if (mode_ != Mode::Encounter && mode_ != Mode::Drum) c.audio().playMusic(&music::forMap(g_.map));
         ++frame_;
         if (gotSound_) {
             gotSound_ = false;
@@ -223,6 +241,7 @@ public:
             case Mode::Fly: updateFly(c); break;
             case Mode::Flying: updateFlying(c); break;
             case Mode::Option: updateOption(c); break;
+            case Mode::Drum: updateDrum(c); break;
             case Mode::Sleep: updateSleep(c); break;
             case Mode::Encounter:
                 if (++encT_ >= (hasCutIn(pendingBattle_.kind) ? 96 : 40)) {
@@ -267,7 +286,8 @@ public:
         const int ty0 = static_cast<int>(std::floor(camY / 16.0));
         for (int ty = ty0; ty <= ty0 + kScreenH / kTile + 1; ++ty)
             for (int tx = tx0; tx <= tx0 + kScreenW / kTile + 1; ++tx)
-                drawTile(s, tile(tx, ty), tx * kTile - camX, ty * kTile - camY, frame_);
+                if (const char t = tile(tx, ty); isTrialTile(t)) drawTrialTile(s, trial_, t, tx, ty, tx * kTile - camX, ty * kTile - camY, frame_);
+                else drawTile(s, t, tx * kTile - camX, ty * kTile - camY, frame_);
 
         // 建物
         for (const auto& b : map_->buildings)
@@ -355,6 +375,8 @@ public:
                 drawFireflies(s, camX, camY, frame_);
         }
 
+        drawTrialOver(s, trial_, camX, camY, player_.px(), player_.py(), frame_);
+
         // 「！」
         if ((mode_ == Mode::Exclaim || (mode_ == Mode::Spotted && spotT_ < 36)) && exclaimNpc_ >= 0) {
             const Actor& a = npcs_[static_cast<size_t>(exclaimNpc_)];
@@ -393,6 +415,7 @@ public:
                 }
             }
         }
+        if (mode_ == Mode::Drum) drum_.draw(s, frame_);
         msg_.draw(s, frame_);
 
         if (fade_ > 0) s.blendRect(0, 0, kScreenW, kScreenH, hex(0x000000), fade_);
@@ -405,6 +428,7 @@ private:
         if (id != MapId::Tower) g_.towerFloor = 0;  // とうを でたら 1かいから
         map_ = &mapDef(id);
         g_.visited.set(static_cast<size_t>(id));
+        trial_.enter(g_, id);
         player_ = Actor{};
         player_.x = x;
         player_.y = y;
@@ -445,7 +469,7 @@ private:
     }
 
     bool blocked(int x, int y, const Actor* self) const {
-        if (tileSolid(tile(x, y))) return true;
+        if (tileSolid(tile(x, y)) || trial_.solid(tile(x, y), x, y)) return true;
         if (const BuildingDef* b = buildingAt(x, y)) {
             if (!isDoor(*b, x, y)) return true;
             if (b->to == MapId::Count) return true;  // かぎの かかった いえ
@@ -477,6 +501,10 @@ private:
         Input& in = c.input();
         Actor& p = player_;
 
+        if (trial_.kind != TrialKind::None && trialTick(trial_, p.x, p.y, !p.moving())) {
+            flameOut(c, "ぽたっ！ じゅうう…\nしずくで ひが きえてしまった！");
+            return;
+        }
         if (p.moving()) {
             advance(p);
             if (!p.moving()) onArrive(c);
@@ -589,6 +617,10 @@ private:
     void onArrive(Console& c) {
         Actor& p = player_;
         walkBond();
+        if (trial_.kind != TrialKind::None) {
+            if (trialStep(trial_, p.x, p.y)) return flameOut(c, "ひだねが もえつきて しまった…");
+            if (p.y == kTrialGateY && !trialDone(g_, g_.map)) return trialClear(c);
+        }
         if (const BuildingDef* b = buildingAt(p.x, p.y)) {
             if (isDoor(*b, p.x, p.y)) {
                 startWarp(c, b->to, b->toX, b->toY, Dir::Up);
@@ -779,7 +811,50 @@ private:
                 return true;
             }
         }
-        return false;
+        return useTrial(c, fx, fy);
+    }
+
+    // ------------------------------------------------------------ やしろの しれん (trial.h)
+    void flameOut(Console& c, const char* why) {
+        c.audio().play(sfx::bump());
+        openTalk({why, trial_.lit.empty() ? "いりぐちの ひだねを\nもらいなおそう。" : "ひの ついた とうろうから\nまた ひを もらおう。"});
+    }
+    void trialClear(Console& c) {
+        const Lines l = trialReward(g_, g_.map);
+        trial_.open = true;
+        c.audio().play(sfx::save());
+        openTalk(l);
+    }
+    bool useTrial(Console& c, int x, int y) {
+        if (trial_.kind == TrialKind::None || !isTrialTile(map_->at(x, y))) return false;
+        const TrialUse u = trialUse(g_, trial_, x, y);
+        if (u.lines.empty() && u.drum < 0) return false;
+        c.audio().play(u.sound == TrialUse::Lever ? sfx::door() : u.sound == TrialUse::None ? sfx::talk() : sfx::save());
+        if (u.drum >= 0) {
+            drumStage_ = u.drum;
+            if (u.lines.empty()) startDrum(c, false);
+        }
+        if (!u.lines.empty()) openTalk(u.lines, u.ask);
+        if (u.ask) after_ = After::TrialHelp;
+        else if (u.drum >= 0 && !u.lines.empty()) after_ = After::StartDrum;
+        else after_ = After::None;
+        return true;
+    }
+    void startDrum(Console& c, bool wide) {
+        c.audio().stopMusic();
+        drum_.start(drumStage_, wide);
+        mode_ = Mode::Drum;
+    }
+    void updateDrum(Console& c) {
+        const auto r = drum_.update(c);
+        if (r == DrumGame::Result::None) return;
+        mode_ = Mode::Walk;
+        if (r == DrumGame::Result::Quit) return;
+        const bool first = trial_.drums == drumStage_;
+        trial_.drums = std::max(trial_.drums, drumStage_ + 1);
+        c.audio().play(sfx::save());
+        if (first) openTalk({"いなずまが たいこに やどった！", drumStage_ < 2 ? "ごごご… おくの とびらが ひらいた！" : "ごごご… ぬしの まへの\nとびらが ひらいた！"});
+        else openTalk({"どどん！ いい おとが ひびいた！"});
     }
 
     // ------------------------------------------------------------ NPC
@@ -899,6 +974,13 @@ private:
                 startBattle(c, b);
                 break;
             }
+            case After::TrialHelp:
+                if (msg_.answerYes()) {
+                    trialAnswer(g_, trial_);
+                    c.audio().play(cry(trial_.helper));
+                }
+                break;
+            case After::StartDrum: startDrum(c, true); break;
             case After::StartRematch:
                 if (msg_.answerYes()) startRematch(c);
                 break;
@@ -2153,6 +2235,7 @@ private:
             fadeDir_ = 0;
             mode_ = Mode::Walk;
             afterBattleEvent();
+            if (mode_ == Mode::Walk) trialWelcome();
         }
     }
 
@@ -2528,6 +2611,9 @@ private:
     const MapDef* map_ = nullptr;
     Actor player_;
     std::vector<Actor> npcs_;
+    TrialState trial_;
+    DrumGame drum_;
+    int drumStage_ = 0;
     MessageBox msg_;
     Mode mode_ = Mode::Walk;
     After after_ = After::None;

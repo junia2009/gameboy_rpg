@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,7 @@
 #include "scenes.h"
 #include "musubi.h"
 #include "shade.h"
+#include "trial.h"
 #include "ui.h"
 #include "world.h"
 
@@ -387,7 +389,7 @@ void extras(Context& ctx) {
     }
     // やしろの ぬしと さいせん
     g.party = {lead(SpeciesId::Raiji, 100), lead(SpeciesId::Amateru, 100)};
-    at(MapId::Trial, 4, 3, Dir::Up);
+    at(MapId::Trial, 7, 3, Dir::Up);
     ctx.play({{kA, 2, 60, nullptr}, {kA, 2, 60, "sa_rematch"}, {kA, 2, 50, nullptr}, {kA, 2, 60, "sb_rematch_cutin"}});
     for (int i = 0; i < 20 && !inBattle(ctx); ++i) ctx.play({{kA, 2, 40, nullptr}});
     if (!inBattle(ctx)) ctx.fail("no rematch");
@@ -661,6 +663,7 @@ void stages(Context& ctx) {
         t.own(SpeciesId::Honoko);
         t.party = {lead(SpeciesId::Mizuhame, 70)};
         for (int i = 0; i < f.trainer; ++i) t.beaten.set(static_cast<size_t>(i));
+        t.beaten.set(kTrialBit);
         for (int mi = 0; mi < static_cast<int>(MapId::Count); ++mi)
             for (const auto& n : mapDef(static_cast<MapId>(mi)).npcs)
                 if (n.trainer == f.trainer) {
@@ -1175,9 +1178,10 @@ void runForest(Context& ctx) {
         // やしろの なかから はじめる
         GameState t = g;
         t.map = MapId::Trial;
-        t.x = 4;
+        t.x = 7;
         t.y = 6;
         t.dir = Dir::Up;
+        t.beaten.set(kTrialBit);
         ctx.console.goTo(makeField(t, false), 1);
         ctx.play({{0, 0, 40, "e1_trial"}, {U, 16, 60, "e2_spotted"}});
         ctx.play(Context::spamA(3, 60, nullptr));
@@ -1294,6 +1298,8 @@ void runForest(Context& ctx) {
         g.beaten.set(kTrainerHidane);
         at(MapId::Hinomoto, 7, 9, Dir::Up);
         ctx.play({{0, 0, 10, "j5_door_open"}, {kUp, 50, 100, "j6_fire_trial"}});
+        g.beaten.set(kTrialBit + 1);
+        at(MapId::FireTrial, 7, 6, Dir::Up);
         ctx.play({{kUp, 16, 10, nullptr}, {kUp, 16, 40, "j7_spotted"}});
         fight("kaen");
         ctx.play(Context::spamA(3, 50, nullptr));
@@ -1357,14 +1363,15 @@ void runForest(Context& ctx) {
         ctx.play({{kDown, 50, 100, "n7_narukami"}});
         at(MapId::Narukami, 12, 12, Dir::Down);
         ctx.play({{0, 0, 10, "n8_narukami_mid"}});
-        at(MapId::ThunderTrial, 4, 6, Dir::Up);
+        g.beaten.set(kTrialBit + 2);
+        at(MapId::ThunderTrial, 7, 7, Dir::Up);
         ctx.play({{0, 0, 10, "o0_thunder_trial"}, {kUp, 16, 40, nullptr}});
         fight("don");
         ctx.play(Context::spamA(3, 50, nullptr));
         ctx.play({{kUp, 16, 10, nullptr}, {kUp, 16, 40, nullptr}});
         fight("pon");
         ctx.play(Context::spamA(3, 50, nullptr));
-        ctx.play({{kUp, 2, 20, "o1_raizou"}, {kA, 2, 60, nullptr}});
+        ctx.play({{kUp, 16, 20, "o1_raizou"}, {kA, 2, 60, nullptr}});
         fight("raizou");
         ctx.play({{0, 0, 60, "o2_raizou_after"}});
         for (int i = 0; i < 8; ++i) ctx.play({{kB, 2, 40, nullptr}});
@@ -2578,9 +2585,209 @@ void musubiTest(Context& ctx) {
     if (!((g.threads >> 10) & 1u)) ctx.fail("free thread puzzle is not saved");
 }
 
+// やしろの しれん: しかけが とけるかを さがして、その とおりに じっさいに あそぶ
+struct TrialNode {
+    int x, y;
+    TrialState st;
+    int from;
+    int dir;    // すすむ / しらべる むき
+    bool use;
+};
+constexpr int kDx[] = {0, 0, -1, 1}, kDy[] = {1, -1, 0, 0};  // Dir の じゅん
+std::string trialKey(const TrialNode& n) {
+    std::string k = std::to_string(n.x) + "," + std::to_string(n.y) + "," + std::to_string(n.st.water[0] * 4 + n.st.water[1] * 2 + n.st.helped) + "," + std::to_string(n.st.furnace) + "," + std::to_string(n.st.flame);
+    for (int v : n.st.lit) k += "l" + std::to_string(v);
+    for (int v : n.st.burnt) k += "b" + std::to_string(v);
+    return k;
+}
+// ぬしの まへの とびらまで。とけない とき からっぽ
+std::vector<TrialNode> solveTrial(const GameState& g, MapId m) {
+    std::vector<TrialNode> v;
+    std::set<std::string> seen;
+    TrialNode s{7, trialHallY(m) - 3, {}, -1, 0, false};
+    s.st.enter(g, m);
+    v.push_back(s);
+    seen.insert(trialKey(s));
+    int goal = -1;
+    const MapDef& md = mapDef(m);
+    auto prop = [&](int x, int y) {
+        for (const auto& p : md.props)
+            if (p.x == x && p.y == y) return true;
+        return false;
+    };
+    for (size_t i = 0; i < v.size() && v.size() < 600000; ++i) {
+        if (v[i].y == kTrialGateY) {
+            goal = static_cast<int>(i);
+            break;
+        }
+        for (int d = 0; d < 4; ++d) {
+            TrialNode n = v[i];
+            n.from = static_cast<int>(i);
+            n.dir = d;
+            n.use = false;
+            const int x = n.x + kDx[d], y = n.y + kDy[d];
+            const char c = md.at(x, y);
+            if (tileSolid(c) || prop(x, y) || y > trialHallY(m) - 3) continue;
+            if (n.st.solid(c, x, y)) {
+                const TrialUse u = trialUse(g, n.st, x, y);
+                n.use = true;
+                if (u.ask) trialAnswer(g, n.st);
+            } else {
+                n.x = x;
+                n.y = y;
+                if (trialStep(n.st, x, y)) continue;  // ひを きらさずに いける みちを さがす
+            }
+            if (seen.insert(trialKey(n)).second) v.push_back(n);
+        }
+    }
+    std::vector<TrialNode> path;
+    for (int i = goal; i >= 0; i = v[static_cast<size_t>(i)].from) path.push_back(v[static_cast<size_t>(i)]);
+    std::reverse(path.begin(), path.end());
+    return path;
+}
+void trials(Context& ctx) {
+    GameState g;
+    g.name = "ウリ";
+    g.flags = kFlagTalkedMom | kFlagMetObaba | kFlagDay2 | kFlagGotStarter;
+    for (int i = 0; i < 80; ++i) g.beaten.set(static_cast<size_t>(i));
+    for (int i : {7, 8, 12, 13, 24, 25, 26}) g.beaten.reset(static_cast<size_t>(i));
+    g.own(SpeciesId::Honoko);
+    g.party = {lead(SpeciesId::Moguchi, 60)};
+    const TrialProbe& pr = trialProbe();
+    const uint16_t keys[] = {kDown, kUp, kLeft, kRight};
+    int no = 0;
+    auto shot = [&](const char* s) { ctx.shot((std::string("v") + s).c_str()); };
+    auto closeTalk = [&] {
+        for (int i = 0; i < 60 && !pr.walk; ++i) ctx.play({{kB, 2, 12, nullptr}});
+        if (!pr.walk) ctx.fail("trial talk does not close"), ctx.shot("v_stuck");
+    };
+    auto enter = [&](MapId m, const GameState& s) {
+        GameState t = s;
+        t.map = m;
+        t.x = 7;
+        t.y = trialHallY(m) + 1;
+        t.dir = Dir::Up;
+        trialProbe() = {};
+        ctx.console.goTo(makeField(t, false), 1);
+        ctx.play({{0, 0, 90, nullptr}});
+    };
+    auto step = [&](int d) {
+        const int x = pr.x + kDx[d], y = pr.y + kDy[d];
+        // まえぶれを みて しずくを よける
+        for (int i = 0; i < 300 && mapDef(pr.st.map).at(x, y) == 'd' && (pr.st.t + static_cast<uint32_t>(x * 37 + y * 53)) % 130 != 38; ++i) ctx.play({{0, 0, 1, nullptr}});
+        for (int i = 0; i < 40 && (pr.x != x || pr.y != y) && pr.walk; ++i) ctx.play({{keys[d], 1, 0, nullptr}});
+        for (int i = 0; i < 40 && !pr.walk; ++i) ctx.play({{0, 0, 1, nullptr}});
+        if (pr.x != x || pr.y != y) ctx.fail("trial step blocked at " + std::to_string(pr.x) + "," + std::to_string(pr.y));
+    };
+    auto playPath = [&](const std::vector<TrialNode>& p, const char* name) {
+        for (size_t i = 1; i < p.size() && !ctx.failed(); ++i) {
+            if (!p[i].use) {
+                step(p[i].dir);
+            } else {
+                ctx.play({{keys[p[i].dir], 2, 8, nullptr}, {kA, 2, 30, nullptr}});
+                if (no++ % 3 == 0) shot((std::string(name) + std::to_string(no)).c_str());
+                for (int k = 0; k < 12 && p[i].st.helped && !pr.st.helped; ++k) ctx.play({{kA, 2, 40, nullptr}});
+                closeTalk();
+            }
+            if (i + 1 < p.size() && (p[i].x != pr.x || p[i].y != pr.y || p[i].st.flame != pr.st.flame)) ctx.fail(std::string(name) + ": play differs from the plan at " + std::to_string(pr.x) + "," + std::to_string(pr.y) + " flame " + std::to_string(pr.st.flame) + "/" + std::to_string(p[i].st.flame));
+            if (i == p.size() / 2) shot((std::string(name) + "_half").c_str());
+        }
+    };
+    for (MapId m : {MapId::Trial, MapId::FireTrial}) {
+        const bool water = m == MapId::Trial;
+        const char* name = water ? "water" : "fire";
+        const auto path = solveTrial(g, m);
+        if (path.empty()) return ctx.fail(std::string(name) + " trial cannot be solved");
+        GameState h = g;  // とくいな ちびがみが いると はやい
+        h.party.push_back(makeChibi(water ? SpeciesId::Kawappa : SpeciesId::Honoko, 30));
+        const auto quick = solveTrial(h, m);
+        int uses = 0;
+        for (const auto& n : path) uses += n.use;
+        std::printf("  %s trial: %zu steps (%d uses), with a helper %zu\n", name, path.size() - 1, uses, quick.size() - 1);
+        if (quick.empty() || quick.size() >= path.size()) ctx.fail(std::string(name) + ": the helper does not help");
+        enter(m, g);
+        shot((std::string(name) + "_intro").c_str());
+        closeTalk();
+        shot((std::string(name) + "_hall").c_str());
+        for (int i = 0; i < 4; ++i) step(1);
+        playPath(path, name);
+        ctx.play({{0, 0, 30, nullptr}});
+        shot((std::string(name) + "_clear").c_str());
+        closeTalk();
+        if (!pr.st.open) ctx.fail(std::string(name) + " trial is not cleared");
+        enter(m, h);
+        closeTalk();
+        for (int i = 0; i < 4; ++i) step(1);
+        const std::string qn = std::string(name) + "_help";
+        playPath(quick, qn.c_str());
+        ctx.play({{0, 0, 30, nullptr}});
+        shot(qn.c_str());
+        closeTalk();
+        if (!pr.st.open) ctx.fail(qn + " is not cleared");
+        // わきの とびら
+        GameState d = g;
+        d.beaten.set(static_cast<size_t>(kTrialBit + (water ? 0 : 1)));
+        enter(m, d);
+        step(1);
+        for (int i = 0; i < 6; ++i) step(2);
+        ctx.play({{kUp, 2, 8, nullptr}, {kUp, 6, 90, nullptr}});
+        ctx.play({{0, 0, 60, nullptr}});
+        shot((std::string(name) + "_side").c_str());
+        if (pr.y > 3) ctx.fail(std::string(name) + ": the side door does not open");
+    }
+    // どの とびらも、こえる まえは しまっている。とちゅうの セーブは いりぐちから
+    {
+        GameState t = g;
+        t.map = MapId::FireTrial;
+        t.x = 7;
+        t.y = 3;
+        ctx.console.goTo(makeField(t, false), 1);
+        ctx.play({{0, 0, 90, nullptr}});
+        if (pr.y < trialHallY(t.map)) ctx.fail("a save in the middle of a trial must start from the hall");
+        closeTalk();
+    }
+    // たいこ: 3つ うつ。なにも しなければ すすまない
+    enter(MapId::ThunderTrial, g);
+    shot("thunder_intro");
+    closeTalk();
+    for (int i = 0; i < 4; ++i) step(1);
+    auto go = [&](std::initializer_list<int> ds) {
+        for (int d : ds) step(d);
+    };
+    auto drum = [&](int k, int face) {
+        ctx.play({{keys[face], 2, 8, nullptr}, {kA, 2, 20, nullptr}});
+        if (!pr.drumming) return ctx.fail("the drum does not start");
+        if (k == 0) {
+            ctx.play({{0, 0, 900, "v_drum_idle"}});
+            if (!pr.drumming || pr.st.drums != 0) ctx.fail("the drum must wait");
+            ctx.play({{kStart, 2, 10, nullptr}});
+            if (pr.drumming) ctx.fail("cannot leave the drum");
+            ctx.play({{kA, 2, 20, nullptr}});
+        }
+        for (int i = 0; i < 9000 && pr.drumming; ++i) {
+            const uint16_t b = pr.due == 'x' ? kA : pr.due == 'o' ? kB : 0;
+            ctx.play({{b, 1, b ? 1 : 0, nullptr}});
+            if (i == 130 || i == 240 || i == 330) shot(("drum" + std::to_string(k) + "_" + std::to_string(i)).c_str());
+        }
+        if (pr.st.drums != k + 1) ctx.fail("drum " + std::to_string(k) + " is not done");
+        closeTalk();
+    };
+    go({1, 3, 3});
+    drum(0, 3);
+    shot("thunder_room");
+    go({2, 2, 1, 1, 1, 1, 2, 2});
+    drum(1, 2);
+    go({3, 3, 1, 1, 1, 1, 3, 3});
+    drum(2, 3);
+    go({2, 2, 1, 1});
+    ctx.play({{0, 0, 30, "v_thunder_clear"}});
+    closeTalk();
+    if (!pr.st.open) ctx.fail("thunder trial is not cleared");
+}
+
 }  // namespace
 
-// ながいので 12に わけて、べつべつに (いっしょに) はしらせられるように している
+// ながいので 13に わけて、べつべつに (いっしょに) はしらせられるように している
 URI_CART_TEST("rpg", run);
 URI_CART_TEST("rpg8", shade);
 URI_CART_TEST("rpg9", city);
@@ -2598,6 +2805,9 @@ URI_CART_TEST("rpg6", [](Context& ctx) {
 });
 URI_CART_TEST("rpg5", [](Context& ctx) {
     if (ctx.bootCart("やおよろず")) extras(ctx);
+});
+URI_CART_TEST("rpg13", [](Context& ctx) {
+    if (ctx.bootCart("やおよろず")) trials(ctx);
 });
 URI_CART_TEST("rpg3", runMid);
 URI_CART_TEST("rpg4", runLate);

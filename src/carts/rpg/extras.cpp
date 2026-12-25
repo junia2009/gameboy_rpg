@@ -196,7 +196,7 @@ const std::vector<TreasureDef>& treasures() {
         {MapId::Yomi, 4, 25, I::KiwamiDango, 3, 0},    {MapId::Yomi, 17, 14, I::Dango, 0, 4000},
         {MapId::Asahi, 23, 24, I::Mannouyaku, 2, 0},   {MapId::Asahi, 23, 15, I::KiwamiDango, 3, 0},
         {MapId::Iwayado, 19, 6, I::Mannouyaku, 3, 0},  {MapId::Takama, 23, 1, I::KiwamiDango, 5, 0},
-        {MapId::Takama, 2, 1, I::Dango, 0, 10000},
+        {MapId::Takama, 2, 1, I::Dango, 0, 10000},     {MapId::Trial, 3, 8, I::Dokudamicha, 5, 0},
     };
     return t;
 }
