@@ -914,7 +914,7 @@ MapDef makeTatara() {
         "TTTTTTTTTTTT::TTTTTTTTTTTT",
     };
     m.buildings = {
-        {4, 3, 7, 4, BuildingStyle::Shrine, 3, MapId::MetalTrial, 4, 6},
+        {4, 3, 7, 4, BuildingStyle::Shrine, 3, MapId::MetalTrial, 7, 25},
         {15, 3, 6, 4, BuildingStyle::House, 3, MapId::Count, 0, 0},
     };
     m.npcs = {
@@ -1084,7 +1084,7 @@ MapDef makeTsumuji() {
         "TTTTTTTTTTTTTTTTTTTTTTTTTT",
     };
     m.buildings = {
-        {4, 3, 7, 4, BuildingStyle::Shrine, 3, MapId::WindTrial, 4, 6},
+        {4, 3, 7, 4, BuildingStyle::Shrine, 3, MapId::WindTrial, 7, 23},
         {15, 3, 6, 4, BuildingStyle::House, 3, MapId::Count, 0, 0},
     };
     m.npcs = {
@@ -1127,22 +1127,40 @@ MapDef makeWindTrial() {
     m.indoor = true;
     m.border = 'x';
     m.rows = {
-        "wwwWwWwww",
-        "pffbbbffp",
-        "fffffffff",
-        "ftttttttf",
-        "ftttttttf",
-        "ftttttttf",
-        "fffffffff",
-        "ffffmffff",
+        "wwDwwwWwWwwwwww",
+        "xpffffbbbffffpx",
+        "xfffffffffffffx",
+        "xfftttttttttffx",
+        "xfftttttttttffx",
+        "xfftttttttttffx",
+        "xfffffffffffffx",
+        "wwwwwwwqwwwwwww",
+        "x+++++fff+++++x",
+        "x+R+++++++++++x",
+        "x+++++fff+++++x",
+        "x+++++++++++++x",
+        "xR+++fff++++++x",
+        "x++++ff?++++++x",
+        "x++++++++++f?+x",
+        "x++fff+++++ff+x",
+        "x++f?f++5+++++x",
+        "x+++++++fff+f?x",
+        "x+R+++++fff+ffx",
+        "x++++f?fff++++x",
+        "wwwwwwwfwwwwwww",
+        "wDwwwwwfwwwwwww",
+        "xfffffffffffffx",
+        "xpfffffffffffpx",
+        "wwwwwwwmwwwwwww"
     };
     m.npcs = {
-        {4, 2, Dir::Down, Look::Tengu, false, talkTrainer, nullptr, kTrainerSoramaru},
-        {2, 3, Dir::Right, Look::Hiker, false, talkTrainer, nullptr, 43},
-        {6, 5, Dir::Left, Look::Hiker, false, talkTrainer, nullptr, 42},
+        {7, 2, Dir::Down, Look::Tengu, false, talkTrainer, nullptr, kTrainerSoramaru},
+        {4, 4, Dir::Right, Look::Hiker, false, talkTrainer, nullptr, 43},
+        {10, 6, Dir::Left, Look::Hiker, false, talkTrainer, nullptr, 42},
     };
-    m.props = {{3, 1, PropKind::Hidden, readFan}, {4, 1, PropKind::Hidden, readFan}, {5, 1, PropKind::Hidden, readFan}};
-    m.exits = {{4, 7, MapId::Tsumuji, 7, 7}};
+    m.props = {{6, 1, PropKind::Hidden, readFan}, {7, 1, PropKind::Hidden, readFan}, {8, 1, PropKind::Hidden, readFan}};
+    m.exits = {{7, 24, MapId::Tsumuji, 7, 7}};
+    m.warps = {{1, 21, MapId::WindTrial, 2, 1, Dir::Down}, {2, 0, MapId::WindTrial, 1, 22, Dir::Down}};  // しれんを こえると ひらく わきの とびら
     return m;
 }
 
@@ -1278,7 +1296,7 @@ MapDef makeYukimi() {
         "PPPPPPPPPPPPPPPPPPPPPPPPPP",
     };
     m.buildings = {
-        {4, 3, 7, 4, BuildingStyle::Shrine, 3, MapId::SnowTrial, 4, 6},
+        {4, 3, 7, 4, BuildingStyle::Shrine, 3, MapId::SnowTrial, 7, 23},
         {15, 3, 6, 4, BuildingStyle::House, 3, MapId::Count, 0, 0},
     };
     m.npcs = {
@@ -1316,22 +1334,40 @@ MapDef makeSnowTrial() {
     m.indoor = true;
     m.border = 'x';
     m.rows = {
-        "wwwWwWwww",
-        "pffbbbffp",
-        "fffffffff",
-        "ftttttttf",
-        "ftttttttf",
-        "ftttttttf",
-        "fffffffff",
-        "ffffmffff",
+        "wwDwwwWwWwwwwww",
+        "xpffffbbbffffpx",
+        "xfffffffffffffx",
+        "xfftttttttttffx",
+        "xfftttttttttffx",
+        "xfftttttttttffx",
+        "xfffffffffffffx",
+        "wwwwwwwqwwwwwww",
+        "xPPPPPPSPPPPPPx",
+        "xIPIIIIIIIIIIIx",
+        "xIPIIIIIIPPPIIx",
+        "xIIIIIIIIPIIPIx",
+        "xIIIIIIIIIIIIIx",
+        "xIIIIII;IIPIIIx",
+        "xPIIIIIIIIIIIIx",
+        "xSSI6IIIIPIIIIx",
+        "xIP6IPIPIIII6Ix",
+        "xIIIIIIIIPIIIIx",
+        "xIIIIIIIIPIIIIx",
+        "xPPPSSSSS7SPPPx",
+        "wwwwwwwfwwwwwww",
+        "wDwwwwwfwwwwwww",
+        "xfffffffffffffx",
+        "xpfffffffffffpx",
+        "wwwwwwwmwwwwwww"
     };
     m.npcs = {
-        {4, 2, Dir::Down, Look::Yukionna, false, talkTrainer, nullptr, kTrainerShizuri},
-        {2, 3, Dir::Right, Look::Lass, false, talkTrainer, nullptr, 51},
-        {6, 5, Dir::Left, Look::Kid, false, talkTrainer, nullptr, 50},
+        {7, 2, Dir::Down, Look::Yukionna, false, talkTrainer, nullptr, kTrainerShizuri},
+        {4, 4, Dir::Right, Look::Lass, false, talkTrainer, nullptr, 51},
+        {10, 6, Dir::Left, Look::Kid, false, talkTrainer, nullptr, 50},
     };
-    m.props = {{3, 1, PropKind::Hidden, readIceMirror}, {4, 1, PropKind::Hidden, readIceMirror}, {5, 1, PropKind::Hidden, readIceMirror}};
-    m.exits = {{4, 7, MapId::Yukimi, 7, 7}};
+    m.props = {{6, 1, PropKind::Hidden, readIceMirror}, {7, 1, PropKind::Hidden, readIceMirror}, {8, 1, PropKind::Hidden, readIceMirror}};
+    m.exits = {{7, 24, MapId::Yukimi, 7, 7}};
+    m.warps = {{1, 21, MapId::SnowTrial, 2, 1, Dir::Down}, {2, 0, MapId::SnowTrial, 1, 22, Dir::Down}};  // しれんを こえると ひらく わきの とびら
     return m;
 }
 
@@ -1388,7 +1424,7 @@ MapDef makeTsukimi() {
         "TTTTTTTTTTTTTTTTTTTTTTTTTT",
     };
     m.buildings = {
-        {4, 3, 7, 4, BuildingStyle::Shrine, 3, MapId::NightTrial, 4, 6},
+        {4, 3, 7, 4, BuildingStyle::Shrine, 3, MapId::NightTrial, 7, 23},
         {15, 3, 6, 4, BuildingStyle::House, 3, MapId::Count, 0, 0},
     };
     m.npcs = {
@@ -1563,22 +1599,40 @@ MapDef makeNightTrial() {
     m.indoor = true;
     m.border = 'x';
     m.rows = {
-        "wwwWwWwww",
-        "pffbbbffp",
-        "fffffffff",
-        "ftttttttf",
-        "ftttttttf",
-        "ftttttttf",
-        "fffffffff",
-        "ffffmffff",
+        "wwDwwwWwWwwwwww",
+        "xpffffbbbffffpx",
+        "xfffffffffffffx",
+        "xfftttttttttffx",
+        "xfftttttttttffx",
+        "xfftttttttttffx",
+        "xfffffffffffffx",
+        "wwwwwwwqwwwwwww",
+        "x88888fff88888x",
+        "x8888888888888x",
+        "x8888888R88888x",
+        "x88888888888R8x",
+        "x88R888R888888x",
+        "x8888888888888x",
+        "xff888R88888ffx",
+        "xff8888888888fx",
+        "x8888R88888888x",
+        "x888888888888fx",
+        "x8888888R88888x",
+        "x8888fffff8888x",
+        "wwwwwwwfwwwwwww",
+        "wDwwwwwfwwwwwww",
+        "xfffffffffffffx",
+        "xpfffffffffffpx",
+        "wwwwwwwmwwwwwww"
     };
     m.npcs = {
-        {4, 2, Dir::Down, Look::Tsukuyomi, false, talkTrainer, nullptr, kTrainerYoi},
-        {2, 3, Dir::Right, Look::Lass, false, talkTrainer, nullptr, 61},
-        {6, 5, Dir::Left, Look::Kid, false, talkTrainer, nullptr, 60},
+        {7, 2, Dir::Down, Look::Tsukuyomi, false, talkTrainer, nullptr, kTrainerYoi},
+        {4, 4, Dir::Right, Look::Lass, false, talkTrainer, nullptr, 61},
+        {10, 6, Dir::Left, Look::Kid, false, talkTrainer, nullptr, 60},
     };
-    m.props = {{3, 1, PropKind::Hidden, readMoonMirror}, {4, 1, PropKind::Hidden, readMoonMirror}, {5, 1, PropKind::Hidden, readMoonMirror}};
-    m.exits = {{4, 7, MapId::Tsukimi, 7, 8}};
+    m.props = {{6, 1, PropKind::Hidden, readMoonMirror}, {7, 1, PropKind::Hidden, readMoonMirror}, {8, 1, PropKind::Hidden, readMoonMirror}};
+    m.exits = {{7, 24, MapId::Tsukimi, 7, 8}};
+    m.warps = {{1, 21, MapId::NightTrial, 2, 1, Dir::Down}, {2, 0, MapId::NightTrial, 1, 22, Dir::Down}};  // しれんを こえると ひらく わきの とびら
     return m;
 }
 
@@ -1644,7 +1698,7 @@ MapDef makeAsahi() {
         "TTTTTTTTTTTTTTTTTTTTTTTTTT",
     };
     m.buildings = {
-        {4, 3, 7, 4, BuildingStyle::Shrine, 3, MapId::LightTrial, 4, 6},
+        {4, 3, 7, 4, BuildingStyle::Shrine, 3, MapId::LightTrial, 7, 23},
         {15, 3, 6, 4, BuildingStyle::House, 3, MapId::Count, 0, 0},
     };
     m.toriis = {{11, 13}};
@@ -1691,22 +1745,40 @@ MapDef makeLightTrial() {
     m.indoor = true;
     m.border = 'x';
     m.rows = {
-        "wwwWwWwww",
-        "pffbbbffp",
-        "fffffffff",
-        "ftttttttf",
-        "ftttttttf",
-        "ftttttttf",
-        "fffffffff",
-        "ffffmffff",
+        "wwDwwwWwWwwwwww",
+        "xpffffbbbffffpx",
+        "xfffffffffffffx",
+        "xfftttttttttffx",
+        "xfftttttttttffx",
+        "xfftttttttttffx",
+        "xfffffffffffffx",
+        "wwwwwwwqwwwwwww",
+        "xfffffff9fffffx",
+        "x!!!!!!!!!!!!!x",
+        "x!!!!!!!!!!!!!x",
+        "xfffffffffffffx",
+        "xfff@fffffR!fRx",
+        "xfffff!f@ffff@x",
+        "x!!!!!!!!!!!!!x",
+        "x!!!!!!!!!!!!!x",
+        "xfffffffffffffx",
+        "xfffffffff$fffx",
+        "{ffff%ffff&ff%x",
+        "xffffffff7ffffx",
+        "wwwwwwwfwwwwwww",
+        "wDwwwwwfwwwwwww",
+        "xfffffffffffffx",
+        "xpfffffffffffpx",
+        "wwwwwwwmwwwwwww"
     };
     m.npcs = {
-        {4, 2, Dir::Down, Look::Miko, false, talkTrainer, nullptr, kTrainerAsahi},
-        {2, 3, Dir::Right, Look::Miko, false, talkTrainer, nullptr, 69},
-        {6, 5, Dir::Left, Look::Guard, false, talkTrainer, nullptr, 68},
+        {7, 2, Dir::Down, Look::Miko, false, talkTrainer, nullptr, kTrainerAsahi},
+        {4, 4, Dir::Right, Look::Miko, false, talkTrainer, nullptr, 69},
+        {10, 6, Dir::Left, Look::Guard, false, talkTrainer, nullptr, 68},
     };
-    m.props = {{3, 1, PropKind::Hidden, readSunMirror}, {4, 1, PropKind::Hidden, readSunMirror}, {5, 1, PropKind::Hidden, readSunMirror}};
-    m.exits = {{4, 7, MapId::Asahi, 7, 7}};
+    m.props = {{6, 1, PropKind::Hidden, readSunMirror}, {7, 1, PropKind::Hidden, readSunMirror}, {8, 1, PropKind::Hidden, readSunMirror}};
+    m.exits = {{7, 24, MapId::Asahi, 7, 7}};
+    m.warps = {{1, 21, MapId::LightTrial, 2, 1, Dir::Down}, {2, 0, MapId::LightTrial, 1, 22, Dir::Down}};  // しれんを こえると ひらく わきの とびら
     return m;
 }
 
@@ -1907,22 +1979,42 @@ MapDef makeMetalTrial() {
     m.indoor = true;
     m.border = 'x';
     m.rows = {
-        "wwwWwWwww",
-        "pffhhhffp",
-        "fffffffff",
-        "ftttttttf",
-        "ftttttttf",
-        "ftttttttf",
-        "fffffffff",
-        "ffffmffff",
+        "wwDwwwWwWwwwwww",
+        "xpffffhhhffffpx",
+        "xfffffffffffffx",
+        "xfftttttttttffx",
+        "xfftttttttttffx",
+        "xfftttttttttffx",
+        "xfffffffffffffx",
+        "wwwwwwwqwwwwwww",
+        "xfff>fffffffffx",
+        "xfff|fffffffffx",
+        "xf(/[/(/(/)/(fx",
+        "xf|f|f|f|f|f|fx",
+        "xf(/(/(/)/)/)<x",
+        "xf|f|f|f|f|f|fx",
+        "xf)/(/(/)/(/(fx",
+        "xfffffffffffffx",
+        "x!!!!!!!!!-!!!x",
+        "xfffffffff|fffx",
+        "x<(/(fffff)/)fx",
+        "xf|f|fffff|fffx",
+        "xf(/)/)/)/(fffx",
+        "xfffffffffffffx",
+        "wwwwwwwfwwwwwww",
+        "wDwwwwwfwwwwwww",
+        "xfffffffffffffx",
+        "xpfffffffffffpx",
+        "wwwwwwwmwwwwwww"
     };
     m.npcs = {
-        {4, 2, Dir::Down, Look::Smith, false, talkTrainer, nullptr, kTrainerKanae},
-        {2, 3, Dir::Right, Look::Miner, false, talkTrainer, nullptr, 33},
-        {6, 5, Dir::Left, Look::Smith, false, talkTrainer, nullptr, 32},
+        {7, 2, Dir::Down, Look::Smith, false, talkTrainer, nullptr, kTrainerKanae},
+        {4, 4, Dir::Right, Look::Miner, false, talkTrainer, nullptr, 33},
+        {10, 6, Dir::Left, Look::Smith, false, talkTrainer, nullptr, 32},
     };
-    m.props = {{3, 1, PropKind::Hidden, readAnvil}, {4, 1, PropKind::Hidden, readAnvil}, {5, 1, PropKind::Hidden, readAnvil}};
-    m.exits = {{4, 7, MapId::Tatara, 7, 7}};
+    m.props = {{6, 1, PropKind::Hidden, readAnvil}, {7, 1, PropKind::Hidden, readAnvil}, {8, 1, PropKind::Hidden, readAnvil}};
+    m.exits = {{7, 26, MapId::Tatara, 7, 7}};
+    m.warps = {{1, 23, MapId::MetalTrial, 2, 1, Dir::Down}, {2, 0, MapId::MetalTrial, 1, 24, Dir::Down}};  // しれんを こえると ひらく わきの とびら
     return m;
 }
 

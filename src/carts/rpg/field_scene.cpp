@@ -47,6 +47,7 @@ struct Actor {
     int span = kTile;       // 1 回の移動の きょり (ジャンプは 32)
     bool parity = false;    // 足を交互に出す
     bool jumping = false;
+    bool sliding = false;   // こおりを すべっている
     // NPC 用
     const NpcDef* def = nullptr;
     int homeX = 0, homeY = 0;
@@ -56,7 +57,7 @@ struct Actor {
     int px() const { return x * kTile - dirDx(dir) * remain; }
     int py() const { return y * kTile - dirDy(dir) * remain; }
     int step() const {
-        if (!moving() || jumping) return 0;
+        if (!moving() || jumping || sliding) return 0;
         return (remain * 2 > span) ? (parity ? 1 : 2) : 0;
     }
     int lift() const {  // ジャンプの高さ
@@ -113,7 +114,7 @@ public:
 
     // しれんの とちゅうの セーブ: しかけは もとに もどるので、いりぐちから
     void trialEntrance() {
-        if (trial_.kind == TrialKind::None || trialOpen(g_, g_.map) || player_.y >= trialHallY(g_.map)) return;
+        if (trial_.kind == TrialKind::None || player_.y >= trialHallY(g_.map) || (player_.y <= kTrialGateY && trialOpen(g_, g_.map))) return;
         loadMap(g_.map, 7, trialHallY(g_.map) + 1, Dir::Up);
     }
     // しれんの へやに はいった
@@ -202,7 +203,7 @@ public:
 
     void update(Console& c) override {
         updateField(c);
-        if (trial_.kind != TrialKind::None) trialProbe() = {trial_, player_.x, player_.y, mode_ == Mode::Walk && !player_.moving(), mode_ == Mode::Drum, mode_ == Mode::Drum ? drum_.due() : '\0'};
+        if (trial_.kind != TrialKind::None) trialProbe() = {trial_, player_.x, player_.y, mode_ == Mode::Walk && !player_.moving() && trial_.busy == 0, mode_ == Mode::Drum, mode_ == Mode::Drum ? drum_.due() : '\0'};
     }
     void updateField(Console& c) {
         if (event_ >= FieldEvent::ShadowWon && event_ <= FieldEvent::ZenosLost) {  // かげの まきの つづきへ
@@ -288,6 +289,8 @@ public:
             for (int tx = tx0; tx <= tx0 + kScreenW / kTile + 1; ++tx)
                 if (const char t = tile(tx, ty); isTrialTile(t)) drawTrialTile(s, trial_, t, tx, ty, tx * kTile - camX, ty * kTile - camY, frame_);
                 else drawTile(s, t, tx * kTile - camX, ty * kTile - camY, frame_);
+
+        drawTrialUnder(s, trial_, camX, camY, frame_);
 
         // 建物
         for (const auto& b : map_->buildings)
@@ -505,6 +508,26 @@ private:
             flameOut(c, "ぽたっ！ じゅうう…\nしずくで ひが きえてしまった！");
             return;
         }
+        if (trial_.busy > 0) {  // てつが ながれる・ゆきだるまが すべる
+            if (--trial_.busy > 0) return;
+            const Lines l = trialBusyEnd(trial_);
+            if (l.empty()) return;
+            c.audio().play(trial_.goal || trial_.bridge ? sfx::save() : sfx::bump());
+            openTalk(l);
+            return;
+        }
+        if (trial_.kind == TrialKind::Night && trialNight(trial_, p.x, p.y)) {
+            c.audio().play(sfx::bump());
+            p.x = trial_.safeX;
+            p.y = trial_.safeY;
+            p.remain = 0;
+            p.sliding = p.jumping = false;
+            p.dir = Dir::Up;
+            trial_.dark = 0;
+            chain_ = false;
+            openTalk({"やみに のまれて しまった…\nきがつくと やすんだ ゆかに いた。"});
+            return;
+        }
         if (p.moving()) {
             advance(p);
             if (!p.moving()) onArrive(c);
@@ -572,6 +595,18 @@ private:
                 return;
             }
         }
+        if (int gx = a.x, gy = a.y, n = 0; &a == &player_ && trialGlide(trial_, gx, gy, dirDx(a.dir), dirDy(a.dir), n)) {
+            a.x = gx;
+            a.y = gy;
+            a.span = a.remain = n * kTile;
+            a.jumping = trial_.kind == TrialKind::Wind;
+            a.sliding = !a.jumping;
+            a.speed = 3;
+            bumpT_ = 0;
+            chain_ = !a.jumping;
+            if (a.jumping || n > 1) c.audio().play(sfx::jump());
+            return;
+        }
         if (blocked(nx, ny, &a)) {
             // ぶつかった: その場で足ぶみ
             if (bumpT_ <= 0) {
@@ -609,7 +644,7 @@ private:
         a.remain -= a.speed;
         if (a.remain <= 0) {
             a.remain = 0;
-            a.jumping = false;
+            a.jumping = a.sliding = false;
             a.span = kTile;
         }
     }
@@ -619,7 +654,9 @@ private:
         walkBond();
         if (trial_.kind != TrialKind::None) {
             if (trialStep(trial_, p.x, p.y)) return flameOut(c, "ひだねが もえつきて しまった…");
-            if (p.y == kTrialGateY && !trialDone(g_, g_.map)) return trialClear(c);
+            if (p.y >= trialHallY(g_.map) - 1) trial_.fair = true;
+            if (p.y < kTrialGateY) trial_.fair = false;
+            if (p.y == kTrialGateY && trial_.fair && !trialDone(g_, g_.map)) return trialClear(c);
         }
         if (const BuildingDef* b = buildingAt(p.x, p.y)) {
             if (isDoor(*b, p.x, p.y)) {
@@ -821,14 +858,14 @@ private:
     }
     void trialClear(Console& c) {
         const Lines l = trialReward(g_, g_.map);
-        trial_.open = true;
+        trial_.open = trial_.done = true;
         c.audio().play(sfx::save());
         openTalk(l);
     }
     bool useTrial(Console& c, int x, int y) {
-        if (trial_.kind == TrialKind::None || !isTrialTile(map_->at(x, y))) return false;
-        const TrialUse u = trialUse(g_, trial_, x, y);
-        if (u.lines.empty() && u.drum < 0) return false;
+        if (trial_.kind == TrialKind::None || (!isTrialTile(map_->at(x, y)) && !trial_.solid(map_->at(x, y), x, y))) return false;
+        const TrialUse u = trialUse(g_, trial_, x, y, player_.x, player_.y);
+        if (u.lines.empty() && u.drum < 0 && !u.acted) return false;
         c.audio().play(u.sound == TrialUse::Lever ? sfx::door() : u.sound == TrialUse::None ? sfx::talk() : sfx::save());
         if (u.drum >= 0) {
             drumStage_ = u.drum;

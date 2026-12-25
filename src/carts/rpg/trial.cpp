@@ -21,6 +21,11 @@ int leaderOf(MapId m) {
         case TrialKind::Water: return kTrainerMizuki;
         case TrialKind::Fire: return kTrainerHomura;
         case TrialKind::Thunder: return kTrainerRaizou;
+        case TrialKind::Metal: return kTrainerKanae;
+        case TrialKind::Wind: return kTrainerSoramaru;
+        case TrialKind::Snow: return kTrainerShizuri;
+        case TrialKind::Night: return kTrainerYoi;
+        case TrialKind::Light: return kTrainerAsahi;
         default: return -1;
     }
 }
@@ -32,6 +37,11 @@ TrialKind trialKind(MapId m) {
         case MapId::Trial: return TrialKind::Water;
         case MapId::FireTrial: return TrialKind::Fire;
         case MapId::ThunderTrial: return TrialKind::Thunder;
+        case MapId::MetalTrial: return TrialKind::Metal;
+        case MapId::WindTrial: return TrialKind::Wind;
+        case MapId::SnowTrial: return TrialKind::Snow;
+        case MapId::NightTrial: return TrialKind::Night;
+        case MapId::LightTrial: return TrialKind::Light;
         default: return TrialKind::None;
     }
 }
@@ -56,13 +66,29 @@ Lines trialIntro(const GameState& g, MapId m) {
         case TrialKind::Thunder:
             l = {"どん！ どどん！\n「いかずちの しれんじゃ！」", "「3つの たいこを うちならせば\nとびらが ひらく。」", "「まずは わしの おとを よく きけ。\nつぎの いっしゅうで まねるんじゃ！」"};
             break;
+        case TrialKind::Metal:
+            l = {"かあん！ かあん！\n「かねの しれんだよ！」", "「みぞを まわして ろから かたまで\nとけた てつの みちを つなぎな！」", "「はしと かぎ、ふたつ つくれたら\nたいした もんだ！」"};
+            break;
+        case TrialKind::Wind:
+            l = {"ひゅうう…\n「かぜの しれんじゃ。」", "「しまの はしから かぜの むきへ\nふみだせば からだが とぶ。」", "「かざみどりを まわせば\nかぜは みぎまわりに かわるぞ。」"};
+            break;
+        case TrialKind::Snow:
+            l = {"しん… と つめたい こえが する。\n「ゆきの しれんです。」", "「こおりの うえは とまれません。\nゆきだるまを おして とまる ばしょに。」", "「こまったら いりぐちの すずを\nならしなさい。もとに もどります。」"};
+            break;
+        case TrialKind::Night:
+            l = {"くらやみから こえが する…\n「よるの しれんへ ようこそ。」", "「つきの あかりは ゆっくり うごく。\nはなれずに いっしょに あるいて。」", "「やみに ながく いると のまれて\nさいごに やすんだ ゆかへ もどるよ。」"};
+            break;
+        case TrialKind::Light:
+            l = {"まぶしい こえが ふってくる。\n「ひかりの しれんです！」", "「かがみを はこんで だいに のせ\nひかりを まげて ください。」", "「さけめに かかる ひかりは はしに。\nおおかがみまで とどけましょう！」", "「こまったら いりぐちの すずを\nならせば もとに もどります。」"};
+            break;
         default: return l;
     }
+    if (const Chibi* h = helperOf(g, trialType(trialKind(m)))) l.push_back(std::string(h->name()) + "が はりきって いる！\nちからを かして くれそうだ。");
     if (trialOpen(g, m)) l.push_back("(ひだりの とびらから ぬしの ところへ\nまっすぐ いける。)");
     return l;
 }
 
-bool isTrialTile(char t) { return std::string_view("aceijvsBlydFzqD").find(t) != std::string_view::npos; }
+bool isTrialTile(char t) { return std::string_view("aceijvsBlydFzqD()[/|<>-+?687!{@&%95;$").find(t) != std::string_view::npos; }
 
 // ---------------------------------------------------------------- しかけの じょうたい
 void TrialState::enter(const GameState& g, MapId m) {
@@ -70,8 +96,11 @@ void TrialState::enter(const GameState& g, MapId m) {
     map = m;
     kind = trialKind(m);
     open = trialOpen(g, m);
-    if (kind == TrialKind::Fire && trialDone(g, m)) furnace = true;
-    if (kind == TrialKind::Thunder && open) drums = 3;
+    done = trialDone(g, m);
+    if (kind == TrialKind::Fire && done) furnace = true;
+    if (kind == TrialKind::Thunder && done) drums = 3;
+    if (kind == TrialKind::Night) helped = helperOf(g, Type::Night) != nullptr;
+    if (kind >= TrialKind::Metal) enterMore();
 }
 bool TrialState::solid(char c, int x, int y) const {
     switch (c) {
@@ -84,13 +113,14 @@ bool TrialState::solid(char c, int x, int y) const {
         case 'y': return !furnace && burnt.count(key(x, y)) == 0;
         case 'D': return !open;
         case 'q': {
-            if (open) return false;
-            if (kind == TrialKind::Water) return false;  // みずの やしろは たどりつけば よい
+            if (done) return false;
             if (kind == TrialKind::Fire) return !furnace;
+            if (kind == TrialKind::Metal || kind == TrialKind::Light) return !goal;
+            if (kind != TrialKind::Thunder) return false;  // たどりつけば よい
             return drums <= (15 - y) / 4;  // したから 1つずつ
         }
         case 'j': case 'v': case 'B': case 'l': case 'F': case 'z': return true;
-        default: return false;
+        default: return kind >= TrialKind::Metal && solidMore(c, x, y);
     }
 }
 bool TrialState::wet(int x, int y) const { return kind == TrialKind::Fire && !furnace && (t + static_cast<uint32_t>(x * 37 + y * 53)) % 130 < 36; }
@@ -98,7 +128,7 @@ bool TrialState::wet(int x, int y) const { return kind == TrialKind::Fire && !fu
 namespace { TrialProbe g_probe; }
 TrialProbe& trialProbe() { return g_probe; }
 
-TrialUse trialUse(const GameState& g, TrialState& st, int x, int y) {
+TrialUse trialUse(const GameState& g, TrialState& st, int x, int y, int px, int py) {
     TrialUse u;
     const char c = mapDef(st.map).at(x, y);
     const int k = TrialState::key(x, y);
@@ -180,19 +210,22 @@ TrialUse trialUse(const GameState& g, TrialState& st, int x, int y) {
             break;
         }
         case 'q':
-            if (st.solid(c, x, y)) u.lines = {st.kind == TrialKind::Fire ? "とびらは しまっている。\nかまどに ひを いれよう。" : "とびらは しまっている。\nこの へやの たいこを うとう。"};
+            if (st.solid(c, x, y)) u.lines = {st.kind == TrialKind::Metal ? "とびらは しまっている。\nかぎの かたに てつを ながそう。" : st.kind == TrialKind::Light ? "とびらは しまっている。\nおおかがみに ひかりを とどけよう。" : st.kind == TrialKind::Fire ? "とびらは しまっている。\nかまどに ひを いれよう。" : "とびらは しまっている。\nこの へやの たいこを うとう。"};
             break;
         case 'D':
             if (st.solid(c, x, y)) u.lines = {"うちがわから かぎが かかっている。\nしれんを こえると ひらくらしい。"};
             break;
-        default: break;
+        default:
+            if (st.kind >= TrialKind::Metal) trialUseMore(helperOf(g, trialType(st.kind)), st, c, x, y, px, py, u);
+            break;
     }
     return u;
 }
 void trialAnswer(const GameState& g, TrialState& st) {
-    if (const Chibi* h = helperOf(g, Type::Water)) {
+    if (const Chibi* h = helperOf(g, trialType(st.kind))) {
         st.helped = true;
         st.helper = h->species;
+        trialAnswerMore(st);
     }
 }
 bool trialStep(TrialState& st, int, int y) {
@@ -213,7 +246,8 @@ Lines trialReward(GameState& g, MapId m) {
     if (k < 0 || trialDone(g, m)) return {};
     g.beaten.set(static_cast<size_t>(kTrialBit + k));
     static const struct { const char* name; ItemId item; int n; } r[] = {
-        {"みずの", ItemId::TokuDango, 3}, {"ひの", ItemId::ChikaraMochi, 3}, {"いかずちの", ItemId::Kitsuke, 3}};
+        {"みずの", ItemId::TokuDango, 3}, {"ひの", ItemId::ChikaraMochi, 3}, {"いかずちの", ItemId::Kitsuke, 3}, {"かねの", ItemId::OoYakusou, 3},
+        {"かぜの", ItemId::TokuDango, 5}, {"ゆきの", ItemId::Mannouyaku, 2}, {"よるの", ItemId::KiwamiDango, 2}, {"ひかりの", ItemId::KiwamiDango, 3}};
     int& have = g.item(r[k].item);
     have = std::min(kItemMax, have + r[k].n);
     return {std::string(r[k].name) + " しれんを のりこえた！", "ごほうびに " + std::string(itemDef(r[k].item).name) + "を\n" + std::to_string(r[k].n) + "こ もらった！",
@@ -259,6 +293,7 @@ void drawGate(Screen& s, int x, int y, bool side) {
 }  // namespace
 
 void drawTrialTile(Screen& s, const TrialState& st, char c, int mx, int my, int x, int y, uint32_t f) {
+    if (drawTrialMore(s, st, c, mx, my, x, y, f)) return;
     const bool solid = st.solid(c, mx, my);
     const int k = TrialState::key(mx, my);
     switch (c) {
@@ -385,6 +420,7 @@ void drawTrialTile(Screen& s, const TrialState& st, char c, int mx, int my, int 
 
 void drawTrialOver(Screen& s, const TrialState& st, int camX, int camY, int px, int py, uint32_t f) {
     if (st.kind == TrialKind::None) return;
+    if (st.kind >= TrialKind::Metal) return drawTrialOverMore(s, st, camX, camY, px, py, f);
     const MapDef& m = mapDef(st.map);
     if (st.kind == TrialKind::Water && st.helped) {  // はしに なっている ちびがみ
         int n = 0, sx = 0, sy = 0;

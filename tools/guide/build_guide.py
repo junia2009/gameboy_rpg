@@ -293,7 +293,7 @@ def tips_box(mi):
 def area_pages(ch, mi):
     m = D["maps"][mi]
     keys = [("pin", "1", "みちの ひと"), ("heal", "♥", "かいふく"), ("shop", "🍡", "だんごや"), ("box", "⛩", "おやしろ"), ("quest", "？", "おねがい"), ("charm", "守", "おまもり")]
-    body = head(ch, mapname(mi), f'{m["w"]}×{m["h"]} マス') + map_figure(mi, maxh=318 if mi in (7, 10, 14) else 380, show_legends=(mi == 31)) + legend_key(keys) + tips_box(mi)
+    body = head(ch, mapname(mi), f'{m["w"]}×{m["h"]} マス') + map_figure(mi, maxh=318 if mi in (7, 10, 14, 17, 20, 23, 27, 29) else 380, show_legends=(mi == 31)) + legend_key(keys) + tips_box(mi)
     page(f"map{mi}", body, "map", ch, mapname(mi))
     # データの ページ (ながければ つづきへ)
     enc = enc_cards(mi)
