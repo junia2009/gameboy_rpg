@@ -33,6 +33,7 @@ enum class Look : int {
     Yura,     // ユラ (ヤソマガの いもうと)
     Zenos,    // ゼノス (オリュンの みやこの おう)
     Perio, Dais, Meria, Risa, Hippo, Agro, Astra, Lyra,  // オリュンの みやこの ひと
+    Koyomi, Shige, Nae, Mame, Kurobe,  // もりの おくの さとの ひと
     Count,
 };
 

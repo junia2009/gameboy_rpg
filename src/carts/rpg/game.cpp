@@ -87,7 +87,7 @@ std::string GameState::serialize() const {
                           
                            "." + std::to_string(opt.autosave) + "." + std::to_string(opt.bgm) + "." + std::to_string(opt.se);
     return std::string(buf) + ";p=" + serializeParty(party) + ";i=" + it + ";c=" + std::to_string(money) +
-           ";w=" + bitsToHex(beaten) + ";k=" + serializeParty(box) + ";z=" + bitsToHex(seen) + "." + bitsToHex(caught) + ";r=" + bitsToHex(kira) + ";u=" + std::to_string(towerBest) + ";o=" + ch + ";g=" + op + ";q=" + std::to_string(musubi) + "." + std::to_string(threads) + ";l=" + std::to_string(legendBack) + ";j=" + std::to_string(visited.to_ullong()) + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
+           ";w=" + bitsToHex(beaten) + ";k=" + serializeParty(box) + ";z=" + bitsToHex(seen) + "." + bitsToHex(caught) + ";r=" + bitsToHex(kira) + ";u=" + std::to_string(towerBest) + ";o=" + ch + ";g=" + op + ";q=" + std::to_string(musubi) + "." + std::to_string(threads) + ";l=" + std::to_string(legendBack) + ";j=" + std::to_string(visited.to_ullong()) + ";s=" + sato.pack() + ";h=" + sato.packMates() + ";n=" + name;  // 名前は最後 (UTF-8 をそのまま入れる)
 }
 
 bool GameState::deserialize(const std::string& s) {
@@ -161,12 +161,13 @@ bool GameState::deserialize(const std::string& s) {
     int o[7];
     if (std::sscanf(kv["g"].c_str(), "%d.%d.%d.%d.%d.%d.%d", o, o + 1, o + 2, o + 3, o + 4, o + 5, o + 6) == 7)
         opt = {std::clamp(o[0], 0, 2), o[1] == 1, o[2] == 1, o[4] == 1, std::clamp(o[5], 0, 3), std::clamp(o[6], 0, 3)};
+    sato.unpack(kv["s"], kv["h"]);  // さとづくり (ふるい セーブには ない)
     if (kv.count("j")) {
         visited = std::bitset<64>(std::strtoull(kv["j"].c_str(), nullptr, 10));
     }
     // ふるい セーブ: しるしを もらった ところまでは いっている
     for (const auto& f : flySpots())
-        if (f.trainer < 0 || beat(f.trainer)) visited.set(static_cast<size_t>(f.map));
+        if (f.trainer == -1 || (f.trainer >= 0 && beat(f.trainer))) visited.set(static_cast<size_t>(f.map));
     visited.set(static_cast<size_t>(map));
     return true;
 }

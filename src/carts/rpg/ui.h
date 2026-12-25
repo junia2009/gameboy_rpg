@@ -43,6 +43,7 @@ public:
     size_t page() const { return page_; }
     void update(Console& c);
     void draw(Screen& s, uint32_t frame) const;
+    void labels(const std::string& yes, const std::string& no) { yes_ = yes; no_ = no; }  // open の あとに
     // ばしょを かえる (バトルの したの わく に あわせる とき)。top < 0 で もとに もどす
     static void setSpeed(int v) { speed_ = v; }  // 0 ゆっくり / 1 ふつう / 2 いっき
     static int speed() { return speed_; }
@@ -62,6 +63,7 @@ private:
     bool choosing_ = false;
     int choice_ = 0;
     bool answer_ = false;
+    std::string yes_ = "はい", no_ = "いいえ";
 };
 
 namespace sfx {

@@ -683,6 +683,25 @@ def city_pages():
          f'<div class="tips"><b>むらが にぎやかに なる</b><ul>{li(C.MUSUBI_TOWN)}</ul></div><div class="tips"><b>おまつりの よる</b><ul>{li(C.MUSUBI_FEST)}</ul></div>', "data", None, "おまつり")
 
 
+    mi = next(k for k, m in enumerate(D["maps"]) if m["name"] == "もりの おくの さと")
+    page("sato", head(None, "さとづくり", "もりの おくの さと") + f'<p class="lead small">{C.SATO_STORY}</p>'
+         f'<div class="shgrid"><div class="shcard" style="grid-column:1/-1"><img src="img/maps/{mi}.png" alt="もりの おくの さと" style="width:56%;margin:0 auto;display:block"><b>さとの ちず</b></div></div>'
+         f'<div class="tips"><b>くらしの きほん</b><ul>{li(C.SATO_HOW)}</ul></div>', "data", None, "さとづくり")
+    page("sato2", head(None, "すむ こと たてもの", "さとづくり") +
+         f'<div class="tips"><b>ちびがみと くらす</b><ul>{li(C.SATO_LIVE)}</ul></div>'
+         '<table class="moves"><tr><th>たてもの</th><th>き</th><th>いし</th><th>いいこと</th></tr>' +
+         "".join(f"<tr><td>{a}</td><td>{w}</td><td>{x}</td><td>{e}</td></tr>" for a, w, x, e in C.SATO_HOUSES) + "</table>"
+         f'<div class="tips"><b>たてかた</b><ul>{li(C.SATO_BUILD)}</ul></div>', "data", None, "すむ こと たてもの")
+    cell = {"★": ("#48a0e0", ""), "●": ("#8c8c94", "いわ"), "梅": ("#f5b5cc", "うめ")}
+    grid = "".join(f'<td style="width:34px;height:23px;padding:0;text-align:center;font-size:10px;border:1px solid #fff;background:{cell.get(c, ("#a9d38a", ""))[0]}">{cell.get(c, ("", ""))[1]}</td>' if k % 6 else
+                   f'<tr><td style="width:34px;height:23px;padding:0;text-align:center;font-size:10px;border:1px solid #fff;background:{cell.get(c, ("#a9d38a", ""))[0]}">{cell.get(c, ("", ""))[1]}</td>' for k, c in enumerate("".join(C.SATO_DIG_MAP)))
+    page("sato3", head(None, "たんぼに みずを", "さとづくり (こたえ)") +
+         f'<div class="tips"><b>みぞの ほりかた</b><ul>{li(C.SATO_DIG)}</ul></div>'
+         f'<table style="border-collapse:collapse;margin:8px auto">{grid}</table><p class="lead small" style="text-align:center">うえが いけ、したが たんぼ。あおい ところを ほる (14かい)</p>', "data", None, "たんぼに みずを")
+    page("sato4", head(None, "さとの まいにち", "さとづくり") +
+         f'<div class="tips"><b>くらしの できごと</b><ul>{li(C.SATO_LIFE)}</ul></div><div class="tips"><b>あらしの ひ</b><ul>{li(C.SATO_STORM)}</ul></div>', "data", None, "さとの まいにち")
+
+
 def where_found():
     w = {}
     for mi, m in enumerate(D["maps"]):

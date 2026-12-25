@@ -6,6 +6,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "../../platform/native/cart_test.h"
@@ -16,6 +17,7 @@
 #include "scenes.h"
 #include "musubi.h"
 #include "shade.h"
+#include "sato.h"
 #include "trial.h"
 #include "ui.h"
 #include "world.h"
@@ -561,6 +563,7 @@ void comfort(Context& ctx) {
     g.party.push_back(lead(SpeciesId::Ootengu, 40));
     tryFly(g, "tb_nobadge");
     for (int i = 0; i <= kTrainerSoramaru; ++i) g.beaten.set(static_cast<size_t>(i));
+    g.sato.memo = kMemoIntro;  // もりの こえは もう きいた
     g.party.pop_back();
     tryFly(g, "tc_nowind");
     g.party.push_back(lead(SpeciesId::Ootengu, 40));
@@ -3023,9 +3026,425 @@ void trials(Context& ctx) {
     if (!pr.st.open) ctx.fail("thunder trial is not cleared");
 }
 
+// ---------------------------------------------------------------- さとづくり
+struct SatoSim {
+    Context& ctx;
+    GameState g;
+    SatoLife life;
+    std::string where = "?";
+    bool first = true;  // えらぶ ときの こたえ
+    int fights = 0, fests = 0;
+
+    void check(const Lines& l) {
+        for (const auto& p : l) {
+            int rows = 1;
+            size_t b = 0;
+            while (true) {
+                const size_t e = p.find('\n', b);
+                if (codepointCount(p.substr(b, e == std::string::npos ? e : e - b)) > 18) ctx.fail("sato: long line [" + where + "] " + p);
+                if (e == std::string::npos) break;
+                b = e + 1;
+                ++rows;
+            }
+            if (rows > 2 || p.empty()) ctx.fail("sato: bad page [" + where + "] " + p);
+            if (p.find('{') != std::string::npos) ctx.fail("sato: raw key " + p);
+        }
+    }
+    void refresh() { life.enter(g, MapId::Sato, 77 + static_cast<uint32_t>(g.sato.day)); }
+    void night() {
+        check(satoTick(g, 1));
+        refresh();
+    }
+    void run(SatoOut o) {
+        for (int k = 0; k < 8 && o.any(); ++k) {
+            check(o.lines);
+            if (codepointCount(o.yes) > 14 || codepointCount(o.no) > 14) ctx.fail("sato: long choice " + o.yes);
+            if (o.code > 0) {
+                SatoOut n = life.answer(g, o.code, o.ask ? first : true);
+                if (n.any()) { o = n; continue; }
+            }
+            if (o.act == SatoOut::Night) night();
+            else if (o.act == SatoOut::Fight) { ++fights; refresh(); o = life.poll(g); continue; }
+            else if (o.act == SatoOut::Fest) {
+                ++fests;
+                life.startFest(g);
+                for (int i = 0; i < kFestTime + 2; ++i) life.update(g, 16, 18, false, static_cast<uint32_t>(i));
+                o = life.poll(g);
+                continue;
+            } else if (o.act == SatoOut::Name) { g.sato.name = "ひだまりの"; g.sato.main = kSatoWaitShige; }
+            break;
+        }
+    }
+    bool talk(int who, bool person = true) {
+        for (const auto& f : life.folk())
+            if (f.person == person && f.id == who && !f.hidden) {
+                const SatoPos p{f.x, f.y};
+                run(life.use(g, p.x, p.y, Dir::Up));
+                return true;
+            }
+        return false;
+    }
+    void use(int x, int y, Dir d = Dir::Up) { run(life.use(g, x, y, d)); }
+    void move(SpeciesId sp) { g.sato.mates.push_back({makeChibi(sp, 12), 0, -1, 0}); refresh(); }
+    void need(int step, const char* what) {
+        if (g.sato.main != step) ctx.fail(std::string("sato step: ") + what + " main=" + std::to_string(g.sato.main) + " want " + std::to_string(step));
+        // どの だんかいでも セーブして おなじに もどる・ばしょに とどく
+        GameState r;
+        if (!r.deserialize(g.serialize()) || r.sato.pack() != g.sato.pack() || r.sato.packMates() != g.sato.packMates()) ctx.fail(std::string("sato save: ") + what);
+        check(satoSay(g, {satoGoal(g)}));
+        std::vector<int> seen(kSatoW * kSatoH, 0);
+        std::vector<SatoPos> q = {{26, 13}};
+        seen[13 * kSatoW + 26] = 1;
+        for (size_t i = 0; i < q.size(); ++i)
+            for (const auto& [a, b] : {SatoPos{1, 0}, SatoPos{-1, 0}, SatoPos{0, 1}, SatoPos{0, -1}}) {
+                const int x = q[i].x + a, y = q[i].y + b;
+                if (x < 0 || y < 0 || x >= kSatoW || y >= kSatoH || seen[static_cast<size_t>(y * kSatoW + x)]) continue;
+                if (life.solid(g, x, y, false)) { seen[static_cast<size_t>(y * kSatoW + x)] = 2; continue; }
+                seen[static_cast<size_t>(y * kSatoW + x)] = 1;
+                q.push_back({x, y});
+            }
+        auto reach = [&](int x, int y, const char* n) { if (!seen[static_cast<size_t>(y * kSatoW + x)]) ctx.fail(std::string("sato reach: ") + n + " at " + what); };
+        reach(14, 3, "hokora");
+        reach(21, 5, "hut");
+        reach(kSatoLamp.x, kSatoLamp.y, "lamp");
+        for (const auto& p : kSatoPlotPos) reach(p.x + 1, p.y + 3, "plot");
+        for (const auto& p : kStormPos) reach(p.x, p.y, "storm");
+        for (const auto& f : life.folk())
+            if (!f.hidden) reach(f.x, f.y, "folk");
+        for (int x = kDigX; x < kDigX + kDigW; ++x) reach(x, 14, "dig");
+    }
+    void raise(int plot, int kind) {
+        g.sato.wood = std::max(g.sato.wood, 20);
+        g.sato.stone = std::max(g.sato.stone, 20);
+        if (!satoCanBuild(g, kind)) ctx.fail("sato cannot build");
+        g.sato.plot[plot] = kind + kSatoWork;
+        if (g.sato.main == kSatoBuild) g.sato.main = kSatoWaitBuild;
+        refresh();
+        need(g.sato.main, "scaffold");
+        night();
+        if (!g.sato.built(kind)) ctx.fail("sato not built");
+    }
+    void solveEvent() {
+        SatoState& s = g.sato;
+        const int ev = s.ev;
+        where = "event " + std::to_string(ev);
+        need(s.main, "event");
+        switch (ev) {
+            case kEvLostChild: case kEvHide:
+                if (ev == kEvHide && !(s.evStep & 1)) { const bool f = first; first = true; if (!talk(kMame)) ctx.fail("sato hide: no mame"); first = f; }
+                for (const auto& p : {SatoPos{8, 21}, {24, 23}, {12, 3}, {24, 5}, {8, 9}, {25, 21}, {3, 25}, {13, 21}}) use(p.x, p.y);
+                break;
+            case kEvQuarrel: refresh(); talk(s.evA, false); break;
+            case kEvFever: { const bool f = first; first = true; g.item(ItemId::Yakusou) = 1; talk(kNae); first = f; break; }
+            case kEvRelic: for (const auto& p : {SatoPos{9, 22}, {23, 24}, {11, 6}, {17, 7}, {8, 16}, {18, 20}}) use(p.x, p.y); break;
+            case kEvGuest: use(18, 13); s.ev = kEvNone; break;
+            case kEvDish: talk(kNae); break;
+            case kEvFlowers: talk(kMame); for (const auto& p : {SatoPos{13, 8}, {16, 8}, {13, 10}, {16, 10}, {13, 16}, {16, 16}, {13, 18}, {16, 20}}) use(p.x, p.y); break;
+            case kEvBoar: g.party = {lead(SpeciesId::Raijuu, 60)}; use(8, 17); break;
+            default: break;
+        }
+        if (s.ev != kEvNone) ctx.fail("sato event left " + std::to_string(ev) + " step " + std::to_string(s.evStep));
+    }
+};
+
+void satoStory(Context& ctx, bool first, std::set<int>& seenEv) {
+    SatoSim t{ctx, {}, {}, "start", first};
+    GameState& g = t.g;
+    g.map = MapId::Sato;
+    g.name = "まんまるん";
+    g.x = 26; g.y = 13;
+    g.beaten.set(kTrainerMizuki);
+    for (int id : {kTrainerHomura, kTrainerRaizou, kTrainerKanae, kTrainerSoramaru, kTrainerShizuri, kTrainerYoi, kTrainerAsahi}) g.beaten.set(static_cast<size_t>(id));
+    g.set(kFlagGotStarter);
+    g.party = {lead(SpeciesId::Homurako, 30), makeChibi(SpeciesId::Mikumaru, 20)};
+    SatoState& s = g.sato;
+    s.date = 20800;
+    t.refresh();
+    const bool keep = t.first;
+    t.need(kSatoNew, "new");
+    t.talk(kKoyomi);
+    t.need(kSatoWeeds, "weeds");
+    for (const auto& p : {SatoPos{13, 3}, {15, 3}, {13, 4}, {14, 4}, {15, 4}, {14, 5}}) t.use(p.x, p.y);
+    t.first = true;
+    t.refresh();
+    t.talk(kKoyomi);
+    t.need(kSatoInvite, "invite");
+    t.talk(kKoyomi);
+    t.need(kSatoInvite, "nobody yet");
+    t.move(SpeciesId::Moguradon);
+    t.talk(kKoyomi);
+    t.need(kSatoWaitShige, "named");
+    t.talk(kKoyomi);  // やすむ
+    t.need(kSatoHut, "shige");
+    for (const auto& p : {SatoPos{18, 7}, {21, 7}, {12, 11}, {8, 14}, {20, 14}, {24, 14}, {17, 22}, {11, 20}, {10, 7}, {24, 11}, {8, 18}, {12, 25}, {24, 20}, {18, 25}}) t.use(p.x, p.y);
+    if (s.wood < 16 || s.stone < 12) ctx.fail("sato junk");
+    t.talk(kShige);
+    t.talk(kShige);
+    t.need(kSatoWaitHut, "hut");
+    t.night();
+    t.need(kSatoBuild, "build");
+    t.raise(0, kHouseTea);
+    t.need(kSatoWater, "nae");
+    t.use(3, 5);  // はなす まえは ほれない
+    if (s.dig) ctx.fail("sato dig early");
+    t.talk(kNae);
+    // むだに ほる → かずが つきる → うめもどせる
+    for (int x = 2; x < 8; ++x) for (int y : {9, 11, 14}) t.use(x, y);
+    if (satoDigCount(s.dig) > satoDigMax(g)) ctx.fail("sato dig over");
+    for (int x = 2; x < 8; ++x) for (int y : {9, 11, 14}) if (s.dig >> ((y - 5) * 6 + x - 2) & 1) t.use(x, y);
+    if (s.dig) ctx.fail("sato dig undo");
+    for (const auto& [y, x] : {std::pair<int, int>{0, 1}, {1, 1}, {2, 1}, {2, 2}, {3, 2}, {4, 2}, {4, 3}, {5, 3}, {5, 4}, {6, 4}, {7, 4}, {8, 3}, {8, 4}, {9, 4}}) t.use(x + 2, y + 5);
+    t.need(kSatoWaitWater, "water");
+    t.night();
+    t.need(kSatoLive1, "live1");
+    t.raise(1, kHouseSmith);
+    t.move(SpeciesId::Mizuhame);
+    t.move(SpeciesId::Soyorin);
+    auto live = [&](int until) {
+        for (int d = 0; d < 40 && s.main != until; ++d) {
+            if (s.ev) { seenEv.insert(s.ev); t.solveEvent(); }
+            const bool f = t.first;
+            t.first = false;
+            for (int i = 0; i < kSatoPeople; ++i) t.talk(i);
+            for (int i = 0; i < static_cast<int>(s.mates.size()); ++i) t.talk(i, false);
+            t.first = f;
+            if (s.main != until) t.night();
+        }
+    };
+    t.first = keep;
+    live(kSatoKurobe);
+    t.need(kSatoKurobe, "kurobe");
+    t.talk(kKurobe);
+    t.need(kSatoWaitKurobe, "helped");
+    t.night();
+    t.need(kSatoLost, "lost");
+    for (int i : {kKoyomi, kShige, kNae, kMame, kKurobe}) t.talk(i);
+    t.talk(kKoyomi);
+    if (s.has(kMemoAccused) != keep) ctx.fail("sato accuse");
+    t.refresh();
+    t.need(kSatoLost, "prints");
+    t.use(20, 21, Dir::Right);
+    if (keep) { t.refresh(); t.need(kSatoLost, "leaving"); t.talk(kKurobe); }
+    t.need(kSatoWaitLost, "found");
+    t.night();
+    t.need(kSatoLive2, "live2");
+    t.raise(2, kHouseBath);
+    live(kSatoStorm);
+    t.need(kSatoStorm, "storm");
+    t.first = true;
+    t.talk(kShige);
+    if (!t.life.storming()) ctx.fail("sato storm start");
+    if (keep) for (const auto& p : kStormPos) for (int i = 0; i < kStormNeed; ++i) t.life.use(g, p.x, p.y, Dir::Up);
+    int frames = 0;
+    while (t.life.storming() && frames < kStormTime + 10) t.life.update(g, 14, 13, true, static_cast<uint32_t>(frames++));
+    std::printf("  sato storm: %d frames\n", frames);
+    t.run(t.life.poll(g));
+    t.need(kSatoMissing, "missing");
+    t.talk(kMame);
+    t.use(14, 3);
+    t.need(kSatoFumi, "fumi");
+    { const Talk o = satoObaba(g); t.check(o.lines); if (o.lines.empty() || !satoObaba(g).lines.empty()) ctx.fail("sato obaba"); }
+    t.refresh();
+    t.need(kSatoWarm, "warm");
+    t.talk(kFumi);
+    for (int i : {kShige, kNae, kMame, kKurobe}) if (!t.talk(i)) ctx.fail("sato warm: nobody " + std::to_string(i));
+    for (int i = 0; i < static_cast<int>(s.mates.size()); ++i) t.talk(i, false);
+    t.need(kSatoRelight, "relight");
+    t.talk(kFumi);
+    t.refresh();
+    t.need(kSatoFest, "fest");
+    for (int i : {kShige, kNae, kMame, kKurobe, kFumi}) t.talk(i);
+    t.first = keep;
+    t.talk(kKoyomi);
+    t.need(kSatoDone, "done");
+    if (t.fests != 1) ctx.fail("sato fest");
+    // そのあとの くらし: ぜんぶの できごと・どの じかんたいでも ひとが いる
+    for (int k = kHouseSchool, p = 3; k < kHouseCount; ++k, ++p) t.raise(p, k);
+    for (SpeciesId sp : {SpeciesId::Yorunotobari, SpeciesId::Kodamaru, SpeciesId::Hitodama, SpeciesId::Hikirine, SpeciesId::Hinatan}) t.move(sp);
+    for (int d = 0; d < 90; ++d) {
+        g.tod = static_cast<Tod>(d % 4);
+        s.date += d % 3 == 0;
+        if (d % 3 == 0) s.gift = 0;
+        t.refresh();
+        for (int i = 0; i < 900; ++i) t.life.update(g, 14, 20, true, static_cast<uint32_t>(i));
+        if (s.ev) seenEv.insert(s.ev);
+        for (int i = 0; i < kSatoPeople; ++i) t.talk(i);
+        for (int i = 0; i < static_cast<int>(s.mates.size()); ++i) t.talk(i, false);
+        g.tod = Tod::Day;
+        t.refresh();
+        if (s.ev) { seenEv.insert(s.ev); t.solveEvent(); }
+        for (const auto& p : kSatoPlotPos) t.use(p.x + 1, p.y + 3);
+        t.need(kSatoDone, "after");
+        t.night();
+    }
+    if (static_cast<int>(s.notes.size()) != kSatoNotes || s.notes[0].id != 1) ctx.fail("sato notes " + std::to_string(s.notes.size()));
+    for (const auto& n : s.notes) if (satoNoteText(g, n).empty() || satoNoteText(g, n).find('{') != std::string::npos) ctx.fail("sato note text");
+    std::printf("  sato: day %d relics %x guests %x fights %d mates %d save %zu bytes\n", s.day, s.relics, s.guests, t.fights, static_cast<int>(s.mates.size()), g.serialize().size());
+}
+
+void satoTest(Context& ctx) {
+    std::set<int> ev;
+    satoStory(ctx, true, ev);
+    satoStory(ctx, false, ev);
+    for (int i = 1; i < kEvCount; ++i) if (!ev.count(i)) ctx.fail("sato event never " + std::to_string(i));
+    // ふるい セーブ・こわれた セーブ
+    {
+        GameState o, r;
+        o.party = {makeChibi(SpeciesId::Honoko, 5)};
+        std::string v = o.serialize();
+        v.erase(v.find(";s="), v.find(";n=") - v.find(";s="));
+        if (!r.deserialize(v) || r.sato.main != 0 || !r.sato.mates.empty()) ctx.fail("sato old save");
+        for (const char* bad : {"s=99.1.2", "s=12.0.5.1.0.0.0.77.3.3.3.3.3.0.0.0.0.0.0.2.9.9.1.0/a/b", "s=////,,,/...", "s=-5.x.y/", "s=16"}) {
+            GameState q;
+            std::string w = v;
+            w.insert(w.find(";n="), std::string(";") + bad + ";h=5.10.0.10.0.-1.-1.-1.0.0.20.0.0.あ");
+            if (!q.deserialize(w) || q.sato.mates.size() != 1) ctx.fail(std::string("sato bad save ") + bad);
+            SatoLife l;
+            l.enter(q, MapId::Sato, 3);
+            for (int i = 0; i < 300; ++i) l.update(q, 14, 20, true, static_cast<uint32_t>(i));
+            satoTick(q, 1);
+        }
+    }
+    // がめん
+    GameState g;
+    g.set(kFlagGotStarter); g.set(kFlagMetObaba); g.set(kFlagDay2);
+    g.beaten.set(kTrainerMizuki);
+    g.party = {lead(SpeciesId::Homurako, 30), makeChibi(SpeciesId::Mikumaru, 20)};
+    g.box = {makeChibi(SpeciesId::Moguradon, 22), makeChibi(SpeciesId::Kodamaru, 18)};
+    g.map = MapId::Town;
+    g.x = 5; g.y = 19; g.dir = Dir::Left;
+    test::g_hour = 10;
+    auto open = [&](const GameState& q) { ctx.console.goTo(makeField(q, false), 1); ctx.play({{0, 0, 60, nullptr}}); };
+    auto state = [&] { GameState q; q.deserialize(ctx.storage[kAutoKey]); return q; };
+    auto skip = [&](int n) { ctx.play(Context::spamA(n, 6)); };
+    open(g);
+    ctx.play({{0, 0, 40, "sato_00_rumor"}});
+    skip(6);
+    ctx.play({{kLeft, 130, 90, "sato_01_arrive"}});
+    skip(8);
+    if (state().map != MapId::Sato) ctx.fail("sato warp");
+    ctx.play({{0, 0, 10, "sato_02_ruin"}});
+    GameState q = state();
+    q.x = 14; q.y = 6; q.dir = Dir::Up;
+    q.sato.main = kSatoWeeds;
+    open(q);
+    ctx.play({{0, 0, 10, "sato_03_weeds"}, {kA, 4, 20, nullptr}, {kUp, 20, 10, nullptr}, {kA, 4, 20, "sato_04_cut"}});
+    q.sato.weeds = 63;
+    q.sato.main = kSatoFire;
+    q.y = 5;
+    open(q);
+    auto now = [&]() -> SatoState { return satoProbe().st; };
+    auto until = [&](auto ok, int max) { for (int i = 0; i < max && !ok(); ++i) ctx.play({{kA, 3, 14, nullptr}}); if (!ok()) ctx.fail("sato until " + std::to_string(now().main)); };
+    // その ひとの となりに たって はなす
+    auto near = [&](GameState& v, bool person, int id) {
+        ctx.console.goTo(makeField(v, false), 1);
+        ctx.play({{0, 0, 8, nullptr}});
+        for (int tries = 0; tries < 40; ++tries) {
+            for (const auto& f : satoProbe().folk) {
+                if (f.person != person || f.id != id) continue;
+                const int k = tries % 4;
+                static constexpr int ax[] = {0, 1, -1, 0}, ay[] = {1, 0, 0, -1};
+                static constexpr Dir d[] = {Dir::Up, Dir::Left, Dir::Right, Dir::Down};
+                // もう となりに いる?
+                static constexpr uint16_t key[] = {kUp, kLeft, kRight, kDown};
+                for (int j = 0; j < 4; ++j)
+                    if (tries > 0 && f.x + ax[j] == satoProbe().x && f.y + ay[j] == satoProbe().y) {
+                        ctx.play({{key[j], 2, 4, nullptr}});  // そちらを むく
+                        return;
+                    }
+                v.x = f.x + ax[k]; v.y = f.y + ay[k]; v.dir = d[k];
+                break;
+            }
+            ctx.console.goTo(makeField(v, false), 1);
+        ctx.play({{0, 0, 8, nullptr}});
+        }
+        ctx.fail("sato near: nobody " + std::to_string(id));
+    };
+    test::g_hour = 23;  // よる おそくでも すすめる
+    near(q, true, kKoyomi);
+    ctx.play({{kA, 4, 60, "sato_05_fire"}});
+    until([&] { return now().main == kSatoInvite; }, 20);
+    ctx.play({{0, 0, 60, "sato_06_lit"}});
+    until([&] { return satoProbe().walk; }, 20);
+    until([&] { return now().mates.size() == 1; }, 14);  // はなす → ちょうめん → よぶ → 1ぴきめ
+    ctx.play({{0, 0, 30, "sato_09_moved"}, {kB, 4, 40, nullptr}});
+    if (!satoProbe().walk) ctx.fail("sato menu close");
+    until([&] { return now().main == kSatoName; }, 4);
+    ctx.play(Context::spamA(9, 14));
+    ctx.play({{0, 0, 30, "sato_10_name"}, {kRight, 3, 6, nullptr}, {kA, 3, 6, nullptr}, {kRight, 3, 6, nullptr}, {kA, 3, 6, nullptr}, {kStart, 3, 8, nullptr}, {kA, 3, 60, "sato_11_named"}});
+    until([&] { return now().main == kSatoHut; }, 30);
+    ctx.play({{0, 0, 100, "sato_12_morning"}});
+    if (state().sato.main != kSatoHut || state().sato.name.empty()) ctx.fail("sato field story");
+    test::g_hour = 10;
+    // そだった さと
+    q = state();
+    q.sato.name = "ひだまり";
+    q.sato.weeds = 0xFFFFFF; q.sato.junk = 0x3FFF;
+    q.sato.main = kSatoWater; q.sato.sub = 2; q.sato.day = 6;
+    for (const auto& [y, x] : {std::pair<int, int>{0, 1}, {1, 1}, {2, 1}, {2, 2}, {3, 2}, {4, 2}, {6, 4}}) q.sato.dig |= 1ull << (y * 6 + x);
+    q.sato.plot[0] = kHouseTea; q.sato.plot[1] = kHouseSmith + kSatoWork;
+    q.sato.mates = {{makeChibi(SpeciesId::Moguradon, 22), 4, 1, 1}, {makeChibi(SpeciesId::Mizuhame, 25), 3, 0, 1}, {makeChibi(SpeciesId::Kodamaru, 18), 2, -1, 0}, {makeChibi(SpeciesId::Homurako, 30), 2, -1, 0}, {makeChibi(SpeciesId::Hiyokko, 9), 1, -1, 0}};
+    q.x = 8; q.y = 10; q.dir = Dir::Left;
+    open(q);
+    ctx.play({{0, 0, 30, "sato_20_dig"}, {kA, 4, 10, "sato_21_dig2"}});
+    q.sato.dig = 0;
+    for (const auto& [y, x] : {std::pair<int, int>{0, 1}, {1, 1}, {2, 1}, {2, 2}, {3, 2}, {4, 2}, {4, 3}, {5, 3}, {5, 4}, {6, 4}, {7, 4}, {8, 3}, {8, 4}, {9, 4}}) q.sato.dig |= 1ull << (y * 6 + x);
+    q.sato.main = kSatoDone; q.sato.day = 31; q.sato.rice = 4; q.sato.hero = "ドングリ"; q.sato.lamp = "ホムラコ";
+    q.sato.memo = kMemoRed | kMemoSweet;
+    for (int i = 0; i < 6; ++i) q.sato.plot[i] = i + 1;
+    for (int i : {1, 2, 5, 9, 10, 14, 20, 27, 32, 36, 43}) { q.sato.day = 20 + i % 11; satoNote(q, i, "ドングリ", "コダマル"); }
+    q.sato.day = 32;
+    struct Shot { int x, y, hour; const char* a; const char* b; };
+    for (const Shot& h : {Shot{15, 12, 10, "sato_30_day", "sato_31_day2"}, {10, 19, 13, "sato_32_field", "sato_33_field2"}, {19, 19, 17, "sato_34_tree", "sato_35_eve2"}, {15, 8, 21, "sato_36_night", "sato_37_night2"}, {19, 7, 7, "sato_38_north", "sato_39_north2"}}) {
+        test::g_hour = h.hour;
+        q.x = h.x; q.y = h.y; q.dir = Dir::Down;
+        open(q);
+        ctx.play({{0, 0, 60, h.a}, {0, 0, 900, h.b}});
+    }
+    test::g_hour = 10;
+    q.x = 13; q.y = 15; q.dir = Dir::Up;
+    open(q);
+    ctx.play({{kA, 4, 30, "sato_40_now"}, {kRight, 4, 20, "sato_41_mates"}, {kRight, 4, 20, "sato_42_build"}, {kRight, 4, 20, "sato_43_diary"}, {kB, 4, 20, nullptr}});
+    q.sato.main = kSatoStorm;
+    q.x = 15; q.y = 12;
+    open(q);
+    ctx.play({{0, 0, 20, "sato_50_before"}});
+    for (int h : {13, 23}) {
+        test::g_hour = h;
+        q.sato.main = kSatoStorm;
+        near(q, true, kShige);
+        until([&] { return satoProbe().storm; }, 30);
+        until([&] { return satoProbe().walk; }, 20);
+        ctx.play({{0, 0, 300, h == 13 ? "sato_53_storm" : "sato_54_storm"}});
+        ctx.play({{0, 0, kStormTime, nullptr}});
+        until([&] { return now().main == kSatoMissing && satoProbe().walk; }, 40);
+        ctx.play({{0, 0, 30, h == 13 ? "sato_55_after" : "sato_56_after"}});
+        if (now().day != q.sato.day + 1) ctx.fail("sato storm night");
+    }
+    // おばばの ところへ
+    GameState b = q;
+    b.sato.main = kSatoFumi;
+    b.map = MapId::Shrine; b.x = 4; b.y = 3; b.dir = Dir::Up;
+    open(b);
+    ctx.play({{kA, 4, 60, "sato_57_obaba"}});
+    skip(60);
+    q.sato.main = kSatoWarm;
+    q.sato.sub = 0b1011;
+    near(q, true, kFumi);
+    ctx.play({{0, 0, 60, "sato_58_warm"}});
+    q.sato.main = kSatoFest;
+    test::g_hour = 15;
+    near(q, true, kKoyomi);
+    until([&] { return satoProbe().fest; }, 60);
+    ctx.play({{0, 0, 150, "sato_51_fest"}, {0, 0, 350, "sato_52_festend"}, {0, 0, kFestTime - 500, nullptr}});
+    until([&] { return now().main == kSatoDone && satoProbe().walk; }, 90);
+    ctx.play({{0, 0, 200, "sato_59_done"}});
+    if (state().sato.main != kSatoDone) ctx.fail("sato fest field " + std::to_string(state().sato.main));
+}
+
 }  // namespace
 
-// ながいので 13に わけて、べつべつに (いっしょに) はしらせられるように している
+// ながいので 14に わけて、べつべつに (いっしょに) はしらせられるように している
 URI_CART_TEST("rpg", run);
 URI_CART_TEST("rpg8", shade);
 URI_CART_TEST("rpg9", city);
@@ -3046,6 +3465,9 @@ URI_CART_TEST("rpg5", [](Context& ctx) {
 });
 URI_CART_TEST("rpg13", [](Context& ctx) {
     if (ctx.bootCart("やおよろず")) trials(ctx);
+});
+URI_CART_TEST("rpg14", [](Context& ctx) {
+    if (ctx.bootCart("やおよろず")) satoTest(ctx);
 });
 URI_CART_TEST("rpg3", runMid);
 URI_CART_TEST("rpg4", runLate);

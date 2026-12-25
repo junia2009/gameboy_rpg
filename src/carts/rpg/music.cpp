@@ -186,6 +186,7 @@ const Song& forMap(MapId id) {
         case MapId::SnowTrial: return shrine();
         case MapId::Tower: return tower();
         case MapId::Olyun: return capital();
+        case MapId::Sato: return village();
         case MapId::Count: break;
     }
     return village();

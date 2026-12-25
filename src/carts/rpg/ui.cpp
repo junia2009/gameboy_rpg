@@ -87,6 +87,8 @@ void MessageBox::open(const Lines& pages, const std::string& name, bool askYesNo
     choosing_ = false;
     choice_ = 0;
     answer_ = false;
+    yes_ = "はい";
+    no_ = "いいえ";
 }
 
 void MessageBox::update(Console& c) {
@@ -156,12 +158,12 @@ void MessageBox::draw(Screen& s, uint32_t frame) const {
         for (int j = 0; j < 4; ++j) s.hline(ax + j, ay + j, 7 - j * 2, ui::kAccent);
     }
     if (choosing_) {
-        const int w = 56, h = 46;
+        const int w = std::max(56, std::max(Screen::textWidth(yes_), Screen::textWidth(no_)) + 32), h = 46;
         const int x = kScreenW - w - 6;
         const int y = boxY - h - 2;
         ui::window(s, x, y, w, h);
-        s.text(x + 20, y + 11, "はい", ui::kText, ui::kTextShadow);
-        s.text(x + 20, y + 27, "いいえ", ui::kText, ui::kTextShadow);
+        s.text(x + 20, y + 11, yes_, ui::kText, ui::kTextShadow);
+        s.text(x + 20, y + 27, no_, ui::kText, ui::kTextShadow);
         ui::cursor(s, x + 9, y + 11 + choice_ * 16, frame);
     }
 }

@@ -195,7 +195,7 @@ const MapDef& mapDef(MapId id);
 struct FlySpot {
     MapId map;
     int x, y;
-    int trainer;  // ふるい セーブで「いった ことが ある」と みなす しるし (-1 = いつも)
+    int trainer;  // ふるい セーブで「いった ことが ある」と みなす しるし (-1 = いつも、-2 = いった ときだけ)
     bool town;
 };
 const std::vector<FlySpot>& flySpots();

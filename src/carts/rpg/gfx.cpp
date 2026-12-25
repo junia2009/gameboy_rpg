@@ -452,6 +452,21 @@ Pal personPal(Look look) {
         case Look::Lyra:
             hair = hex(0x282838); band = hex(0xF0C040); shirt = hex(0xF8D868); shirtS = hex(0xD0A838); pants = hex(0xF8F8F0); pantsS = hex(0xD8D0C0); shoes = hex(0xB88040);
             break;
+        case Look::Koyomi:
+            skin = hex(0xF8E0D0); skinS = hex(0xE0B8A0); hair = hex(0x38284A); band = hex(0xF8A030); shirt = hex(0xF8F0E0); shirtS = hex(0xE0C8A8); pants = hex(0xF08838); pantsS = hex(0xC86020); shoes = hex(0xD04030);
+            break;
+        case Look::Shige:
+            skin = hex(0xD89868); skinS = hex(0xB07848); hat = hex(0xF0F0F0); band = hex(0x3060A8); hair = hex(0x707078); shirt = hex(0x305890); shirtS = hex(0x203C68); pants = hex(0xD8C8A0); pantsS = hex(0xB0A078); shoes = hex(0x403020);
+            break;
+        case Look::Nae:
+            skin = hex(0xF0C090); skinS = hex(0xD09868); hair = hex(0x4A3020); shirt = hex(0x88B868); shirtS = hex(0x609048); pants = hex(0xF0E4C8); pantsS = hex(0xC8B898); shoes = hex(0x705038);
+            break;
+        case Look::Mame:
+            skin = hex(0xF8D0A0); skinS = hex(0xE0A070); hair = hex(0x4A3020); shirt = hex(0xF8D048); shirtS = hex(0xD0A028); pants = hex(0x5890C0); pantsS = hex(0x406C98); shoes = hex(0x705038);
+            break;
+        case Look::Kurobe:
+            skin = hex(0xD8A880); skinS = hex(0xB08058); hair = hex(0x181820); shirt = hex(0x605868); shirtS = hex(0x443C4C); pants = hex(0x484048); pantsS = hex(0x302830); shoes = hex(0x201818);
+            break;
         case Look::Count: break;
     }
     return {kClear, out, skin, skinS, hair, hat, band, shirt, shirtS, pants, pantsS, kClear, shoes, kClear, kClear, kClear};
@@ -468,14 +483,14 @@ const std::array<std::array<Sprite, 6>, static_cast<size_t>(Look::Count)>& perso
             const Rows* up = &kHairUp;
             const Rows* side = &kHairSide;
             if (look == Look::Hero || look == Look::Merchant || look == Look::Hiker || look == Look::Magatsu ||
-                look == Look::Smith || look == Look::Miner || look == Look::Kanbu ||
+                look == Look::Smith || look == Look::Shige || look == Look::Miner || look == Look::Kanbu ||
                 look == Look::Tengu) {
                 down = &kHatDown; up = &kHatUp; side = &kHatSide;
             }
             if (look == Look::Zenos) { down = &kCrownDown; up = &kCrownUp; side = &kCrownSide; }
             if (look == Look::Meria || look == Look::Risa || look == Look::Lyra || look == Look::Astra) { down = &kLongDown; up = &kLongUp; side = &kLongSide; }
-            if (look == Look::Yura) { down = &kLongDown; up = &kLongUp; side = &kLongSide; }
-            if (look == Look::Obaba) { down = &kBunDown; up = &kBunUp; side = &kBunSide; }
+            if (look == Look::Yura || look == Look::Koyomi) { down = &kLongDown; up = &kLongUp; side = &kLongSide; }
+            if (look == Look::Obaba || look == Look::Nae) { down = &kBunDown; up = &kBunUp; side = &kBunSide; }
             auto& o = out[static_cast<size_t>(l)];
             o[0] = makeSprite(concat(*down, kBodyFront), pal);
             o[1] = makeSprite(concat(*down, kBodyFrontWalk), pal);

@@ -8,6 +8,7 @@
 
 #include "creatures.h"
 #include "gfx.h"
+#include "sato_state.h"
 
 namespace uri {
 class Console;
@@ -34,7 +35,7 @@ enum Flag : uint32_t {
 
 enum class MapId : int { Town = 0, Home, Neighbor, Shrine, Route1, Forest, Kawase, Trial, Inaho, Hinomoto, FireTrial, FireMt, Pass, Narukami,
                          ThunderTrial, Mine, Tatara, MetalTrial, Kazahaya, Tsumuji,
-                         WindTrial, Shirayuki, Yukimi, SnowTrial, Tsukimi, Lake, Yomi, NightTrial, Asahi, LightTrial, Kakehashi, Iwayado, Takama, Tower, Olyun, Count };
+                         WindTrial, Shirayuki, Yukimi, SnowTrial, Tsukimi, Lake, Yomi, NightTrial, Asahi, LightTrial, Kakehashi, Iwayado, Takama, Tower, Olyun, Sato, Count };
 
 // どうぐ
 // (セーブに ならびじゅんで はいるので、ふやすときは うしろに)
@@ -86,6 +87,7 @@ struct GameState {
     uint32_t musubi = 0;      // むすびの まき (musubi.h の ビット)
     uint32_t threads = 0;     // いとむすび あそびで とけた もの
     uint32_t legendBack = 0;  // たおした あと もどってきた でんせつ (kLegendBit からの ビット)
+    SatoState sato;           // さとづくり
     int towerFloor = 0;       // ためしの とう: いま かっている かず (セーブ しない)
     int towerBest = 0;        // ためしの とうの きろく
     Tod tod = Tod::Day;       // いまの じかんたい (セーブ しない)

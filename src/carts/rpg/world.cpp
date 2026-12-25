@@ -1,4 +1,5 @@
 #include "musubi.h"
+#include "sato.h"
 #include "world.h"
 #include "shade.h"
 
@@ -41,6 +42,7 @@ Talk talkObaba(GameState& g) {
             "きょうは むらを ゆっくり みて\nはやめに ねるんだよ。",
         };
     }
+    if (Talk t = satoObaba(g); !t.lines.empty()) return t;  // さとづくり: ふるい にっき
     if (g.has(kFlagGotStarter)) return Talk({"おや、つかれているね。\nやすんでいきな。"}, Action::Supply);
     if (g.has(kFlagDay2)) {
         return Talk({"おはよう {N}。\nミナモも きているね。", "では『であいの ぎしき』を\nはじめるとしよう。",
@@ -2143,6 +2145,12 @@ MapDef makeForest() {
 }
 
 // ---------------------------------------------------------------- マップ
+Talk readSatoSign(GameState& g) {
+    if (g.sato.name.empty()) return {"『この さき もり』", "うらに きえかけた じが ある。\n『…の さと ひとりで いくべからず』"};
+    return Talk(satoSay(g, {"『この さき {S}の さと』 まあたらしい いたに きれいな じで かいて ある。"}), Action::None);
+}
+bool showSato(const GameState& g) { return satoOpen(g); }
+
 MapDef makeTown() {
     MapDef m;
     m.name = "ねっこむら";
@@ -2168,7 +2176,7 @@ MapDef makeTown() {
         "TT..~~~.....::..........TT",
         "TT,.........::....:.....TT",
         "TT..::::::::::::::::::..TT",
-        "TT..:.......::........*.TT",
+        ":::::.......::........*.TT",
         "TT.====.===.::.,........TT",
         "TT.====.===.::....o.....TT",
         "TT.====.===.::......*...TT",
@@ -2200,9 +2208,11 @@ MapDef makeTown() {
         {17, 7, PropKind::Sign, readHomeSign},
         {20, 7, PropKind::Mailbox, readMailbox},
         {15, 17, PropKind::Sign, readFarmSign},
+        {3, 17, PropKind::Sign, readSatoSign, -1, showSato},
         {16, 21, PropKind::Gate, readShadeGate, -1, showShade},
     };
     m.warps = {
+        {0, 19, MapId::Sato, 26, 13, Dir::Left},
         {12, 0, MapId::Route1, 9, 32, Dir::Up},
         {13, 0, MapId::Route1, 10, 32, Dir::Up},
     };
@@ -2889,6 +2899,7 @@ const MapDef& mapDef(MapId id) {
                                    makeKazahaya(), makeTsumuji(), makeWindTrial(), makeShirayuki(), makeYukimi(), makeSnowTrial(), makeTsukimi(), makeLake(), makeYomi(), makeNightTrial(), makeAsahi(), makeLightTrial(), makeKakehashi(), makeIwayado(), makeTakama()};
         addExtras(v);  // おねがいの ひと・つづら・とう
         addMusubi(v);  // みやこの まち・おまつり
+        v.push_back(makeSato());  // もりの おくの さと
         return v;
     }();
     return maps[static_cast<size_t>(id)];
@@ -2898,6 +2909,7 @@ const MapDef& mapDef(MapId id) {
 const std::vector<FlySpot>& flySpots() {
     static const std::vector<FlySpot> v = {
         {MapId::Town, 13, 16, -1, true},
+        {MapId::Sato, 24, 13, -2, true},
         {MapId::Route1, 9, 32, kTrainerMizuki, false},
         {MapId::Forest, 10, 38, kTrainerMizuki, false},
         {MapId::Kawase, 11, 7, kTrainerMizuki, true},
@@ -2944,6 +2956,7 @@ MapPos worldPos(MapId id) {
         case MapId::Kakehashi: return {62, 18};
         case MapId::Iwayado: return {76, 6};
         case MapId::Takama: return {90, 18};
+        case MapId::Sato: return {2, 84};
         case MapId::Olyun: case MapId::Count: break;
     }
     return {};

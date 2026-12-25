@@ -59,6 +59,7 @@ public:
         kata_ = true;
         done_ = cancelled_ = false;
         who_ = nullptr;
+        question_.clear();
     }
     // ちびがみに なまえを つける (なにも いれないと もとの なまえ、B で やめる)
     void resetFor(const Chibi& c) {
@@ -66,6 +67,12 @@ public:
         who_ = &c;
         kata_ = false;
         for (const auto& ch : splitChars(c.nick)) chars_.push_back(ch);
+    }
+    // ばしょの なまえなど (ひらがなから)
+    void resetAsk(const std::string& question) {
+        reset();
+        kata_ = false;
+        question_ = question;
     }
     bool cancelled() const { return cancelled_; }
     bool done() const { return done_; }
@@ -151,6 +158,9 @@ public:
             drawChibi(s, who_->species, 18, 20, 1, false, kClear, 1 << 20, who_->kira);
             s.text(60, 18, std::string(who_->def().name) + "の なまえは？", ui::kText, ui::kTextShadow);
             if (chars_.empty()) s.text(60, 57, "からっぽなら もとの なまえ", hex(0x908880), kClear);
+        } else if (!question_.empty()) {
+            drawHokora(s, 28, 26);
+            s.text(60, 20, question_, ui::kText, ui::kTextShadow);
         } else {
             drawPortrait(s, Look::Hero, 18, 16, 2);
             s.text(60, 20, "あなたの なまえは？", ui::kText, ui::kTextShadow);
@@ -195,6 +205,7 @@ private:
     bool kata_ = true;
     bool done_ = false, cancelled_ = false;
     const Chibi* who_ = nullptr;
+    std::string question_;
 };
 
 }  // namespace uri::rpg

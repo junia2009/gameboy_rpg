@@ -15,6 +15,7 @@
 #include "musubi.h"
 #include "scenes.h"
 #include "shade.h"
+#include "sato.h"
 #include "trial.h"
 #include "ui.h"
 #include "world.h"
@@ -67,10 +68,10 @@ struct Actor {
     }
 };
 
-enum class Mode { Walk, Talk, Menu, Card, Party, Zukan, Box, Bag, Shop, Warp, Exclaim, Spotted, Choose, Sleep, Encounter, Detail, Fly, Flying, Option, Drum };
+enum class Mode { Walk, Talk, Menu, Card, Party, Zukan, Box, Bag, Shop, Warp, Exclaim, Spotted, Choose, Sleep, Encounter, Detail, Fly, Flying, Option, Drum, SatoMenuOpen, SatoName, SatoNight, SatoFest };
 enum class After {
     None, PushBack, AskReport, AskQuit, Quit, DoAction, ConfirmStarter, StartRival, AfterRival, StartTrainer,
-    StartLegend, StartRematch, TrialHelp, StartDrum
+    StartLegend, StartRematch, TrialHelp, StartDrum, Sato
 };
 
 const char* const kMenuItems[] = {"なかま", "バッグ", "ずかん", "{N}", "ひとっとび", "たびにっき", "せってい", "おわる", "とじる"};
@@ -86,8 +87,13 @@ public:
         rng_ ^= g_.playFrames * 2654435761u;
         applyOptions(c, g_.opt);
         loadMap(g_.map, g_.x, g_.y, g_.dir);
+        now_ = c.localTime();
+        g_.tod = todOf(now_.tm_hour);
+        sato_.setHour(now_.tm_hour);
+        sato_.enter(g_, g_.map, rand());
         unstick();
         trialEntrance();
+        if (event_ == FieldEvent::None) satoArrive(false);
         if (showBanner_) bannerT_ = 150;
         fade_ = 16;
         fadeDir_ = -1;
@@ -166,6 +172,7 @@ public:
                 openTalk(afterRivalLines(ev == FieldEvent::RivalWon));
                 break;
             case FieldEvent::Blackout:
+                if (g_.sato.ev == kEvBoar) g_.sato.evStep = 0;  // いのししには また いどめる
                 openTalk({"おばば「おや、だいじょうぶかい？\nちびがみは やすませておいたよ。」",
                           "おばば「むりは しないように\nするんだよ。」"});
                 break;
@@ -203,6 +210,7 @@ public:
 
     void update(Console& c) override {
         updateField(c);
+        if (sato_.on()) satoProbe() = {g_.sato, sato_.folk(), player_.x, player_.y, mode_ == Mode::Walk && !player_.moving(), sato_.storming(), sato_.festing()};
         if (trial_.kind != TrialKind::None) trialProbe() = {trial_, player_.x, player_.y, mode_ == Mode::Walk && !player_.moving() && trial_.busy == 0, mode_ == Mode::Drum, mode_ == Mode::Drum ? drum_.due() : '\0'};
     }
     void updateField(Console& c) {
@@ -216,8 +224,9 @@ public:
         now_ = c.localTime();
         g_.tod = todOf(now_.tm_hour);
         g_.wday = now_.tm_wday;
+        sato_.setHour(now_.tm_hour);
         // ばしょの きょく (バトルに はいる ときは バトルの きょく)
-        if (mode_ != Mode::Encounter && mode_ != Mode::Drum) c.audio().playMusic(&music::forMap(g_.map));
+        if (mode_ != Mode::Encounter && mode_ != Mode::Drum) c.audio().playMusic(sato_.festing() ? &music::greatMatsuri() : sato_.storming() ? &music::magatsu() : &music::forMap(g_.map));
         ++frame_;
         if (gotSound_) {
             gotSound_ = false;
@@ -244,6 +253,20 @@ public:
             case Mode::Option: updateOption(c); break;
             case Mode::Drum: updateDrum(c); break;
             case Mode::Sleep: updateSleep(c); break;
+            case Mode::SatoMenuOpen:
+                if (satoMenu_.update(c, g_)) {
+                    mode_ = Mode::Walk;
+                    if (satoMenu_.changed) satoRefresh();
+                }
+                break;
+            case Mode::SatoName:
+                name_.update(c);
+                if (name_.done()) satoNamed(c);
+                break;
+            case Mode::SatoNight: updateSatoNight(c); break;
+            case Mode::SatoFest:
+                if (!sato_.festing()) mode_ = Mode::Walk;
+                break;
             case Mode::Encounter:
                 if (++encT_ >= (hasCutIn(pendingBattle_.kind) ? 96 : 40)) {
                     mode_ = Mode::Walk;
@@ -270,6 +293,7 @@ public:
                 break;
         }
         if (mode_ == Mode::Walk || mode_ == Mode::Warp) updateNpcs();
+        if (mode_ != Mode::Encounter) sato_.update(g_, player_.x, player_.y, mode_ == Mode::Walk, frame_);
         g_.x = player_.x;
         g_.y = player_.y;
         g_.dir = player_.dir;
@@ -291,10 +315,12 @@ public:
                 else drawTile(s, t, tx * kTile - camX, ty * kTile - camY, frame_);
 
         drawTrialUnder(s, trial_, camX, camY, frame_);
+        sato_.drawGround(s, g_, camX, camY, frame_);
 
         // 建物
-        for (const auto& b : map_->buildings)
+        for (const auto& b : houses_)
             drawBuilding(s, b.style, b.x * kTile - camX, b.y * kTile - camY, b.w, b.h, b.doorCol);
+        sato_.drawHouses(s, g_, camX, camY, frame_);
 
         // 人物と小物を 足元の高さ順に
         struct Item { int baseY; int order; int kind; int index; };
@@ -308,6 +334,8 @@ public:
         for (size_t i = 0; i < map_->legends.size(); ++i)
             if (legendHere(map_->legends[i])) items.push_back({map_->legends[i].y * kTile, 1, 4, static_cast<int>(i)});
         items.push_back({player_.py(), 2, 3, 0});
+        const auto satoItems = sato_.items(g_);
+        for (size_t i = 0; i < satoItems.size(); ++i) items.push_back({satoItems[i].baseY, 1, 5, static_cast<int>(i)});
         std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
             return a.baseY != b.baseY ? a.baseY < b.baseY : a.order < b.order;
         });
@@ -330,6 +358,7 @@ public:
                     break;
                 }
                 case 2: drawActor(s, npcs_[static_cast<size_t>(it.index)], camX, camY); break;
+                case 5: sato_.drawItem(s, g_, satoItems[static_cast<size_t>(it.index)], camX, camY, frame_); break;
                 case 4: {
                     const auto& L = map_->legends[static_cast<size_t>(it.index)];
                     const int bob = static_cast<int>(std::lround(2 * std::sin(frame_ * 0.06)));
@@ -358,9 +387,12 @@ public:
         }
 
         if (hasSky(g_.map)) {
+            const Tod tod = sato_.on() ? sato_.tod(g_) : g_.tod;
             std::vector<Light> lights;
-            if (g_.tod == Tod::Night || g_.tod == Tod::Evening) {
-                for (const auto& b : map_->buildings) {
+            if (tod == Tod::Night || tod == Tod::Evening) {
+                sato_.lights(g_, lights, camX, camY);
+                for (const auto& b : houses_) {
+                    if (sato_.on() && g_.sato.main <= kSatoWaitHut) break;  // まだ だれも すんで いない
                     const int by = (b.y + b.h) * kTile - camY;
                     lights.push_back({(b.x + b.doorCol) * kTile + 8 - camX, by - 8, 38, 8});
                     for (int k = 0; k < b.w; ++k)  // まどの あかり
@@ -373,11 +405,12 @@ public:
                     if (legendHere(L)) lights.push_back({L.x * kTile + 8 - camX, L.y * kTile - camY, 36, 8});
                 lights.push_back({player_.px() + 8 - camX, player_.py() + 6 - camY, 40, 4});  // ちょうちん
             }
-            drawTod(s, g_.tod, lights, 0, 0, kScreenW, kScreenH);
-            if (g_.tod == Tod::Night && g_.map != MapId::Shirayuki && g_.map != MapId::Yukimi && g_.map != MapId::FireMt && g_.map != MapId::Olyun)
+            drawTod(s, tod, lights, 0, 0, kScreenW, kScreenH);
+            if (g_.tod == Tod::Night && g_.map != MapId::Shirayuki && g_.map != MapId::Yukimi && g_.map != MapId::FireMt && g_.map != MapId::Olyun && !sato_.storming())
                 drawFireflies(s, camX, camY, frame_);
         }
 
+        sato_.drawOver(s, g_, camX, camY, frame_);
         drawTrialOver(s, trial_, camX, camY, player_.px(), player_.py(), frame_);
 
         // 「！」
@@ -419,6 +452,8 @@ public:
             }
         }
         if (mode_ == Mode::Drum) drum_.draw(s, frame_);
+        if (mode_ == Mode::SatoMenuOpen) satoMenu_.draw(s, g_, frame_);
+        if (mode_ == Mode::SatoName) name_.draw(s, frame_);
         msg_.draw(s, frame_);
 
         if (fade_ > 0) s.blendRect(0, 0, kScreenW, kScreenH, hex(0x000000), fade_);
@@ -432,6 +467,9 @@ private:
         map_ = &mapDef(id);
         g_.visited.set(static_cast<size_t>(id));
         trial_.enter(g_, id);
+        sato_.setHour(now_.tm_hour);
+        sato_.enter(g_, id, rand());
+        houses_ = sato_.on() ? sato_.buildings(g_) : map_->buildings;
         player_ = Actor{};
         player_.x = x;
         player_.y = y;
@@ -459,7 +497,7 @@ private:
     }
 
     const BuildingDef* buildingAt(int x, int y) const {
-        for (const auto& b : map_->buildings)
+        for (const auto& b : houses_)
             if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return &b;
         return nullptr;
     }
@@ -468,11 +506,13 @@ private:
     // 'O' (がけくずれの いわ) は どかしたあとは くさはら
     char tile(int x, int y) const {
         const char t = map_->at(x, y);
+        if (sato_.on()) return satoTile(g_, x, y);
+        if (g_.map == MapId::Town && t == ':' && y == 19 && x < 4 && !satoOpen(g_)) return x < 2 ? 'T' : '.';  // にしの もりの みち
         return (t == 'O' && rocksCleared(g_)) ? '.' : t;
     }
 
     bool blocked(int x, int y, const Actor* self) const {
-        if (tileSolid(tile(x, y)) || trial_.solid(tile(x, y), x, y)) return true;
+        if (tileSolid(tile(x, y)) || trial_.solid(tile(x, y), x, y) || sato_.solid(g_, x, y, self == &player_)) return true;
         if (const BuildingDef* b = buildingAt(x, y)) {
             if (!isDoor(*b, x, y)) return true;
             if (b->to == MapId::Count) return true;  // かぎの かかった いえ
@@ -503,6 +543,8 @@ private:
     void updateWalk(Console& c) {
         Input& in = c.input();
         Actor& p = player_;
+        if (sato_.on() && !p.moving())
+            if (const SatoOut o = sato_.poll(g_); o.any()) return satoDo(c, o);
 
         if (trial_.kind != TrialKind::None && trialTick(trial_, p.x, p.y, !p.moving())) {
             flameOut(c, "ぽたっ！ じゅうう…\nしずくで ひが きえてしまった！");
@@ -534,7 +576,9 @@ private:
             return;
         }
 
-        if (in.pressed(kStart)) {
+        if (in.pressed(kStart) && sato_.storming()) {
+            c.audio().play(uri::sfx::buzz());  // あらしの あいだは それどころでは ない
+        } else if (in.pressed(kStart)) {
             c.audio().play(sfx::menuOpen());
             mode_ = Mode::Menu;
             return;
@@ -612,6 +656,7 @@ private:
             if (bumpT_ <= 0) {
                 c.audio().play(sfx::bump());
                 bumpT_ = 20;
+                if (sato_.on() && ++satoBump_ >= 2) { sato_.push(); satoBump_ = 0; }  // さとの ひとは みちを ゆずって くれる
             }
             --bumpT_;
             chain_ = true;
@@ -666,6 +711,7 @@ private:
         }
         for (const auto& w : map_->warps) {
             if (w.x == p.x && w.y == p.y) {
+                if (sato_.storming()) return openTalk({"いまは さとを はなれられない！"});
                 startWarp(c, w.to, w.toX, w.toY, w.face, false);
                 return;
             }
@@ -848,7 +894,128 @@ private:
                 return true;
             }
         }
+        if (sato_.on()) {
+            const SatoOut o = sato_.use(g_, fx, fy, p.dir);
+            if (!o.any() && o.arg >= 0) return false;
+            satoDo(c, o);
+            return true;
+        }
         return useTrial(c, fx, fy);
+    }
+
+    // ------------------------------------------------------------ さとづくり (sato.h)
+    void satoRefresh() {
+        houses_ = sato_.buildings(g_);
+        sato_.enter(g_, g_.map, rand());
+    }
+    // さとに ついた。ひが かわって いたら (まつ だんかいなら でかけて もどるだけで) ときが すすむ
+    void satoArrive(bool walked) {
+        if (!sato_.on()) return;
+        SatoState& s = g_.sato;
+        const int today = satoDate(now_), gone = s.date > 0 ? today - s.date : 0;
+        s.date = today;
+        if (gone > 0) s.gift = 0;
+        if (s.main < kSatoWaitShige) return;
+        const bool lately = g_.playFrames - s.frames < 60 * 180;
+        if (gone > 0 || (walked && (satoWaiting(s.main) || !lately))) {
+            satoLines_ = satoTick(g_, std::max(1, gone));
+            if (gone >= 2 && s.main != kSatoMissing && s.main != kSatoFumi && s.main != kSatoWarm)
+                satoLines_.insert(satoLines_.begin(), satoSay(g_, {"コヨミ「おかえり！ " + std::to_string(std::min(gone, 999)) + "にちぶり だね。ちゃんと あかりの ばん してたよ。」"}).front());
+            satoRefresh();
+        }
+    }
+    void satoHello() {
+        if (g_.map == MapId::Town && satoOpen(g_) && !g_.sato.has(kMemoIntro) && g_.has(kFlagGotStarter)) {
+            g_.sato.memo |= kMemoIntro;
+            openTalk({"…？ にしの もりの ほうから\nだれかの こえが した きが する。", "きのうまで やぶ だった ところに\nほそい みちが のびて いる…"});
+            return;
+        }
+        if (!sato_.on()) return;
+        if (g_.sato.main == kSatoNew && player_.x > 20) {
+            openTalk(satoSay(g_, {"もりの おくに さとが あった。", "いえは くずれ、みちは くさに うもれて いる。だれも すんで いない… はず なのに。", "ほこらの まえに ちいさな ひとかげが みえる。"}));
+            return;
+        }
+        if (!satoLines_.empty()) {
+            openTalk(satoLines_);
+            satoLines_.clear();
+        }
+    }
+    void satoDo(Console& c, const SatoOut& o) {
+        switch (o.sound) {
+            case SatoOut::Talk: c.audio().play(sfx::talk()); break;
+            case SatoOut::Get: c.audio().play(sfx::save()); break;
+            case SatoOut::Bump: c.audio().play(sfx::bump()); break;
+            case SatoOut::Cry: c.audio().play(cry(o.cry)); break;
+        }
+        satoOut_ = o;
+        chain_ = false;
+        if (o.lines.empty()) return satoAct(c);
+        openTalk(o.lines, o.ask);
+        if (o.ask) msg_.labels(o.yes, o.no);
+        after_ = After::Sato;
+    }
+    void satoClosed(Console& c) {
+        const SatoOut o = satoOut_;
+        if (o.code > 0) {
+            if (const SatoOut n = sato_.answer(g_, o.code, o.ask ? msg_.answerYes() : true); n.any()) return satoDo(c, n);
+        }
+        satoAct(c);
+    }
+    void satoAct(Console& c) {
+        const SatoOut o = satoOut_;
+        satoOut_ = {};
+        switch (o.act) {
+            case SatoOut::None: break;
+            case SatoOut::Menu:
+                c.audio().play(sfx::menuOpen());
+                satoMenu_.open(o.arg >= 100 ? static_cast<int>(SatoMenu::Build) : o.arg, o.arg >= 100 ? o.arg - 100 : -1);
+                mode_ = Mode::SatoMenuOpen;
+                break;
+            case SatoOut::Name:
+                name_.resetAsk("この さとの なまえは？");
+                mode_ = Mode::SatoName;
+                break;
+            case SatoOut::Night:
+                satoNightT_ = 0;
+                satoStormNight_ = o.arg == 1;
+                mode_ = Mode::SatoNight;
+                break;
+            case SatoOut::Fight: startBattle(c, sato_.fight(g_)); break;
+            case SatoOut::Fest:
+                loadMap(MapId::Sato, 16, 18, Dir::Up);
+                sato_.startFest(g_);
+                mode_ = Mode::SatoFest;
+                break;
+        }
+    }
+    void satoNamed(Console& c) {
+        g_.sato.name = name_.name();
+        g_.sato.main = kSatoWaitShige;
+        satoNote(g_, 4, g_.sato.name);
+        c.audio().play(sfx::save());
+        openTalk(satoSay(g_, {"コヨミ「{S}… {S}の さと！」", "コヨミ「すてき。なまえが あると、よんで もらえるね。」", "コヨミ「きょうは もう おそいから、ひのそばで やすんで いって。さとの つぎの ひまで いっしょに いよう。」"}));
+    }
+    void updateSatoNight(Console& c) {
+        ++satoNightT_;
+        if (satoNightT_ <= 16) fade_ = satoNightT_;
+        if (satoNightT_ == 24) c.audio().play(sfx::save());
+        if (satoNightT_ == 70) {
+            g_.healParty();
+            satoLines_ = satoTick(g_, 1);
+            std::vector<std::string> head = {"さとの " + std::to_string(g_.sato.day) + "にちめ。"};
+            if (satoStormNight_) head = {"…あらしは さった。", "うそみたいに あおい そら。みんな ぶじだ。", "でも、ほこらの ほうが… くらい。"};
+            Lines l = satoSay(g_, head);
+            l.insert(l.end(), satoLines_.begin(), satoLines_.end());
+            satoLines_ = l;
+            loadMap(MapId::Sato, satoStormNight_ ? 21 : 15, 6, Dir::Down);
+            autoSave(c);
+        }
+        if (satoNightT_ > 70) fade_ = std::max(0, 16 - (satoNightT_ - 70));
+        if (satoNightT_ >= 86) {
+            fade_ = 0;
+            mode_ = Mode::Walk;
+            satoHello();
+        }
     }
 
     // ------------------------------------------------------------ やしろの しれん (trial.h)
@@ -1018,6 +1185,7 @@ private:
                 }
                 break;
             case After::StartDrum: startDrum(c, true); break;
+            case After::Sato: satoClosed(c); break;
             case After::StartRematch:
                 if (msg_.answerYes()) startRematch(c);
                 break;
@@ -2258,6 +2426,7 @@ private:
         if (fadeDir_ > 0 && fade_ >= 16) {
             fade_ = 16;
             loadMap(warpTo_, warpX_, warpY_, warpDir_);
+            satoArrive(true);
             autoSave(c);
             if (landT_ > 0) player_.dir = Dir::Down;
             if (bannerNext_) bannerT_ = 150;
@@ -2273,6 +2442,7 @@ private:
             mode_ = Mode::Walk;
             afterBattleEvent();
             if (mode_ == Mode::Walk) trialWelcome();
+            if (mode_ == Mode::Walk) satoHello();
         }
     }
 
@@ -2441,7 +2611,7 @@ private:
         auto px = [&](MapPos p) { return mx + 14 + p.x * (mw - 28) / 100; };
         auto py = [&](MapPos p) { return my + 10 + p.y * (mh - 24) / 100; };
         static const MapId links[][2] = {
-            {MapId::Town, MapId::Route1}, {MapId::Route1, MapId::Forest}, {MapId::Forest, MapId::Kawase}, {MapId::Kawase, MapId::Inaho},
+            {MapId::Town, MapId::Sato}, {MapId::Town, MapId::Route1}, {MapId::Route1, MapId::Forest}, {MapId::Forest, MapId::Kawase}, {MapId::Kawase, MapId::Inaho},
             {MapId::Inaho, MapId::Hinomoto}, {MapId::Hinomoto, MapId::FireMt}, {MapId::FireMt, MapId::Pass}, {MapId::Pass, MapId::Narukami},
             {MapId::Narukami, MapId::Mine}, {MapId::Mine, MapId::Tatara}, {MapId::Tatara, MapId::Kazahaya}, {MapId::Kazahaya, MapId::Shirayuki},
             {MapId::Shirayuki, MapId::Yukimi}, {MapId::Kazahaya, MapId::Tsumuji}, {MapId::Tsumuji, MapId::Tsukimi}, {MapId::Tsukimi, MapId::Lake},
@@ -2649,6 +2819,13 @@ private:
     Actor player_;
     std::vector<Actor> npcs_;
     TrialState trial_;
+    SatoLife sato_;
+    SatoMenu satoMenu_;
+    SatoOut satoOut_;
+    Lines satoLines_;                   // さとの あさの しらせ
+    std::vector<BuildingDef> houses_;   // いまの マップの たてもの
+    int satoBump_ = 0, satoNightT_ = 0;
+    bool satoStormNight_ = false;
     DrumGame drum_;
     int drumStage_ = 0;
     MessageBox msg_;
