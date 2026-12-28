@@ -44,6 +44,12 @@ inline const Song boss{152, true, {
     "v9 q5 o2 l8 [a a >a <a a a >a <a <]1 [>f f >f <f f f >f <f <]1 > [d d >d <d d d >d <d]1 [e e >e <e e e >e <e]1 "
     "[a a >a <a a a >a <a]1 [f f >f <f f f >f <f]1 [e e >e <e e e >e <e]1 a a >a <a a4 r4",
     "v5 l8 [k h s h k k s h]7 k k s k s s s s"}};
+// ぬしとの たいけつ。おおどけいより すこし おどけた ちょうし
+inline const Song nushi{144, true, {
+    "@1 v7 q5 o5 l8 d r d f e d c+ e | d r <a r >d4 r4 | f r f a g f e g | f r c r f4 r4 | "
+    "g r g b- a g f a | g f e d c+4 <a4 | >d <a >d f e c+ <a >e | d4 <a4 >d4 r4",
+    "v9 q5 o2 l8 [d r a r f r a r]2 [f r >c r <a r >c r <]2 [g r >d r <b- r >d r <]1 [a r >e r c+ r e r <]2 d r a r d4 r4",
+    "v5 l8 [k h s h k h s h]3 k h s h k s s s [k h s h k h s h]3 k k s s k4 s4"}};
 inline const Song dawn{84, true, {
     "@2 v8 q7 o5 l4 c e g e | f a g2 | e g >c <b | a g f2 | e g c e | d f <b >d | c <a >f d | c2 r2",
     "v7 q7 o2 l4 c g >c <g | f >c <c g | c g e b | f >c <f >c | <c g <a >e | <g >d <g >d | <f >c <g >d | <c g c r",

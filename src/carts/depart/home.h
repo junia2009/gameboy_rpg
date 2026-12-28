@@ -33,6 +33,11 @@ public:
                 p.kind = k, p.x = 24 + rng_(190), p.y = 92 + rng_(110);
                 pals_.push_back(p);
             }
+        if (b.tsugi >= 2) {
+            Pal p;
+            p.kind = Tsugi, p.x = 60 + rng_(120), p.y = 100 + rng_(90);
+            pals_.push_back(p);
+        }
         x_ = 112, y_ = 78, face_ = 0;
     }
     // A を おしたら そばの ものを かえす
@@ -115,6 +120,10 @@ public:
         for (auto* p : v) {
             if (!drawn && p->y > y_) me();
             s.blendRect(p->x + 2, p->y + 14, 12, 3, ink, 6);
+            if (p->kind == Tsugi) {
+                s.blit(art::tsugi(), p->x - 1, p->y - 2 - (p->wait > 0 ? t / 16 % 2 : t / 4 % 3));
+                continue;
+            }
             if (b.heard[p->kind] < b.star[p->kind] && p->kind != Boss) s.text(p->x + 4, p->y - 11 - t / 12 % 2, "！", gold, ink);  // あたらしい おもいで
             const int hop = p->wait > 0 ? (t / 16 + p->kind) % 2 : t / 5 % 2;
             if (p->kind == Boss) s.blit(art::bossArt(), p->x - 8, p->y - 16 - hop);
@@ -124,6 +133,8 @@ public:
         if (guest_ >= 0) s.blendRect(143, 90, 12, 3, ink, 6), s.blit(art::person(guest_), 141, 76);  // とびらから きた おきゃくさん
         for (int i = 0; i < kLost; ++i)  // もちぬしを まつ わすれもの → かえった しるし
             if (b.lost >> i & 1) s.fillRect(14 + i * 5, 50, 4, 5, b.back >> i & 1 ? gold : paper), s.pset(15 + i * 5, 51, red);
+        for (int i = 0; i < kNushi && b.tsugi < 2; ++i)  // ぬしの かけら
+            if (b.pieces >> i & 1) s.blit(art::piece(i), 66 + i * 12, 58);
         if (joy < 12 && !b.ending) s.blendRect(0, 0, 240, 236, night, (12 - joy) / 2);
         const Spot n = near();
         if (guide && n != None) {

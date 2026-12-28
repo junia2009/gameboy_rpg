@@ -86,14 +86,17 @@ enum FoeKind : int {
     Vacuum, Fan, Tv,             // かでん
     Armor,                       // さいじ
     Guard, Boss,
-    FoeCount
+    FoeCount,
+    Cake = 20, Train, Bride, Vision, Pony,  // うりばの ぬし (nushi.h)。なかまの ひょうには のらない
+    BreedCount
 };
+inline bool huge(int k) { return k == Boss || k >= Cake; }  // おおきくて うごかせない あいて
 struct Breed {
     const char* name;
     int hp, atk, def, exp;
     const char* desc;
 };
-inline constexpr Breed breeds[FoeCount] = {
+inline constexpr Breed breeds[BreedCount] = {
     {"エビフライ", 8, 5, 0, 4, "げんきに はねてくる。\nサクサクで もろい"},
     {"ころがりメロン", 13, 5, 0, 6, "まっすぐ ならぶと ころがってくる。\n「!」が でたら よこへ にげろ"},
     {"おもち", 18, 7, 0, 6, "たたくと ちぎれて ふえる。\nいっぱつで たおすと ふえない"},
@@ -109,8 +112,14 @@ inline constexpr Breed breeds[FoeCount] = {
     {"よろいかぶと", 76, 29, 5, 45, "3れつを きりはらう ぶしょう。\nかたくて つよい"},
     {"よまわりさん", 220, 24, 4, 120, "おなじ かいに ながく いると くる。\nみつかったら にげよう"},
     {"おおどけい", 300, 27, 3, 0, "0じを まもる デパートの ぬし。\nあかい ゆかから はなれよう"},
+    {}, {}, {}, {}, {},
+    {"ごだんさま", 78, 7, 0, 18, ""},
+    {"ひぐれごう", 120, 14, 1, 34, ""},
+    {"まどべの ドレス", 160, 15, 1, 60, ""},
+    {"おおがたテレビ", 200, 18, 2, 90, ""},
+    {"もくばの シロ", 215, 20, 2, 110, ""},
 };
-inline bool edible(int k) { return k <= Mochi; }
+inline bool edible(int k) { return k <= Mochi || k == Cake; }
 
 // ---------------------------------------------------------------- なかま
 constexpr int kTeam = 3;                  // いっしょに あるける かず

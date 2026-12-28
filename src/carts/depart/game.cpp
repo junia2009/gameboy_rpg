@@ -50,7 +50,7 @@ const Drop* Game::dropAt(int px, int py) const {
 }
 const Foe* Game::boss() const {
     for (auto& f : foes)
-        if (f.kind == Boss) return &f;
+        if (huge(f.kind) && !copy(f)) return &f;
     return nullptr;
 }
 bool Game::threatened() const {
@@ -260,7 +260,7 @@ void Game::enterFloor(int f) {
     for (auto& a : party) a.x = a.y = -1;
     foes.clear(), born_.clear(), drops.clear(), danger.clear(), stock.clear(), fx.clear();
     shopX = shopY = saleRoom = -1;
-    event = Calm, kid = 0, kidX = kidY = -1, found = 0;
+    event = Calm, kid = 0, kidX = kidY = -1, found = 0, lair = beaten = 0;
     known.fill(0);
     rng.s = static_cast<uint32_t>(seed) * 2654435761u + static_cast<uint32_t>(floor) * 2246822519u;
     if (!rng.s) rng.s = 1;
@@ -410,6 +410,7 @@ void Game::enterFloor(int f) {
     gather();
     look();
     say(std::string(floor == kRoof ? "R" : std::to_string(floor)) + "かい " + floorNames[floor] + " に ついた");
+    if (gate()) say("エスカレーターの まえに おおきな けはいが ある…");
 }
 
 void Game::start(uint32_t runSeed, const Loadout& kit) {
@@ -424,6 +425,7 @@ void Game::start(uint32_t runSeed, const Loadout& kit) {
     if (kit.food >= 1) bag.push_back({Anpan, 0});
     if (kit.food >= 2) bag.push_back({Morning, 0});
     if (kit.food >= 3) bag.push_back({Stirfry, 0});
+    if (kit.tsugi) bag.push_back({goodsOf(rng(StaffRoom)).kind, 0});
     party = kit.guests;
     wishes = static_cast<int>(kit.wishes), lost = static_cast<int>(kit.lost);
     for (auto& a : party) a.guest = 1, a.hp = allyMax(a), a.charge = talents[a.kind].turns / 2;
@@ -481,7 +483,7 @@ void Game::finish() {
     for (auto& d : danger)
         if (--d.fuse == 0) {
             effect(Fx::Blast, d.x, d.y, clock);
-            if (d.x == x && d.y == y && phase == Phase::Play) hurtMe(d.power, "おおどけいの はり", clock + 3);
+            if (d.x == x && d.y == y && phase == Phase::Play) hurtMe(d.power, lair ? breeds[Cake + nushiOn(floor)].name : "おおどけいの はり", clock + 3);
             else if (Ally* a = allyAt(d.x, d.y)) hurtAlly(*a, d.power / 2, clock + 3);
         }
     if (std::any_of(danger.begin(), danger.end(), [](auto& d) { return d.fuse <= 0; })) sound(Snd::Tock, clock), clock += 10;
@@ -523,7 +525,7 @@ void Game::finish() {
     }
     if (phase != Phase::Play) return;
     // あたらしい しょうひんが やってくる
-    if (floor < kRoof) {
+    if (floor < kRoof && !lair) {
         int a, b;
         if (floorTurns % 45 == 0 && foes.size() < static_cast<size_t>(8 + floor / 2) && randomSpot(a, b, roomAt(x, y)) && !visible(a, b))
             spawn(randomBreed(), a, b, false);
@@ -564,7 +566,7 @@ void Game::survey(bool all) {
 
 // ---------------------------------------------------------------- たたかい
 void Game::daze(Foe& f, int how, int n) {
-    if (f.kind == Boss) n = std::max(1, n / 3), how = Dizzy;
+    if (huge(f.kind)) n = std::max(1, n / 3), how = Dizzy;
     if (f.kind == Guard) n = (n + 1) / 2;
     f.how = how, f.stun = n;
     f.state = f.kind == Jack ? 1 : 0;
@@ -599,6 +601,8 @@ void Game::hurtFoe(Foe& f, int dmg, int at) {
         say("おおどけいの はりが とまった…");
         return;
     }
+    if (copy(f)) return say("かがみの なかの ドレスだった!");
+    if (f.kind >= Cake) return calm(f, at);
     if (seen) say(std::string(breeds[f.kind].name) + "の ざんぞうは ほっと きえた");
     gain(breeds[f.kind].exp * (f.shiny ? 2 : 1));
     befriend(f, at);
@@ -658,7 +662,7 @@ void Game::strike(Foe& f) {
     if (perks[Flash] && f.hp <= 0) flash_ = true;
     if (f.hp > 0) {
         if (weapon == Thunder && rng.pct(34)) daze(f, Dizzy, 3), sound(Snd::Zap, 8), say("ビリビリ! " + std::string(breeds[f.kind].name) + "は しびれた");
-        if (weapon == HomeRun && f.kind != Boss) {
+        if (weapon == HomeRun && !huge(f.kind)) {
             int n = 0;
             while (n < 4 && free(f.x + DX[face], f.y + DY[face])) f.x += DX[face], f.y += DY[face], ++n;
             if (n < 4) hurtFoe(f, 6, 12);
@@ -806,6 +810,7 @@ void Game::think(size_t i) {
         return;
     }
     if (f.kind == Boss) return bossThink(f);
+    if (f.kind >= Cake) return nushiThink(f), mercy();
     const int d = dist_[id(f.x, f.y)];
     const bool sees = !hidden && d >= 0 && (visible(f.x, f.y) || d <= 4);
     if (hidden) f.alert = 0, f.state = f.kind == Jack ? f.state : 0;
@@ -1400,7 +1405,7 @@ template <class A> void item(A& a, Item& it) {
 template <class A> void Game::archive(A& a) {
     int dice = static_cast<int>(rng.s), ph = static_cast<int>(phase);
     int bf = static_cast<int>(bookFoes), br = static_cast<int>(bookRecipes), bc = static_cast<int>(bookCombos);
-    for (int* v : {&dice, &seed, &level, &floor, &turns, &floorTurns, &coins, &kills, &dark, &cart, &luck, &saved, &giant, &gutsUsed, &wishes, &lost, &event, &kid, &kidX, &kidY, &x, &y, &face, &hp, &maxHp, &exp, &might,
+    for (int* v : {&dice, &seed, &level, &floor, &turns, &floorTurns, &coins, &kills, &dark, &cart, &luck, &saved, &giant, &gutsUsed, &wishes, &lost, &event, &lair, &beaten, &kid, &kidX, &kidY, &x, &y, &face, &hp, &maxHp, &exp, &might,
                    &sleepy, &held, &hidden, &regen, &hand, &body, &pending, &ph, &shopX, &shopY, &saleRoom, &bf, &br, &bc})
         a.num(*v);
     rng.s = static_cast<uint32_t>(dice), phase = static_cast<Phase>(ph);
@@ -1432,15 +1437,15 @@ template <class A> void Game::archive(A& a) {
             std::fill_n(m->begin() + static_cast<long>(i), n, static_cast<uint8_t>(v));
             i += static_cast<size_t>(n);
         }
-    int mark = 20264;
+    int mark = 20265;
     a.num(mark);
-    if (mark != 20264) level = -1;
+    if (mark != 20265) level = -1;
 }
 std::string Game::encode() const {
     Game copy = *this;
     Writer w;
     copy.archive(w);
-    return "4 " + w.o.str();
+    return "5 " + w.o.str();
 }
 // こわれた セーブでも とまらないように する。ふつうに あそんで でる すうじは かわらない
 void Game::tidy() {
@@ -1489,14 +1494,14 @@ void Game::tidy() {
     }
 }
 bool Game::decode(const std::string& text) {
-    if (text.compare(0, 2, "4 ") != 0) return false;
+    if (text.compare(0, 2, "5 ") != 0) return false;
     Game g;
     Reader r{std::istringstream(text.substr(2))};
     g.archive(r);
     const int n = static_cast<int>(g.bag.size());
-    bool ok = r.ok() && g.level >= 0 && g.floor >= 1 && g.floor <= kRoof && g.phase == Phase::Play && in(g.x, g.y) && g.hp > 0 &&
+    bool ok = r.ok() && g.level >= 0 && g.floor >= 1 && g.floor <= kRoof && g.lair >= 0 && g.lair <= 2 && (!g.lair || g.gate()) && g.phase == Phase::Play && in(g.x, g.y) && g.hp > 0 &&
               g.face >= 0 && g.face < 4 && g.hand >= -1 && g.hand < n && g.body >= -1 && g.body < n && !g.rooms.empty() && g.rng.s;
-    for (auto& f : g.foes) ok = ok && f.kind >= 0 && f.kind < FoeCount && in(f.x, f.y) && f.dir >= 0 && f.dir < 4;
+    for (auto& f : g.foes) ok = ok && f.kind >= 0 && (f.kind < FoeCount || (f.kind >= Cake && f.kind < BreedCount && g.lair)) && in(f.x, f.y) && f.dir >= 0 && f.dir < 4;
     for (auto* v : {&g.party, &g.waiting})
         for (auto& f : *v) ok = ok && f.kind >= 0 && f.kind < kFriends && f.star >= 1 && f.star <= 3 && ((f.x < 0 && f.y < 0) || in(f.x, f.y));
     for (int p : g.offer) ok = ok && p >= 0 && p < PerkCount;

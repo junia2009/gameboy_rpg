@@ -62,7 +62,7 @@ void rules(test::Context& ctx) {
     auto check = [&](bool ok, const char* what) { if (!ok) ctx.fail(what); };
 
     // きょくの トラックは ぜんぶ おなじ ながさ (くりかえしても ずれない)
-    for (const Song* s : {&sound::title, &sound::food, &sound::toys, &sound::wear, &sound::volt, &sound::antique, &sound::boss, &sound::dawn, &sound::home}) {
+    for (const Song* s : {&sound::title, &sound::food, &sound::toys, &sound::wear, &sound::volt, &sound::antique, &sound::boss, &sound::nushi, &sound::dawn, &sound::home}) {
         const auto t = compileSong(*s);
         for (auto& k : t)
             if (k.total != t[0].total || k.total % 192)
@@ -75,7 +75,7 @@ void rules(test::Context& ctx) {
         check(Screen::textWidth(f) <= width * 8 && std::count(f.begin(), f.end(), '\n') < rows, text);
     };
     for (auto& s : stuff) fits(s.desc, 27);
-    for (auto& b : breeds) fits(b.desc, 26);
+    for (auto& b : breeds) if (b.name) fits(b.desc, 26);
     for (auto& s : skills) fits(s.desc, 24);
     for (auto* n : news) fits(n, 26);
     for (auto& t : talents) fits(t.skill, 14), fits(t.desc, 22);
@@ -109,6 +109,12 @@ void rules(test::Context& ctx) {
         lines(s.text, s.who == Narrator ? 26 : 21, 4);
         check(s.who == Narrator || s.who == e.a || s.who == e.b || s.who == e.c, "only the people on stage talk");
     }
+    for (auto& q : nushis) {
+        fits(q.piece, 12), lines(q.note, 26, 2), lines(q.tip, 26, 2), fits(q.rage, 14), lines(q.again, 21, 4), lines(q.bye, 21, 4);
+        fits(breeds[Cake + nushiOn(q.floor)].name, 8);
+        for (auto* part : {&q.meet, &q.calm}) for (auto& s : *part) if (s.text) lines(s.text, s.who == Narrator ? 26 : 21, 4);
+    }
+    for (auto* s : tsugiSays) lines(s, 21, 4);
     for (auto& h : hello) for (auto& s : h) if (s.text) lines(s.text, 21, 4);
     for (auto& d : roof) lines(d.say, 21, 4), lines(d.reply, 21, 4);
     for (auto& v : voices) for (auto* s : v) fits(s, 14);
@@ -325,6 +331,7 @@ void rules(test::Context& ctx) {
         check(c.recipes == 5 && c.nights == 0, "old book keeps recipes");
         std::string old = b.encode();  // ひとつ まえの ばんは わすれものの 3つの かずが ない
         for (int i = 0; i < 3; ++i) old.resize(old.rfind(' '));
+        for (int i = 0; i < 2; ++i) old.resize(old.rfind(' '));  // ぬしの 2つも
         old[0] = '3', c = Book{}, c.decode(old);
         check(c.encode() == b.encode(), "previous book carries over");
         c.decode("junk");
@@ -430,18 +437,72 @@ void rules(test::Context& ctx) {
         g.dark = 0;
         check(hard > g.foeMaxHp(f), "dark is harder");
     }
+    // ぬし: まに はいる・よこくどおりに よけられる・かつと かいだんが でる・セーブできる
+    for (int n = 0; n < kNushi; ++n) {
+        Game g;
+        g.start(77, kit());
+        g.enterFloor(nushis[n].floor), g.pending = 0;
+        g.enterLair();
+        check(g.lair == 1 && g.boss() && g.boss()->kind == Cake + n && !g.threatened() == false, "nushi waits");
+        g.maxHp = g.hp = 9000;
+        for (int i = 0; i < 40 && g.lair == 1; ++i) {
+            Bot::act(g);
+            Game h;
+            check(h.decode(g.encode()) && h.encode() == g.encode(), "lair save");
+        }
+        for (int i = 0; i < 400 && g.lair == 1; ++i) Bot::act(g);
+        bool stairs = false;
+        for (auto k : g.tile) stairs = stairs || k == Stairs;
+        check(g.lair == 2 && g.beaten && stairs && g.foes.empty() && g.danger.empty() && g.drops.size() + g.bag.size() > 5, "nushi calms down");
+        // ひとりで よけるだけ: あかい ゆかは かならず よけられる (たたかれるのは べつ)
+        Game d;
+        d.start(5), d.enterFloor(nushis[n].floor), d.enterLair();
+        int trapped = 0;
+        for (int i = 0; i < 300; ++i) {
+            d.maxHp = d.hp = 900, d.sleepy = 0;
+            if (Foe* b = const_cast<Foe*>(d.boss())) b->hp = i < 150 ? d.foeMaxHp(*b) : d.foeMaxHp(*b) / 3;
+            std::erase_if(d.foes, [&](auto& f) { return f.kind < Cake; });
+            auto hot = [&](int a, int b) { return std::any_of(d.danger.begin(), d.danger.end(), [&](auto& q) { return q.x == a && q.y == b; }); };
+            int go = -1;
+            if (hot(d.x, d.y)) {
+                for (int k = 0; k < 4; ++k) if (d.open(d.x + DX[k], d.y + DY[k]) && !d.foeAt(d.x + DX[k], d.y + DY[k]) && !hot(d.x + DX[k], d.y + DY[k])) go = k;
+                trapped += go < 0;
+            }
+            if (go < 0) d.rest(); else d.move(go);
+        }
+        std::printf("  nushi %d: no way out %d/300\n", n, trapped);
+        check(trapped <= 15, "attacks can be dodged");
+    }
+    {  // うつしみは いちげきで きえ、ほんものは のこる
+        Game g;
+        g.start(3), g.enterFloor(6), g.enterLair(), g.maxHp = g.hp = 900;
+        for (int i = 0; i < 9 && g.foes.size() < 3; ++i) g.rest();
+        const size_t many = g.foes.size();
+        check(many >= 3, "bride multiplies");
+        for (auto& f : g.foes) if (Game::copy(f)) { f.x = g.x, f.y = g.y - 1; break; }
+        for (int i = 0; i < 5 && g.foes.size() == many; ++i) g.move(1);
+        check(g.boss() && g.lair == 1, "the real one stays");
+    }
     // じどう プレイヤー: とまらない・クリアできる・かんたん すぎない
-    int won[2] = {}, stuck = 0, deep = 0;
+    int won[2] = {}, stuck = 0, deep = 0, fell[2][kNushi + 1] = {}, met[2][kNushi] = {}, took[2][kNushi] = {}, worst[2][kNushi] = {};
     const int runs = 40;
     for (int mode = 0; mode < 2; ++mode)
         for (int i = 0; i < runs; ++i) {
             Game g;
             g.start(static_cast<uint32_t>(500 + i * 7919), mode ? kit() : Loadout{});
             if (!mode) g.waiting.push_back(Ally{});
-            for (int n = 0; n < 9000 && g.phase == Phase::Play; ++n) Bot::act(g);
+            for (int n = 0; n < 9000 && g.phase == Phase::Play; ++n) {
+                const int before = g.lair, hp = g.hp;
+                Bot::act(g);
+                if (before == 1) ++took[mode][nushiOn(g.floor)], worst[mode][nushiOn(g.floor)] += std::max(0, hp - g.hp) * 100 / g.maxHp;
+                if (g.lair == 1 && !before) ++met[mode][nushiOn(g.floor)];
+            }
+            if (g.phase == Phase::Dead) ++fell[mode][g.lair == 1 ? nushiOn(g.floor) : kNushi];
             won[mode] += g.phase == Phase::Won, stuck += g.phase == Phase::Play, deep += g.floor >= 5;
         }
     std::printf("  depart bot: first night %d/%d won, grown shop %d/%d won, %d/%d reached 5F\n", won[0], runs, won[1], runs, deep, runs * 2);
+    for (int m = 0; m < 2; ++m)
+        for (int n = 0; n < kNushi; ++n) std::printf("  mode %d nushi %d: met %d fell %d, %d turns, lost %d%%\n", m, n, met[m][n], fell[m][n], took[m][n] / std::max(1, met[m][n]), worst[m][n] / std::max(1, met[m][n]));
     check(!stuck, "bot stuck");
     check(won[0] <= runs * 2 / 5 && won[1] > won[0] && won[1] >= runs / 5 && deep >= runs, "balance drifted");
 }
@@ -471,7 +532,7 @@ void run(test::Context& ctx) {
         Game g = bare(2);
         g.coins = 400;
         ally(g, Shrimp), ally(g, Mochi), ally(g, Melon), ally(g, Fan).shiny = 1;
-        g.tile[Game::id(g.x, g.y)] = Stairs;
+        g.tile[Game::id(g.x, g.y)] = Stairs, g.lair = 2;
         open(g, "11_stairs", {{kA, 2, 30, "12_gate"}, {kDown, 2, 4, nullptr}, {kDown, 2, 4, "13_dark"}, {kUp, 2, 4, nullptr}, {kUp, 2, 4, nullptr}, {kA, 2, 60, "14_parade"}});
         for (int i = 0; i < 4; ++i) ctx.play({{kA, 2, 30, i == 2 ? "15_shiny" : nullptr}});
         ctx.play({{0, 0, 5, "16_summary"}, {kA, 2, 120, "17_story"}, {kStart, 2, 80, "18_evening"}, {kStart, 2, 30, "18_home"}});
@@ -515,6 +576,45 @@ void run(test::Context& ctx) {
         g.event = Blackout, g.kid = 0;
         open(g, "83_blackout");
     }
+    for (int n = 0; n < kNushi; ++n) {  // ぬし: かいだん → であい → たたかい → わかれ → 2どめは とおしてくれる
+        const std::string name = "a" + std::to_string(n);
+        Book b = bookNow();
+        b.pieces &= ~(1u << n), ctx.storage["depart.book"] = b.encode();
+        Game g = bare(nushis[n].floor);
+        g.level = 4, ally(g, nushis[n].pal), ally(g, Fan);
+        g.tile[Game::id(g.x, g.y)] = Stairs;
+        open(g, name + "_stairs", {{kA, 2, 30, (name + "_ask").c_str()}, {kA, 2, 130, (name + "_meet").c_str()}, {kStart, 2, 30, (name + "_room").c_str()}});
+        for (int i = 0; i < 9; ++i) ctx.play({{kL, 2, 34, i % 2 ? (name + "_f" + std::to_string(i)).c_str() : nullptr}});
+        Game h;
+        if (!h.decode(ctx.storage["depart.run"]) || h.lair != 1) { ctx.fail("lair not saved"); continue; }
+        h.party.clear(), ally(h, nushis[n].pal);
+        for (auto& f : h.foes) f.hp = f.kind == Cake + n && !Game::copy(f) ? 1 : 0;
+        std::erase_if(h.foes, [](auto& f) { return f.hp <= 0; });
+        h.danger.clear(), h.foes[0].x = h.x, h.foes[0].y = h.y - 1, h.foes[0].stun = 9, h.foes[0].how = Dizzy;
+        if (h.party[0].x == h.x && h.party[0].y == h.y - 1) h.party[0].y = h.y, h.party[0].x = h.x + 1;
+        h.level = 12, h.exp = 0;
+        open(h, name + "_last", {{kUp, 2, 110, nullptr}});
+        ctx.play({{kUp, 2, 150, (name + "_calm").c_str()}});
+        for (int i = 0; i < 12; ++i) ctx.play({{kA, 2, 30, i == 11 ? (name + "_after").c_str() : nullptr}});
+        if (!(bookNow().pieces >> n & 1)) ctx.fail("piece not recorded " + name);
+        if (n == 0) open(g, name + "_again", {{kA, 2, 30, "a0_ask2"}, {kA, 2, 40, "a0_pass"}});
+    }
+    {  // かけらが そろって ツギが うまれる
+        const std::string keep = ctx.storage["depart.book"];
+        for (int stage = 0; stage < 2; ++stage) {
+            Book b;
+            b.nights = 5, b.story = 3, b.count[Shrimp] = b.star[Shrimp] = 1, b.pieces = stage ? 31 : 1, b.tsugi = stage, b.nightsTalk = 0xFFFF;
+            ctx.storage["depart.book"] = b.encode();
+            Game g = bare(2);
+            ally(g, Shrimp), g.tile[Game::id(g.x, g.y)] = Stairs, g.lair = 2;
+            open(g, "b_gate", {{kA, 2, 30, nullptr}, {kA, 2, 60, nullptr}, {kA, 2, 40, nullptr}, {kA, 2, 100, nullptr}});
+            for (int i = 0; i < 6; ++i) ctx.play({{0, 0, 260, ("b" + std::to_string(stage) + "_tale" + std::to_string(i)).c_str()}, {kA, 2, 12, nullptr}});
+            ctx.play({{0, 0, 90, ("b" + std::to_string(stage) + "_home").c_str()}});
+            if (bookNow().tsugi != stage + 1) ctx.fail("tsugi story");
+        }
+        ctx.storage["depart.book"] = keep;
+        ctx.console.setPower(false);
+    }
     {  // ひとこと
         Game g = bare(3);
         g.maxHp = 500, g.hp = 155;
@@ -530,7 +630,7 @@ void run(test::Context& ctx) {
         g.start(9, kit()), g.pending = 0;
         g.party.clear(), ally(g, Guard);
         g.enterFloor(9);
-        g.foes.clear(), g.tile[Game::id(g.x, g.y)] = Stairs;
+        g.foes.clear(), g.tile[Game::id(g.x, g.y)] = Stairs, g.lair = 2;
         open(g, "84_before_roof", {{kA, 2, 30, nullptr}});
         ctx.play({{0, 0, 40, "84_gate"}, {kDown, 2, 4, nullptr}, {kA, 2, 80, "84_news"}});
         for (int i = 0; i < 24; ++i) ctx.play({{kA, 2, 25, i % 4 == 0 ? ("85_roof" + std::to_string(i)).c_str() : nullptr}});
@@ -561,7 +661,7 @@ void run(test::Context& ctx) {
     {
         Game g = bare(9);
         ally(g, Tv), ally(g, Robot);
-        g.tile[Game::id(g.x, g.y)] = Stairs;
+        g.tile[Game::id(g.x, g.y)] = Stairs, g.lair = 2;
         open(g, "21_top", {{kA, 2, 30, "22_top_gate"}});
     }
     // わざと がったいわざ
@@ -648,7 +748,7 @@ void run(test::Context& ctx) {
             if (e.back != 0x1FF || e.story != 10) ctx.fail("owners should all come");
         }
         if (!bookNow().ending || !bookNow().count[Boss]) ctx.fail("ending not recorded");
-        ctx.play({{kRight, 60, 4, nullptr}, {kUp, 20, 4, nullptr}, {kA, 2, 10, "56_album"}, {kR, 2, 10, "57_combos"}, {kR, 2, 10, "58_recipes"}, {kR, 2, 10, "58_floors"}, {kB, 2, 10, nullptr}, {kUp, 20, 4, nullptr}, {kA, 2, 10, "59_ready"}, {kA, 2, 4, nullptr}, {kRight, 2, 4, nullptr}, {kA, 2, 4, nullptr}, {kRight, 2, 4, "5a_ready"}, {kB, 2, 4, nullptr}, {kB, 2, 80, "5b_title"}, {kDown, 2, 4, nullptr}, {kA, 2, 10, "5c_help"}, {kA, 2, 10, "5d_help"}, {kA, 2, 10, "5e_help"}, {kB, 2, 10, nullptr}, {kUp, 2, 4, nullptr}, {kA, 2, 60, nullptr}, {kDown, 25, 4, nullptr}, {kA, 2, 10, "5f_talk"}, {0, 0, 1, nullptr}});
+        ctx.play({{kRight, 60, 4, nullptr}, {kUp, 20, 4, nullptr}, {kA, 2, 10, "56_album"}, {kR, 2, 10, "57_combos"}, {kR, 2, 10, "58_recipes"}, {kR, 2, 10, "58_floors"}, {kR, 2, 10, nullptr}, {kR, 2, 10, "58_nushi"}, {kB, 2, 10, nullptr}, {kUp, 20, 4, nullptr}, {kA, 2, 10, "59_ready"}, {kA, 2, 4, nullptr}, {kRight, 2, 4, nullptr}, {kA, 2, 4, nullptr}, {kRight, 2, 4, "5a_ready"}, {kB, 2, 4, nullptr}, {kB, 2, 80, "5b_title"}, {kDown, 2, 4, nullptr}, {kA, 2, 10, "5c_help"}, {kA, 2, 10, "5d_help"}, {kA, 2, 10, "5e_help"}, {kB, 2, 10, nullptr}, {kUp, 2, 4, nullptr}, {kA, 2, 60, nullptr}, {kDown, 25, 4, nullptr}, {kA, 2, 10, "5f_talk"}, {0, 0, 1, nullptr}});
     }
 }
 }  // namespace

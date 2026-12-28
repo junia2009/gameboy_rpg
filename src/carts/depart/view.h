@@ -7,6 +7,7 @@
 #include <cstdlib>
 
 #include "art.h"
+#include "nushi_art.h"
 #include "game.h"
 
 namespace uri::depart::view {
@@ -368,6 +369,20 @@ inline void field(Screen& s, const Game& g, const std::vector<Live>& live, int t
             drawTile(s, g, mx, my, x, y, t);
             if (!g.visible(mx, my)) s.blendRect(x, y, 16, 16, night, 7);
         }
+    if (g.lair && g.known[Game::id(g.rooms[0].x, g.rooms[0].y)]) {  // ぬしの まの じゅうたん
+        const Room& r = g.rooms[0];
+        const int n = nushiOn(g.floor);
+        for (int b = 0; b < r.h; ++b)
+            for (int a = 0; a < r.w; ++a) {
+                const int x = (r.x + a) * 16 - camX, y = (r.y + b) * 16 - camY, dx = std::abs(a - r.w / 2), dy = std::abs(b - r.h / 2);
+                if (!g.open(r.x + a, r.y + b) || g.at(r.x + a, r.y + b) == Stairs) continue;
+                if (n == 0 && (a + b) % 2) s.blendRect(x, y, 16, 16, hex(0xf07890), 5);
+                if (n == 1) s.hline(x, y + 4, 16, hex(0x8898c0)), s.hline(x, y + 11, 16, hex(0x8898c0)), s.vline(x + 4, y, 16, hex(0x8898c0)), s.vline(x + 11, y, 16, hex(0x8898c0));
+                if (n == 2 && dx <= 1) s.blendRect(x, y, 16, 16, hex(0xb02858), 10);
+                if (n == 3) s.rect(x, y, 16, 16, (a * 3 + b * 5 + t / 16) % 7 ? hex(0x506890) : hex(0x70e8e0));
+                if (n == 4 && (dx + dy) % 2) s.blendRect(x, y, 16, 16, (dx + dy) % 4 == 1 ? hex(0xf0c040) : hex(0xe05870), 5);
+            }
+    }
     for (auto& d : g.danger) {
         const int x = d.x * 16 - camX, y = d.y * 16 - camY;
         s.blendRect(x + 1, y + 1, 14, 14, hex(0xff2040), d.fuse <= 1 ? (t % 8 < 4 ? 13 : 9) : (t % 16 < 8 ? 7 : 4));
@@ -477,6 +492,17 @@ inline void field(Screen& s, const Game& g, const std::vector<Live>& live, int t
         }
         const bool awake = f.how == Awake;
         const int bob = awake && f.kind != Mannequin ? ((t + f.x * 7) / 12 % 2) : 0;
+        if (f.kind >= Cake) {
+            const bool copy = Game::copy(f);
+            const int pose = f.kind == Cake ? (f.hp * 5 + g.foeMaxHp(f) - 1) / std::max(1, g.foeMaxHp(f)) : f.kind == Bride ? copy : f.loot.plus;
+            const Sprite& a = art::nushi(f.kind, pose);
+            if (!copy) s.blendRect(x - 6, y + 11, 28, 7, ink, 9), s.blendRect(x - 3, y + 10, 22, 9, ink, 5);
+            const int jig = f.kind == Train && f.state % 10 ? t % 4 / 2 : 0;
+            s.blit(a, x + 8 - a.w / 2 + jig, y + 17 - a.h - (awake && f.kind != Cake ? t / 14 % 2 : 0) - (copy ? 3 : 0), {(f.kind == Train || f.kind == Pony) && f.dir == 3, 1, kClear});
+            if (f.kind == Train && awake) for (int i = 0; i < 3; ++i) s.blendRect(x - 2 + i * 3 + t / 6 % 3, y - 18 - i * 5 - t / 6 % 4, 5, 4, paper, 9 - i * 2);
+            if (!awake) for (int i = 0; i < 3; ++i) s.text(x - 4 + i * 9, y - 16 + (t / 8 + i) % 3, "★", gold, ink);
+            continue;
+        }
         if (f.kind == Boss) {
             s.blendRect(x - 8, y + 10, 32, 6, ink, 7);
             const int bx2 = x - 8, by2 = y - 17;
@@ -547,9 +573,9 @@ inline void field(Screen& s, const Game& g, const std::vector<Live>& live, int t
         }
     }
     if (const Foe* b = g.boss()) {
-        s.text(6, kTop + 5, breeds[Boss].name, paper, ink);
+        s.text(6, kTop + 5, breeds[b->kind].name, paper, ink);
         bar(s, 76, kTop + 5, 158, b->hp, g.foeMaxHp(*b), hex(0xe050a0));
-    } else if (g.floor < kRoof) {
+    } else if (g.floor < kRoof && !g.lair) {
         minimap(s, g, 166, kTop + 2, 2, t, false);
     }
 }

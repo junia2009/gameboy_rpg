@@ -9,6 +9,7 @@
 #include "cast.h"
 #include "data.h"
 #include "life.h"
+#include "nushi.h"
 
 namespace uri::depart {
 
@@ -61,6 +62,7 @@ struct Loadout {
     uint32_t saved = 0;  // もう おみせに いる しゅるい
     uint32_t lost = 0;    // もう みつけた わすれもの
     uint32_t wishes = 0;  // おねがいを かなえた しゅるい
+    int tsugi = 0;        // ツギの おみやげ
 };
 struct Danger { int x = 0, y = 0, fuse = 0, power = 0; };
 
@@ -83,6 +85,7 @@ public:
     int level = 0, floor = 1, turns = 0, floorTurns = 0, coins = 0, kills = 0;  // level: 0 から
     int dark = 0, seed = 1, cart = 2, luck = 0, saved = 0, giant = 0, gutsUsed = 0, wishes = 0, lost = 0;  // seed: かいごとの かたちは これと かいの かずだけで きまる
     int event = 0, kid = 0, kidX = -1, kidY = -1;  // event = EventAt / kid: まいご 0=いない 1=まっている 2=てを つないでいる 3=かえった
+    int lair = 0, beaten = 0;  // ぬしの ま 0=まだ 1=たたかっている 2=かった / beaten: おわかれの はなしを まだ していない
     int x = 0, y = 0, face = 0, hp = 30, maxHp = 30, exp = 0, might = 0;
     int sleepy = 0;  // 0..1000
     int held = 0, hidden = 0, regen = 0, hand = -1, body = -1;  // hand, body = bag の ばんごう
@@ -119,6 +122,7 @@ public:
     void enterFloor(int f);
     bool move(int dir);
     bool rest();
+    void enterLair();                  // ぬしの まへ はいる
     bool climb(bool darkWay = false);  // エスカレーターに のる
     bool gate() const { return floor == 2 || floor == 4 || floor == 6 || floor == 8 || floor == 9; }  // ひじょうぐちの ある かい
     bool skill(int i);                 // なかまの わざ
@@ -173,7 +177,8 @@ public:
     int foeMaxHp(const Foe& f) const { return breeds[f.kind].hp * (80 + floor * 20) / 100 * (dark && f.kind < Guard ? 13 : 10) / 10 * (f.shiny ? 7 : 5) / 5; }
     int foeAtk(const Foe& f) const { return f.kind >= Guard ? breeds[f.kind].atk * 15 / 10 : breeds[f.kind].atk * (80 + floor * 22) / 100 * (dark ? 12 : 10) / 10; }
     static std::string label(const Item& it);
-    const Foe* boss() const;
+    const Foe* boss() const;  // おおどけいか ぬし (ドレスの うつしみは のぞく)
+    static bool copy(const Foe& f) { return f.kind == Bride && f.loot.plus; }
 
     std::string encode() const;
     bool decode(const std::string& text);
@@ -202,6 +207,10 @@ private:
     void survey(bool all);
     void think(size_t i);
     void bossThink(Foe& f);
+    void nushiThink(Foe& f);
+    void calm(Foe& f, int at);  // ぬしが おちついた
+    void mark(int a, int b, int power);
+    void mercy();
     void chase(Foe& f, bool away = false);
     void wander(Foe& f);
     bool foeStep(Foe& f, int nx, int ny);

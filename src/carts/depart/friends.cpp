@@ -166,7 +166,7 @@ int Game::aim() {
     return pickD;
 }
 void Game::push(Foe& f, int dir, int n) {
-    if (f.kind == Boss) return;
+    if (huge(f.kind)) return;
     while (n-- > 0 && free(f.x + DX[dir], f.y + DY[dir])) f.x += DX[dir], f.y += DY[dir];
 }
 // あしもとに あつめた どうぐを もてるだけ ひろう
@@ -259,7 +259,7 @@ void Game::unleash(int kind, int p) {
         case Vacuum: {
             measure();
             for (Foe* f : all) {
-                if (f->kind == Boss) continue;
+                if (huge(f->kind)) continue;
                 int best = dist_[id(f->x, f->y)], bx = f->x, by = f->y;
                 for (int b = y - 3; b <= y + 3; ++b)
                     for (int a = x - 3; a <= x + 3; ++a)

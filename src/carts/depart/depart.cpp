@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <sstream>
 #include <tuple>
+#include <cmath>
 #include <cstdlib>
 
 #include "../../core/art.h"
@@ -21,9 +22,9 @@ constexpr auto kTitle = "よふかしデパート";
 constexpr auto kBookKey = "depart.book";
 constexpr auto kRunKey = "depart.run";
 
-enum class Mode { Title, Story, Home, Works, Album, Ready, News, Play, Bag, Action, Aim, Combine, Team, Shop, Perk, Join, Skill, Gate, Map, Pause, Help, Last, Parade, Talk };
+enum class Mode { Title, Story, Home, Works, Album, Ready, News, Play, Bag, Action, Aim, Combine, Team, Shop, Perk, Join, Skill, Lair, Gate, Map, Pause, Help, Last, Parade, Talk };
 // シャッターの むこうで すること
-enum class Go { Title, Climb, Resume, Night, Story, Announce, Ticket, Home, Parade, Last };
+enum class Go { Title, Climb, Lair, Resume, Night, Story, Announce, Ticket, Home, Parade, Last };
 
 class Play final : public Scene {
 public:
@@ -54,6 +55,7 @@ public:
             case Mode::Team: team(c); break;
             case Mode::Join: join(c); break;
             case Mode::Skill: skillPick(c); break;
+            case Mode::Lair: lair(c); break;
             case Mode::Gate: gate(c); break;
             case Mode::Last: last(c); break;
             case Mode::Parade: parade(c); break;
@@ -133,6 +135,7 @@ private:
     int voiceWho_ = 0, voiceT_ = -200;  // なかまの ひとこと
     const char* voice_ = "";
     int lastHp_ = 0, lastKills_ = 0, lastSleepy_ = 0, tiredMask_ = 0;
+    int ticket_ = -1;                   // ひじょうぐちへ くるのに つかう エレベーターけん
     bool raged_ = false, revisit_ = false, cameBack_ = false, visiting_ = false;
     int owner_ = 0;                     // いま きている おきゃくさん (losts の ばんごう)
 
@@ -163,7 +166,7 @@ private:
             else if (g_.kills > lastKills_ && g_.kills % 4 == 0) speak(who, VoiceWin);
         }
         lastHp_ = g_.hp, lastKills_ = g_.kills, lastSleepy_ = g_.sleepy;
-        if (const Foe* b = g_.boss(); b && !raged_ && b->hp * 2 < g_.foeMaxHp(*b)) raged_ = true, bark_ = rageCry, barkX_ = b->x, barkY_ = b->y, barkT_ = animEnd_;
+        if (const Foe* b = g_.boss(); b && !raged_ && b->hp * 2 < g_.foeMaxHp(*b)) raged_ = true, bark_ = b->kind == Boss ? rageCry : nushis[b->kind - Cake].rage, barkX_ = b->x, barkY_ = b->y, barkT_ = animEnd_;
     }
     void settleVoice() {
         lastHp_ = g_.hp, lastKills_ = g_.kills, lastSleepy_ = g_.sleepy, voiceT_ = -200, tiredMask_ = 0;
@@ -184,6 +187,38 @@ private:
             if (q.text && (q.who == Narrator || pal)) v.push_back(q);
         if (v.size() == 1) v.push_back({Narrator, "だれかの たいせつな もの みたいだ。きみは ポケットに しまった。"});
         talkTo(losts[n].pal, v.data(), static_cast<int>(v.size()), Mode::Play);
+    }
+    // ぬしの ことば。いっしょに いない こ の セリフは とばす
+    void nushiTalk(int n, const Lines& l) {
+        const auto on = crew();
+        std::vector<Say> v;
+        for (auto& q : l)
+            if (q.text && (q.who < 0 || q.who >= Cake || std::find(on.begin(), on.end(), q.who) != on.end())) v.push_back(q);
+        talkTo(Cake + n, v.data(), static_cast<int>(v.size()), Mode::Play);
+    }
+    void enterLair(Console& c) {
+        g_.enterLair();
+        settleVoice();
+        fresh_ = 0;
+        c.audio().playMusic(&sound::nushi);
+        store(c);
+        const int n = nushiOn(g_.floor);
+        if (book_.pieces >> n & 1) one(Cake + n, nushis[n].again, Mode::Play);
+        else nushiTalk(n, nushis[n].meet);
+    }
+    void parted(Console& c) {
+        const int n = nushiOn(g_.floor);
+        g_.beaten = 0;
+        c.audio().playMusic(sound::forFloor(g_.floor));
+        if (book_.pieces >> n & 1) one(Cake + n, nushis[n].bye, Mode::Play);
+        else {
+            nushiTalk(n, nushis[n].calm);
+            book_.pieces |= 1u << n;
+            hint_ = std::string("「") + nushis[n].piece + "」を もらった。だいじに もって いよう。";
+            lines_.push_back({Narrator, hint_.c_str()});
+        }
+        c.saveData(kBookKey, book_.encode());
+        store(c);
     }
     // おくじょう: おおどけいと つれてきた こ の もんどう
     void roofTalk() {
@@ -249,6 +284,7 @@ private:
     }
     // あるいている とちゅうの できごと: おねがいが かなう・きの あう ふたり・うりばへ ついた ひとこと
     bool chatter(Console& c) {
+        if (g_.beaten) return parted(c), true;
         if (g_.found) return pickUp(c), true;
         const bool summit = g_.floor == kRoof && !g_.floorTurns;  // おくじょうでは はじめに かならず はなす
         if (g_.threatened() && !summit) return false;
@@ -373,6 +409,7 @@ private:
         acted_ = -100, animEnd_ = 0;
         switch (next_) {
             case Go::Title: toTitle(c); break;
+            case Go::Lair: enterLair(c); break;
             case Go::Climb: g_.climb(darkWay_), announce(c); break;
             case Go::Ticket: g_.climb(false), announce(c); break;
             case Go::Announce: announce(c); break;
@@ -416,7 +453,7 @@ private:
         greeted_ = g_.floor;
         settleVoice();
         g_.log = {"つづきから はじめよう"};
-        c.audio().playMusic(sound::forFloor(g_.floor));
+        c.audio().playMusic(g_.lair == 1 ? &sound::nushi : sound::forFloor(g_.floor));
     }
     void announce(Console& c) {
         mode_ = Mode::News, typed_ = page_ = 0;
@@ -497,6 +534,7 @@ private:
     // おみせの こ と はなす。あたらしい おもいでが あれば まず それを きく
     void chat(Console& c, int k) {
         sfxOf(Snd::Pick);
+        if (k == Tsugi) return one(k, tsugiSays[tsugiTurn_++ % 6], Mode::Home);
         const Cast& f = cast[k];
         if (k != Boss && book_.heard[k] < book_.star[k]) {
             const int n = book_.heard[k]++;
@@ -512,6 +550,7 @@ private:
         ++n;
     }
     std::string hint_;
+    int tsugiTurn_ = 0;
     void facilities(Console& c) {
         auto& in = c.input();
         list(FacilityCount, sub_);
@@ -569,7 +608,7 @@ private:
         shiny_ = shiny;
         react();
         for (auto& f : g_.foes) {  // はじめて みえた ざんぞうが さけぶ
-            if (f.met || f.how == Sleep || f.kind == Boss || !g_.visible(f.x, f.y) || (f.kind == Jack && !f.state)) continue;
+            if (f.met || f.how == Sleep || huge(f.kind) || !g_.visible(f.x, f.y) || (f.kind == Jack && !f.state)) continue;
             f.met = true;
             if (t_ < barkT_ + 100) continue;
             bark_ = cast[f.kind].shadow, barkX_ = f.x, barkY_ = f.y, barkT_ = animEnd_;
@@ -628,7 +667,8 @@ private:
         if (in.pressed(kA)) {
             const int nx = g_.x + DX[g_.face], ny = g_.y + DY[g_.face];
             if (g_.at(g_.x, g_.y) == Stairs) {
-                if (g_.gate()) openGate();
+                if (g_.gate() && !g_.lair) mode_ = Mode::Lair, cur_ = 0, sub_ = t_, c.audio().play(sound::make(Snd::Alarm));
+                else if (g_.gate()) openGate();
                 else sfxOf(Snd::Stairs), darkWay_ = false, go(Go::Climb);
             } else if (nx == g_.shopX && ny == g_.shopY) {
                 step(g_.face, false);
@@ -721,12 +761,25 @@ private:
             if (g_.combo()) acted(), store(c);
         }
     }
-    void openGate() { mode_ = Mode::Gate, cur_ = 0, sub_ = t_; }
+    void openGate(int ticket = -1) { mode_ = Mode::Gate, cur_ = 0, sub_ = t_, ticket_ = ticket; }
+    // かけらを もらった ぬしは とおして くれる
+    bool known() const { return book_.pieces >> nushiOn(g_.floor) & 1; }
+    void lair(Console& c) {
+        auto& in = c.input();
+        list(2, cur_);
+        if (in.pressed(kB)) { mode_ = Mode::Play; return; }
+        if (!in.pressed(kA) || t_ < sub_ + 15) return;
+        c.audio().play(sfx::confirm());
+        mode_ = Mode::Play;
+        if (known() && cur_ == 0) return openGate();
+        if (known() || cur_ == 0) go(Go::Lair);
+    }
     void gate(Console& c) {
         auto& in = c.input();
         list(g_.floor == kRoof - 1 ? 2 : 3, cur_);
         if (in.pressed(kB)) { mode_ = Mode::Play; return; }
         if (!in.pressed(kA) || t_ < sub_ + 15) return;
+        if (ticket_ >= 0) g_.discard(ticket_), ticket_ = -1;
         if (cur_ == 0) return comeHome(c, g_.party, g_.coins);
         darkWay_ = cur_ == 2;
         mode_ = Mode::Play;
@@ -802,6 +855,8 @@ private:
         else if (book_.story < 2 && n2 >= 4) tale_ = 2, book_.story = 2;
         else if (book_.story < 3 && n2 >= 8) tale_ = 3, book_.story = 3;
         else if (book_.story < 4 && !book_.missing()) tale_ = 6, book_.story = 4;
+        else if (book_.tsugi < 1 && book_.pieces) tale_ = 8, book_.tsugi = 1;
+        else if (book_.tsugi == 1 && book_.pieces == (1u << kNushi) - 1) tale_ = 9, book_.tsugi = 2;
         won_ = false, cameBack_ = true;
         c.saveData(kBookKey, book_.encode());
         go(tale_ >= 0 ? Go::Story : Go::Home);
@@ -854,8 +909,8 @@ private:
         const Item it = g_.bag[static_cast<size_t>(slot_)];
         if (what == 0 && stuff[it.kind].cls != Toss) {
             if (it.kind == Ticket && g_.floor < kRoof) {  // シャッターを おろしてから かいを かえる
+                if (g_.gate()) { openGate(slot_); return; }
                 g_.discard(slot_);
-                if (g_.gate()) { openGate(); return; }
                 sfxOf(Snd::Stairs), mode_ = Mode::Play;
                 go(Go::Ticket);
                 return;
@@ -941,7 +996,7 @@ private:
         else if (sub_ == 2) store(c), go(Go::Title);
         else store(c), quit(c);
     }
-    static constexpr int kTabs = 5;
+    static constexpr int kTabs = 6;
     void album(Console& c) {
         auto& in = c.input();
         const int d = (in.pressed(kR) ? 1 : 0) - (in.pressed(kL) ? 1 : 0);
@@ -950,7 +1005,7 @@ private:
             const int m = (in.repeat(kRight) ? 1 : 0) - (in.repeat(kLeft) ? 1 : 0) + (in.repeat(kDown) ? 5 : 0) - (in.repeat(kUp) ? 5 : 0);
             if (m) sub_ = (sub_ + m + FoeCount) % FoeCount, c.audio().play(sfx::cursor());
         } else {
-            list(tab_ == 1 ? kCombos : tab_ == 2 ? kRecipes : tab_ == 3 ? kRoof : kLost, sub_);
+            list(tab_ == 1 ? kCombos : tab_ == 2 ? kRecipes : tab_ == 3 ? kRoof : tab_ == 4 ? kLost : kNushi, sub_);
         }
         if (in.pressed(kB | kStart)) enterHome(c);
     }
@@ -990,6 +1045,15 @@ private:
         if (tale_ == 1 && page == 0) s.blit(depart::art::hero(0, 0), 60, 100, {false, 3, kClear}), s.blit(depart::art::foe(firstFriend()), 124, 100 - (t_ / 14 % 2) * 3, {false, 3, kClear});
         if (tale_ == 7)
             for (int i = 0; i < 6; ++i) s.blit(depart::art::person(i), 30 + i * 32, 142 - (t_ / 16 + i) % 2), s.blit(depart::art::foe(i * 2), 46 + i * 32, 144 - (t_ / 14 + i) % 2);
+        if (tale_ == 8) {
+            if (page == 2) photo();
+            else for (int i = 0; i < kNushi; ++i) if (page == 1 || book_.pieces >> i & 1) s.blit(page == 1 ? depart::art::nushi(Cake + i, i ? 0 : 5) : depart::art::piece(i), 34 + i * 36, 112, {false, page == 1 ? 1 : 2, page == 1 ? hex(0x181038) : kClear});
+        }
+        if (tale_ == 9) {
+            if (page < 3) for (int i = 0; i < kNushi; ++i) s.blit(depart::art::piece(i), 40 + i * 34, 120 + static_cast<int>(std::sin(static_cast<float>(t_ + i * 20) * .06f) * 4.f), {false, 2, kClear});
+            if (page < 3) for (int i = 0; i < 160 * std::min(typed_, 60) / 60 * (page > 0); ++i) s.pset(40 + i, 150 + static_cast<int>(std::sin(static_cast<float>(i) * .2f) * 3.f), red), s.pset(40 + i, 151 + static_cast<int>(std::sin(static_cast<float>(i) * .2f) * 3.f), red);
+            if (page >= 3) s.blit(depart::art::tsugi(), 93, page == 3 ? 104 : 104 - std::abs(t_ % 40 - 20) / 3, {false, 3, page == 3 ? hex(0xfff0b0) : kClear});
+        }
         panel(s, 6, 164, 228, 112);
         const char* text = taleText();
         s.text(18, 174, upto(flow(text, 25), typed_), paper, kClear, 11);
@@ -999,10 +1063,12 @@ private:
         for (int k = 0; k < kFriends; ++k) if (book_.count[k]) return k;
         return Shrimp;
     }
-    static const char* nameOf(int who) { return who == Visitor ? "" : who == Gran ? "なおしやさん" : who >= 0 && who < FoeCount ? cast[who].name : ""; }
+    static const char* nameOf(int who) { return who == Visitor ? "" : who == Gran ? "なおしやさん" : who == Tsugi ? "ツギ" : who >= Cake && who < BreedCount ? breeds[who].name : who >= 0 && who < FoeCount ? cast[who].name : ""; }
     void face(Screen& s, int x, int y, int who, int z) {
         if (who == Visitor) s.blit(depart::art::person(losts[owner_].look), x, y, {false, z, kClear});
         else if (who == Gran) s.blit(depart::art::gran(), x, y, {false, z, kClear});
+        else if (who == Tsugi) s.blit(depart::art::tsugi(), x - 2, y - 2, {false, z, kClear});
+        else if (who >= Cake) s.blit(depart::art::nushi(who, who == Cake ? 5 : 0), x + 4, y + 4, {false, 1, kClear});
         else if (who >= 0) portrait(s, x, y, who, book_.shiny >> who & 1, z);
     }
     void drawTalk(Screen& s) {
@@ -1194,6 +1260,22 @@ private:
         mid(s, 218, "むきボタンで だす   B もどる", sky);
     }
     bool gateNext() const { return g_.floor + 1 == kRoof - 1; }  // つぎの かいにも ひじょうぐちが ある
+    void drawLair(Screen& s) {
+        const int n = nushiOn(g_.floor);
+        const Nushi& q = nushis[n];
+        panel(s, 14, 70, 212, 130);
+        const bool met = book_.foes >> (Cake + n) & 1;
+        s.blit(depart::art::nushi(Cake + n, n ? 0 : 5), 26, 82, {false, 1, met ? kClear : hex(0x504090)});
+        s.text(68, 84, met ? breeds[Cake + n].name : "おおきな けはいが する", gold);
+        s.text(68, 98, known() ? "かおを みて うなずいた" : "この かいの ぬしが いる", paper);
+        const std::string a[] = {known() ? "とおして もらう" : "ぬしの まへ すすむ", known() ? "もう いちど てあわせ する" : "まだ もどる"};
+        const std::string b[] = {known() ? "ひじょうぐちの まえへ" : "かつまで もどれない。よういは いい?", known() ? std::string(stuff[q.gift].name) + "などが もらえる" : "エレベーターけんでも とおれる"};
+        for (int i = 0; i < 2; ++i) {
+            const int y = 124 + i * 33;
+            s.roundRect(22, y, 196, 30, i == cur_ ? dusk : ink, i == cur_ ? gold : dusk);
+            s.text(32, y + 5, a[i], paper), s.text(32, y + 17, b[i], i == cur_ ? sky : dim);
+        }
+    }
     void drawGate(Screen& s) {
         panel(s, 4, 32, 232, 200);
         s.fillRect(14, 42, 22, 28, hex(0x208858)), s.fillRect(18, 46, 14, 24, paper), s.fillRect(22, 50, 4, 4, hex(0x208858)), s.fillRect(20, 55, 8, 3, hex(0x208858)), s.fillRect(22, 58, 3, 7, hex(0x208858));
@@ -1306,7 +1388,7 @@ private:
                 for (size_t i = 0; i < kTeam; ++i)
                     if (g_.active(i) && g_.party[i].kind == voiceWho_ && g_.party[i].x >= 0) bubble(s, (g_.party[i].x - g_.x) * 16 + kMeX + 8, (g_.party[i].y - g_.y) * 16 + kMeY, voice_);
             const int r = g_.roomAt(g_.x, g_.y), k = t_ - roomAt_;
-            if (r != kHall && g_.floor < kRoof && k < 110 && mode_ == Mode::Play) {  // コーナーの かんばん
+            if (r != kHall && g_.floor < kRoof && !g_.lair && k < 110 && mode_ == Mode::Play) {  // コーナーの かんばん
                 const int c = g_.rooms[static_cast<size_t>(r)].corner;
                 const char* name = c >= 0 ? corners[c].name : "うりぼうの ばいてん";
                 const int w = Screen::textWidth(name) + 24, y = kTop + 6 - std::max(0, 6 - k) * 4 - std::max(0, k - 104) * 4;
@@ -1370,6 +1452,7 @@ private:
             }
             case Mode::Join: drawJoin(s); break;
             case Mode::Skill: drawSkill(s); break;
+            case Mode::Lair: drawLair(s); break;
             case Mode::Gate: drawGate(s); break;
             case Mode::Team: drawTeam(s); break;
             default: break;
@@ -1454,7 +1537,7 @@ private:
         static constexpr const char* heads[3] = {"そうさ", "デパートの きまり", "いきのこる コツ"};
         static constexpr const char* text[3] = {
             "じゅうじ  あるく・ぶつかって こうげき\n\nA  なかまの わざ\n(かいだんの うえでは のぼる)\n\nB  もちもの ← → なかま\n\nR+じゅうじ  はしる\n\nL  1ターン まつ\n(ながおしで やすむ)\n\nSELECT  ちず\n\nSTART  ひとやすみ・セーブ",
-            "おそってくるのは むかしの よるの\nざんぞう。おちつかせると、かくれて\nいた ほんにんが でてくる ことも。\n\n3たいまで いっしょに たたかい\nのこりは カートに のる。\n\n2・4・6・8・9かいの かいだんには\nひじょうぐちが ある。\n\nかえれば みんな たすかる。\nたおれると たすかるのは 1たい。\n\nたべものは どの かいでも\nきゅうけいしつに ある。",
+            "おそってくるのは むかしの よるの\nざんぞう。おちつかせると、かくれて\nいた ほんにんが でてくる ことも。\n\n3たいまで いっしょに たたかい\nのこりは カートに のる。\n\n2・4・6・8・9かいの かいだんには\nぬしが いる。その さきが ひじょうぐち。\n\nかえれば みんな たすかる。\nたおれると たすかるのは 1たい。\n\nたべものは どの かいでも\nきゅうけいしつに ある。",
             "がったいわざは きの あう ふたりで。\nいろいろ ならべて ためそう。\nおなじ こ の ざんぞうを つれて\nかえると ★と おもいでが ふえる。\n\nおねがいを かなえると とくべつな\nちからを かしてくれる。\n\nどの かいにも わすれものが 1つ。\nいつか もちぬしが くるかも。\n\nもちものの「あわせる」で\nつよい どうぐを つくれる。\n\nねむけは コーヒーや パンで さます。\nコインで おみせの どうぐを なおすと\nつぎの よるが らくに なる。"};
         mid(s, 26, heads[helpPage_], gold);
         s.text(15, 46, text[helpPage_], paper);
@@ -1462,10 +1545,10 @@ private:
     }
     void drawAlbum(Screen& s) {
         s.gradientV(0, 0, 240, 288, navy, ink);
-        static constexpr const char* tabs[] = {"なかま", "がったい", "あわせわざ", "フロア", "わすれもの"};
-        static constexpr int tabX[] = {6, 40, 82, 132, 166};
+        static constexpr const char* tabs[] = {"なかま", "がったい", "あわせわざ", "フロア", "わすれもの", "ぬし"};
+        static constexpr int tabX[] = {6, 40, 82, 132, 166, 216};
         for (int i = 0; i < kTabs; ++i) s.text(tabX[i], 8, tabs[i], i == tab_ ? gold : dim);
-        s.text(212, 8, "L R", sky), s.hline(8, 20, 224, dusk);
+        s.text(200, 275, "L R", sky), s.hline(8, 20, 224, dusk);
         if (tab_ == 0) {
             for (int i = 0; i < FoeCount; ++i) {
                 const int x = 14 + i % 5 * 44, y = 28 + i / 5 * 46;
@@ -1491,6 +1574,19 @@ private:
             }
             panel(s, 6, 230, 228, 40);
             s.text(14, 238, book_.combos >> sub_ & 1 ? combos[sub_].desc : "ふたりを ならべて ためそう", paper);
+        } else if (tab_ == 5) {  // ぬし
+            for (int i = 0; i < kNushi; ++i) {
+                const int y = 25 + i * 40;
+                const bool met = book_.foes >> (Cake + i) & 1, have = book_.pieces >> i & 1;
+                if (i == sub_) s.fillRect(8, y - 1, 224, 39, dusk);
+                s.text(14, y + 15, std::to_string(nushis[i].floor) + "F", met ? gold : dim);
+                s.blit(depart::art::nushi(Cake + i, i ? 0 : 5), 34, y + 2, {false, 1, met ? kClear : hex(0x383468)});
+                s.text(78, y + 8, met ? breeds[Cake + i].name : "？？？", met ? paper : dim);
+                if (have) s.blit(depart::art::piece(i), 78, y + 20);
+                s.text(94, y + 23, have ? nushis[i].piece : "かけらは まだ ない", have ? gold : dim);
+            }
+            panel(s, 6, 230, 228, 40);
+            s.text(14, 237, flow(book_.pieces >> sub_ & 1 ? nushis[sub_].note : book_.foes >> (Cake + sub_) & 1 ? nushis[sub_].tip : "エスカレーターの まえに いる", 26), paper, kClear, 13);
         } else if (tab_ == 4) {  // わすれもの
             for (int i = 0; i < kLost; ++i) {
                 const int y = 25 + i * 22;

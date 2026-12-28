@@ -30,7 +30,7 @@ public:
         const bool hurt = g.hp * 100 < g.maxHp * 42;
         if (g.sleepy > 850 && eat(g, {Coffee, Morning, Stirfry})) return;
         if (hurt && eat(g, {BigPan, Morning, Stirfry, Anpan})) return;
-        const bool boss = g.floor == kRoof;
+        const bool boss = g.floor == kRoof || g.lair == 1;
         if (danger && (near >= 3 || (hurt && near))) {
             if (eat(g, {Rocket, Rock, Strobe, Camera, Radio})) return;
             if (hurt && !boss && eat(g, {Ninja, Cloth, Ticket})) return;
@@ -71,7 +71,11 @@ public:
         for (int d = 0; d < 4; ++d)
             if (Foe* f = g.foeAt(g.x + DX[d], g.y + DY[d]); f && !(f->kind == Jack && !f->state) && f->kind != Guard) { g.move(d); return; }
         const bool leave = g.floorTurns > 380 || g.sleepy > 800;
-        if (g.at(g.x, g.y) == Stairs && (leave || !goal(g, leave, true))) { g.climb(); return; }
+        if (g.at(g.x, g.y) == Stairs && (leave || !goal(g, leave, true))) {
+            if (g.gate() && !g.lair) g.enterLair();
+            else g.climb();
+            return;
+        }
         // からだが よわって いたら やすむ
         if (!danger && g.hp * 100 < g.maxHp * 60 && g.sleepy < 600 && g.floorTurns < 330) { g.rest(); return; }
         if (!goal(g, leave, false)) g.rest();
@@ -136,7 +140,7 @@ private:
         const int me = g.y * kMap + g.x;
         int to = !leave && item >= 0 ? item : stair;
         if (onlyItems) return !leave && item >= 0 && item != me;
-        if (g.floor == kRoof && item < 0) to = foe;
+        if ((g.floor == kRoof || g.lair == 1) && item < 0) to = foe;
         if (to < 0 || to == me) return false;
         while (from[static_cast<size_t>(to)] != me) to = from[static_cast<size_t>(to)];
         for (int d = 0; d < 4; ++d)
