@@ -94,15 +94,35 @@ void run(test::Context& ctx) {
         route.offer=0;
         ++route.stage;
     }
+    for(int seen=0;seen<=5;++seen) {
+        Voyage progress{seen,(1<<seen)-1,seen,0,0};
+        Voyage saved;
+        saved.load(progress.pack());
+        check(saved.archiveRows()==seen,"only unlocked chapters in theater");
+        for(int i=0;i<6;++i) {
+            check(saved.canReplay(i,false)==(i<seen),"no unreached chapter");
+            check(!saved.canReplay(i,true),"no marathon before ending");
+        }
+    }
+    for(auto progress:{Voyage{5,31,6,0,1},Voyage{0,0,0,0,1}}) {
+        Voyage saved;
+        saved.load(progress.pack());
+        check(saved.archiveRows()==7 && saved.canReplay(5,true) && !saved.canReplay(6,true),
+              "clear unlocks all films, including on replay");
+    }
     ctx.shot("title");
-    ctx.play({{kUp,1,2,nullptr},{kA,1,2,"theater"},{kA,1,1,"spoiler"},{kA,1,15,nullptr},
-              {kStart,1,2,nullptr},{kB,1,2,nullptr},{kDown,1,1,nullptr}});
-    check(ctx.storage[voyageKey].empty(),"movie only leaves story progress unchanged");
+    ctx.play({{kUp,1,2,nullptr},{kA,1,2,"theater"},{kDown,1,1,nullptr},{kA,1,15,"empty"},
+              {kB,1,2,nullptr},{kDown,1,1,nullptr}});
+    check(ctx.storage[voyageKey].empty(),"empty theater does not advance story");
     ctx.play({{kA,1,210,"intro"},{kStart,1,3,"film_pause"},{kA,1,2,"draft"},
               {kA,1,2,"duel"},{kA,1,35,"story_poker"},{kStart,1,1,"gifts"},{kB,1,2,nullptr}});
     Voyage loaded;
     loaded.load(ctx.storage[voyageKey]);
     check(loaded.seen==1 && Voyage::count(loaded.bag)==1 && ctx.storage[key].empty(),"story checkpoint separate");
+    ctx.play({{kUp,1,2,nullptr},{kA,1,2,"one_chapter"},{kUp,1,2,nullptr},
+              {kA,1,60,"replay"},{kStart,1,2,nullptr},{kA,1,2,"back_to_list"},
+              {kB,1,2,nullptr},{kDown,1,2,nullptr}});
+    check(ctx.storage[voyageKey]==loaded.pack(),"replay leaves story progress unchanged");
     ctx.play({{kA,1,2,"resume"},{kB,1,2,nullptr},{kDown,1,2,nullptr},{kA,1,2,"lobby"}});
     ctx.play({{kStart,1,2,"shop"},{kA,1,2,"confirm"},{kA,1,2,"bought"},{kB,1,2,nullptr}});
     check(ctx.storage[key]=="600 1000 1 1","shop purchase");

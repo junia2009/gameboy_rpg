@@ -12,6 +12,11 @@ constexpr const char* gifts[]={"ながぐつ","かいそくけん","おうごん
 constexpr const char* effects[]={"さいしょの まけを 1かい ふせぐ","1てん もって スタート","さいしょの かちに +1てん","ひきわけを かちに かえる","L で くばりなおす 1かい","R で うらを みる 1かい","まけているとき かつと +1てん"};
 struct Voyage {
     int stage=0,bag=0,seen=0,offer=0,clears=0;
+    int unlocked() const { return clears ? int(std::size(film::reels)) : seen; }
+    int archiveRows() const { return unlocked() + (clears>0); }
+    bool canReplay(int chapter,bool marathon) const {
+        return chapter>=0 && chapter<unlocked() && (!marathon || clears>0);
+    }
     bool has(Gift g) const {return bag&(1<<g);}
     static int count(int v) {int n=0;for(;v;v>>=1)n+=v&1;return n;}
     void load(const std::string& raw) {
@@ -53,6 +58,6 @@ inline void cover(Screen& s,int time,int pos,const Voyage& v) {
     panel(s,180,v.seen==6?"ものがたり  もういちど":v.stage||v.seen?"ものがたり  つづき":"ものがたり",pos==0);
     panel(s,207,"フリーカジノ",pos==1);
     panel(s,234,"シアター",pos==2);
-    center(s,268,pos==0?acts[v.stage]:pos==1?"3しゅもく と ショップ":"ぜんぺん 10:20 ／ チャプター",mint);
+    center(s,268,pos==0?acts[v.stage]:pos==1?"3しゅもく と ショップ":v.clears?"ぜんぺん 10:20 ／ チャプター":"かいほうずみ  "+to_string(v.unlocked())+" / 6",mint);
 }
 }

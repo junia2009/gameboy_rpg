@@ -12,7 +12,7 @@ constexpr auto walletKey="cards.purse.v1";
 constexpr const char* rooms[]={"ビギナー","ミドル","ハイローラー","VIP ルーム","でんせつのディーラー"};
 constexpr const char* items[]={"ほしぞらの カード","すみれの テーブル","シルクハット セット"};
 enum Game { Black, Poker, High };
-enum Page { Lobby, Shop, Guide, Hit, Dealer, Swap, Bet, Call, Guess, Show, Result, Cover, Cinema, Archive, Draft, Duel, Credits, Restart, Spoiler };
+enum Page { Lobby, Shop, Guide, Hit, Dealer, Swap, Bet, Call, Guess, Show, Result, Cover, Cinema, Archive, Draft, Duel, Credits, Restart };
 constexpr const char* names[]={"ブラックジャック","ドローポーカー","ハイ&ロー"};
 constexpr const char* roles[]={"ハイカード","ワンペア","ツーペア","スリーカード","ストレート",
     "フラッシュ","フルハウス","フォーカード","ストレートフラッシュ"};
@@ -43,6 +43,11 @@ struct Club final:Scene {
         page=Cover;
     }
     void showFilm(Console& c,int chapter,bool replay=false,bool marathon=false) {
+        if(replay && !voyage.canReplay(chapter,marathon)) {
+            page=Archive;
+            choice=0;
+            return;
+        }
         c.audio().stopAll();
         pause=false; watchOnly=replay; all=marathon;
         movie={chapter}; page=Cinema;
@@ -108,16 +113,14 @@ struct Club final:Scene {
                 if(movie.advance()) afterFilm(c);
             }
         } else if(page==Archive) {
-            int n=voyage.clears?7:voyage.seen+1;
+            int n=voyage.archiveRows();
             if(b) home(c);
-            else {
+            else if(n>0) {
                 choice=(choice+n+dir)%n;
-                if(a && !choice && !voyage.clears) page=Spoiler;
-                else if(a) showFilm(c,choice?choice-1:0,true,choice==0);
+                bool marathon=voyage.clears && choice==0;
+                int chapter=marathon?0:choice-(voyage.clears>0);
+                if(a) showFilm(c,chapter,true,marathon);
             }
-        } else if(page==Spoiler) {
-            if(b) page=Archive;
-            else if(a) showFilm(c,0,true,true);
         } else if(page==Restart) {
             if(b) home(c);
             else if(a) {
@@ -156,15 +159,18 @@ struct Club final:Scene {
         felt(s,2);
         if(page==Archive) {
             center(s,25,"THEATER",gold,2);
-            int n=voyage.clears?7:voyage.seen+1;
-            for(int i=0;i<n;i++) panel(s,56+i*27,i==0?"ぜんぺん  10:20":acts[i-1],choice==i);
-            center(s,256,"A さいせい    B もどる",mint);
-        } else if(page==Spoiler) {
-            center(s,46,"10:20",gold,2);
-            center(s,105,"けつまつまで ながれます");
-            center(s,132,"しょうぶは ありません",mint);
-            center(s,152,"ものがたりの セーブは そのまま",mint);
-            center(s,216,"A さいせい   B もどる",gold);
+            if(!voyage.archiveRows()) {
+                center(s,117,"まだ えいぞうが ありません");
+                center(s,141,"ものがたりを すすめよう",mint);
+                center(s,256,"B もどる",mint);
+            } else {
+                int offset=voyage.clears>0;
+                if(offset) panel(s,56,"ぜんぺん  10:20",choice==0);
+                for(int i=0;i<voyage.unlocked();i++)
+                    panel(s,56+(i+offset)*27,acts[i],choice==i+offset);
+                if(!offset) center(s,226,"クリアで ぜんぺん かいほう",gold);
+                center(s,256,"A さいせい    B もどる",mint);
+            }
         } else if(page==Restart || page==Credits) {
             center(s,32,page==Credits?"FIN":"NEW VOYAGE",gold,2);
             actor(s,Mio,120,182,3,1,clock);
