@@ -11,11 +11,22 @@ constexpr Color ink=hex(0x111932), paper=hex(0xfff5db), gold=hex(0xffca65),
 inline void center(Screen& s,int y,std::string_view msg,Color c=paper,int size=1,int x=120) {
     s.bigText(x-Screen::textWidth(msg)*size/2,y,msg,c,ink,size);
 }
-inline void felt(Screen& s) {
+inline void mascot(Screen& s,int x,int y,int frame,int style,int z=1) {
+    s.blit(art::uribo(frame),x,y,{.scale=z});
+    if(style&4) {
+        s.fillRect(x+6*z,y-4*z,8*z,6*z,ink);
+        s.fillRect(x+6*z,y,8*z,z,red);
+        s.fillRect(x+4*z,y+z,12*z,z,gold);
+        s.fillRect(x+7*z,y-3*z,z,3*z,paper);
+        s.fillRect(x+12*z,y+8*z,4*z,2*z,red);
+        s.fillRect(x+13*z,y+8*z,z,z,gold);
+    }
+}
+inline void felt(Screen& s,int style) {
     s.clear(ink);
     s.roundRect(3,3,234,282,hex(0x633647),gold);
     s.roundRect(7,7,226,274,jade,gold);
-    s.gradientV(9,9,222,270,hex(0x0a373d),jade);
+    s.gradientV(9,9,222,270,style&2?hex(0x241639):hex(0x0a373d),style&2?hex(0x683277):jade);
     for(int y=12;y<278;y+=4) for(int x=12+y%8;x<230;x+=8)
         s.pset(x,y,mix(s.get(x,y),mint,1));
     for(int x=15;x<230;x+=14) {
@@ -30,19 +41,20 @@ inline void symbol(Screen& s,int x,int y,int type,int z) {
     for(int j=0;j<7;j++) for(int i=0;i<7;i++)
         if(mask[type][j]&(1<<i)) s.fillRect(x+i*z,y+j*z,z,z,type==1||type==2?red:ink);
 }
-inline void card(Screen& s,int x,int y,int id,bool chosen=false) {
+inline void card(Screen& s,int x,int y,int id,bool chosen=false,int style=0) {
     if(chosen) s.roundRect(x-2,y-2,43,60,gold,gold);
     s.roundRect(x+1,y+3,39,56,ink,ink);
     s.roundRect(x,y,39,56,paper,ink);
     if(id<0) {
-        s.rect(x+2,y+2,35,52,red);
-        s.fillRect(x+4,y+4,31,48,hex(0x732342));
+        Color line=style&1?hex(0x338ad0):red;
+        s.rect(x+2,y+2,35,52,line);
+        s.fillRect(x+4,y+4,31,48,style&1?hex(0x132660):hex(0x732342));
         for(int i=0;i<5;i++) for(int j=0;j<8;j++) {
             int u=x+7+i*6,v=y+7+j*6;
-            s.hline(u-2,v,5,red); s.vline(u,v-2,5,red); s.pset(u,v,gold);
+            s.hline(u-2,v,5,line); s.vline(u,v-2,5,line); s.pset(u,v,gold);
         }
         s.roundRect(x+7,y+18,25,20,ink,gold);
-        s.blit(art::uribo(0),x+9,y+21);
+        mascot(s,x+9,y+22,0,style);
         return;
     }
     int r=rank(id),t=suit(id);
@@ -55,8 +67,8 @@ inline void card(Screen& s,int x,int y,int id,bool chosen=false) {
     if(r==14) symbol(s,x+9,y+18,t,3);
     else if(r>10) {
         s.roundRect(x+5,y+13,29,30,hex(0xf3ce83),c);
-        s.blit(art::uribo(r%2),x+9,y+22);
-        for(int i=0;i<3;i++) s.fillRect(x+14+i*5,y+17,3,5,c);
+        mascot(s,x+9,y+22,r%2,style);
+        if(!(style&4)) for(int i=0;i<3;i++) s.fillRect(x+14+i*5,y+17,3,5,c);
         s.hline(x+14,y+21,13,c);
         symbol(s,x+16,y+35,t,1);
     } else {
