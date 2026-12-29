@@ -1,6 +1,7 @@
 #include "../../platform/native/cart_test.h"
 #include "rules.h"
 #include "purse.h"
+#include "voyage.h"
 
 namespace uri::cards {
 namespace {
@@ -48,7 +49,38 @@ void run(test::Context& ctx) {
     constexpr auto key="cards.purse.v1";
     ctx.storage["cards.record.v1"]="8 3 14";
     if(!ctx.bootCart("うりぼうカジノ")) return;
-    ctx.shot("lobby");
+    int runningTime=0;
+    for(int chapter=0;chapter<6;chapter++) {
+        film::Movie movie{chapter};
+        do {
+            auto& b=movie.beat();
+            if(!movie.tick) check(Screen::textWidth(b.a)<=216 && Screen::textWidth(b.b)<=216,"subtitle fit");
+            runningTime++;
+        } while(!movie.advance());
+    }
+    check(runningTime==620*60,"film duration");
+    Voyage route;
+    for(int i=0;i<5;i++) {
+        route.seen=i+1;
+        route.draft(rng);
+        check(Voyage::count(route.offer)==3 && !(route.bag&route.offer),"three unique gifts");
+        Voyage copy;
+        copy.load(route.pack());
+        check(copy.offer==route.offer,"keep offers after restart");
+        route.bag|=1<<route.option(i%3);
+        route.offer=0;
+        ++route.stage;
+    }
+    ctx.shot("title");
+    ctx.play({{kUp,1,2,nullptr},{kA,1,2,"theater"},{kA,1,1,"spoiler"},{kA,1,15,nullptr},
+              {kStart,1,2,nullptr},{kB,1,2,nullptr},{kDown,1,1,nullptr}});
+    check(ctx.storage[voyageKey].empty(),"movie only leaves story progress unchanged");
+    ctx.play({{kA,1,210,"intro"},{kStart,1,3,"film_pause"},{kA,1,2,"draft"},
+              {kA,1,2,"duel"},{kA,1,35,"story_poker"},{kStart,1,1,"gifts"},{kB,1,2,nullptr}});
+    Voyage loaded;
+    loaded.load(ctx.storage[voyageKey]);
+    check(loaded.seen==1 && Voyage::count(loaded.bag)==1 && ctx.storage[key].empty(),"story checkpoint separate");
+    ctx.play({{kA,1,2,"resume"},{kB,1,2,nullptr},{kDown,1,2,nullptr},{kA,1,2,"lobby"}});
     ctx.play({{kStart,1,2,"shop"},{kA,1,2,"confirm"},{kA,1,2,"bought"},{kB,1,2,nullptr}});
     check(ctx.storage[key]=="600 1000 1 1","shop purchase");
     ctx.play({{kA,1,2,nullptr},{kDown,1,2,"lock"},{kA,1,2,nullptr},{kB,1,2,nullptr}});
@@ -62,11 +94,11 @@ void run(test::Context& ctx) {
             ctx.play({{kB,1,25,"bet"},{kA,1,46,"open"}});
     }
     check(ctx.storage["cards.record.v1"]=="8 3 14","existing records");
-    ctx.play({{kStart,1,2,nullptr},{kB,1,2,nullptr},{kB,1,80,"home"}});
+    ctx.play({{kStart,1,2,nullptr},{kB,1,2,nullptr},{kB,1,3,nullptr},{kB,1,80,"home"}});
     ctx.console.setPower(false);
     ctx.storage[key]="0 100000 7 7";
     if(!ctx.bootCart("うりぼうカジノ")) return;
-    ctx.play({{kA,1,3,"rescue"},{kA,1,20,"rescueplay"}});
+    ctx.play({{kDown,1,2,nullptr},{kA,1,2,nullptr},{kA,1,3,"rescue"},{kA,1,20,"rescueplay"}});
     for(int i=0;i<100 && ctx.storage[key]=="0 100000 7 7";i++)
         ctx.play({{kA,1,45,nullptr}});
     check(ctx.storage[key]=="500 100000 7 7","free rescue and reload");
