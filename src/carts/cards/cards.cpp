@@ -13,7 +13,7 @@ constexpr const char* rooms[]={"ビギナー","ミドル","ハイローラー","
 constexpr const char* items[]={"ほしぞらの カード","すみれの テーブル","シルクハット セット"};
 enum Game { Black, Poker, High };
 enum Page { Lobby, Shop, Guide, Hit, Dealer, Swap, Bet, Call, Guess, Show, Result, Cover, Cinema, Archive, Draft, Duel, Credits, Restart, Spoiler };
-constexpr const char* names[]={"ブラックジャック","ドローポーカー","ハイ＆ロー"};
+constexpr const char* names[]={"ブラックジャック","ドローポーカー","ハイ&ロー"};
 constexpr const char* roles[]={"ハイカード","ワンペア","ツーペア","スリーカード","ストレート",
     "フラッシュ","フルハウス","フォーカード","ストレートフラッシュ"};
 const Sfx slide={{0,{2,2500,300,0.06f,0.25f,Wave::Noise}},{3,{1,220,100,0.04f,0.12f}}};
@@ -100,6 +100,10 @@ struct Club final:Scene {
                 if(b) home(c);
                 else if(a) afterFilm(c);
             } else {
+                if(in.pressed(kLeft)) {
+                    c.audio().stopAll();
+                    movie.previous();
+                }
                 film::sound(c.audio(),movie.chapter,movie.beat(),movie.tick);
                 if(movie.advance()) afterFilm(c);
             }
@@ -177,11 +181,19 @@ struct Club final:Scene {
             center(s,249,"↑↓ えらぶ   A きめる   B もどる",gold);
         } else {
             int k=voyage.stage;
-            center(s,19,"0"+to_string(k+1)+"   "+acts[k],gold);
-            actor(s,rivals[k],120,126,2,-1,clock,true);
+            constexpr const char* thought[]={
+                "4にんに かてば ねえちゃんに あえる",
+                "リンにも きちんと あやまりたい",
+                "あのひの きろくを みせてもらおう",
+                "あと ひとり。ねえちゃんに あいたい",
+                "もう うそは つかない。ほんきで いくよ"
+            };
+            center(s,18,"0"+to_string(k+1)+"   "+acts[k],gold);
+            center(s,31,thought[k],paper);
+            actor(s,rivals[k],120,129,2,-1,clock,true);
             center(s,135,string("VS  ")+who[rivals[k]],paper,2);
             center(s,161,tells[k],gold);
-            center(s,180,k==2?"ハイ＆ロー":k==1?"ブラックジャック  5てん せんしゅ":"ポーカー  5てん せんしゅ",mint);
+            center(s,180,k==2?"ハイ&ロー":k==1?"ブラックジャック  5てん せんしゅ":"ポーカー  5てん せんしゅ",mint);
             center(s,198,k==2?"A たかい   B ひくい":k==1?"A ひく   B とめる":"←→ A ふだを えらぶ   B こうかん");
             center(s,218,"START で おまもりを かくにん");
             center(s,252,"A しょうぶ   B タイトル",gold);

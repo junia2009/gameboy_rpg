@@ -397,6 +397,18 @@ struct Movie {
         ++line;
         return false;
     }
+    bool flashback() const {
+        auto shot=beat().shot;
+        return shot==Memory || (chapter==0 && shot==Keys) ||
+               ((chapter==2 || chapter==3) && shot==Pier) ||
+               (chapter==3 && shot==Sea);
+    }
+    void previous() {
+        if(line>0) --line;
+        tick=shotTime=0;
+        for(int i=line-1;i>=0 && reels[chapter].lines[i].shot==beat().shot;--i)
+            shotTime+=60*reels[chapter].lines[i].seconds;
+    }
     void draw(Screen& s) const {
         auto& b=beat();
         int knock=tick/24<taps(b.cue)?std::max(0,9-tick%24):0;
@@ -405,9 +417,13 @@ struct Movie {
         s.fillRect(0,0,240,17,ink);
         s.fillRect(0,219,240,69,ink);
         s.hline(0,219,240,brass);
-        s.text(8,5,"06  /  MOONLIGHT",gold);
-        s.text(174,5,"START II",paper);
-        if(b.actor!=None) s.text(12,228,who[b.actor],b.actor==Uri?mint:gold);
+        // The close-up of the ticket stays in the same time period as the deck.
+        bool morning=false;
+        if(chapter==5) for(int i=0;i<=line;i++) morning|=reels[chapter].lines[i].shot==Dawn;
+        s.text(8,5,flashback()?"8年まえ":morning?"つぎの あさ":"こんや",flashback()?gold:mint);
+        s.text(102,5,"← もどる  START II",paper);
+        if(b.actor!=None) s.text(12,228,flashback() && b.actor==Uri?"いまの ウリ":who[b.actor],b.actor==Uri?mint:gold);
+        else if(*b.a) s.text(12,228,b.shot==Ticket && chapter==3?"ふねの きろく":"ウリの かたり",mint);
         if(*b.a) {
             s.text(12,245,b.a,paper);s.text(12,260,b.b,paper);
         } else if(taps(b.cue)) {
