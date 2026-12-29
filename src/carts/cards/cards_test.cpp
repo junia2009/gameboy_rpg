@@ -1,5 +1,6 @@
 #include "../../platform/native/cart_test.h"
 #include "rules.h"
+#include "purse.h"
 
 namespace uri::cards {
 namespace {
@@ -29,16 +30,47 @@ void run(test::Context& ctx) {
         int n=cpuDraw(h,deck);
         check(n<=3 && deck.next==5+n && (old[0]<4 || n==0),"cpu redraw");
     }
-    if(!ctx.bootCart("うりぼうカードクラブ")) return;
+    Purse wallet;
+    check(!wallet.reserve(1,1) && wallet.reserve(0,5) && !wallet.reserve(0,1),"gate and debit once");
+    check(wallet.finish(true)==500 && wallet.coins==1500 && wallet.finish(true)==0,"single payout");
+    check(wallet.equip(2) && !wallet.equip(1) && wallet.coins==0,"shop balance");
+    check(wallet.equip(2) && wallet.coins==0 && !wallet.worn,"free re-equip");
+    for(int t=1;t<5;t++) {
+        wallet.load(std::to_string(gates[t]-100)+" "+std::to_string(gates[t]-100)+" 0 0");
+        check(wallet.level()==t-1 && wallet.reserve(0,1),"gate boundary");
+        wallet.finish(true);
+        check(wallet.level()==t && wallet.reserve(t,1),"new table");
+        wallet.finish(false);
+        Purse copy;
+        copy.load(wallet.pack());
+        check(copy.level()==t && copy.coins==gates[t]-minimum[t],"peak persists");
+    }
+    constexpr auto key="cards.purse.v1";
+    ctx.storage["cards.record.v1"]="8 3 14";
+    if(!ctx.bootCart("うりぼうカジノ")) return;
     ctx.shot("lobby");
+    ctx.play({{kStart,1,2,"shop"},{kA,1,2,"confirm"},{kA,1,2,"bought"},{kB,1,2,nullptr}});
+    check(ctx.storage[key]=="600 1000 1 1","shop purchase");
+    ctx.play({{kA,1,2,nullptr},{kDown,1,2,"lock"},{kA,1,2,nullptr},{kB,1,2,nullptr}});
+    check(ctx.storage[key]=="600 1000 1 1","locked table no charge");
     ctx.play({{kA,1,3,"rules"},{kA,1,35,"blackjack"},{kB,1,160,"dealer"}});
+    check(ctx.storage[key]=="500 1000 1 1","one fee per match");
     for(auto name:{"poker","highlow"}) {
         ctx.play({{kStart,1,3,"pause"},{kB,1,3,nullptr},{kDown,1,3,nullptr},
                   {kA,1,3,nullptr},{kA,1,36,name},{kA,1,38,"choice"}});
         if(std::string_view(name)=="poker")
             ctx.play({{kB,1,25,"bet"},{kA,1,46,"open"}});
     }
+    check(ctx.storage["cards.record.v1"]=="8 3 14","existing records");
     ctx.play({{kStart,1,2,nullptr},{kB,1,2,nullptr},{kB,1,80,"home"}});
+    ctx.console.setPower(false);
+    ctx.storage[key]="0 100000 7 7";
+    if(!ctx.bootCart("うりぼうカジノ")) return;
+    ctx.play({{kA,1,3,"rescue"},{kA,1,20,"rescueplay"}});
+    for(int i=0;i<100 && ctx.storage[key]=="0 100000 7 7";i++)
+        ctx.play({{kA,1,45,nullptr}});
+    check(ctx.storage[key]=="500 100000 7 7","free rescue and reload");
+    ctx.shot("recovered");
 }
 URI_CART_TEST("cards",run);
 }
