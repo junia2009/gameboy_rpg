@@ -2,6 +2,7 @@
 #include "../../core/console.h"
 #include "table.h"
 #include "purse.h"
+#include "voyage.h"
 
 namespace uri::cards {
 namespace {
@@ -11,7 +12,7 @@ constexpr auto walletKey="cards.purse.v1";
 constexpr const char* rooms[]={"ビギナー","ミドル","ハイローラー","VIP ルーム","でんせつのディーラー"};
 constexpr const char* items[]={"ほしぞらの カード","すみれの テーブル","シルクハット セット"};
 enum Game { Black, Poker, High };
-enum Page { Lobby, Shop, Guide, Hit, Dealer, Swap, Bet, Call, Guess, Show, Result };
+enum Page { Lobby, Shop, Guide, Hit, Dealer, Swap, Bet, Call, Guess, Show, Result, Cover, Cinema, Archive, Draft, Duel, Credits, Restart, Spoiler };
 constexpr const char* names[]={"ブラックジャック","ドローポーカー","ハイ＆ロー"};
 constexpr const char* roles[]={"ハイカード","ワンペア","ツーペア","スリーカード","ストレート",
     "フラッシュ","フルハウス","フォーカード","ストレートフラッシュ"};
@@ -23,7 +24,7 @@ struct Club final:Scene {
     bool rescue=false,confirm=false;
     int wager() const { return minimum[table]*step; }
     void save(Console& c) { c.saveData(walletKey,purse.pack()); }
-    Page page=Lobby;
+    Page page=Cover;
     Game game=Black;
     Deck deck;
     std::mt19937 rng;
@@ -31,7 +32,165 @@ struct Club final:Scene {
     int n=0,m=0,points=0,rival=0,stake=1,win=0,cursor=0,mask=0,changed=0;
     int record[3]{},clock=0,delay=0,deal=0;
     bool pause=false,fold=false;
+    Voyage voyage;
+    film::Movie movie;
+    bool story=false,watchOnly=false,all=false,guard=false,bonus=false,redraw=false,peek=false;
+    int menu=0,choice=0,usedGift=-1;
+    void storeVoyage(Console& c) { c.saveData(voyageKey,voyage.pack()); }
+    void home(Console& c) {
+        story=pause=false;
+        c.audio().stopAll();
+        page=Cover;
+    }
+    void showFilm(Console& c,int chapter,bool replay=false,bool marathon=false) {
+        c.audio().stopAll();
+        pause=false; watchOnly=replay; all=marathon;
+        movie={chapter}; page=Cinema;
+    }
+    void prepare(Console& c) {
+        choice=0;
+        voyage.draft(rng);
+        storeVoyage(c);
+        page=voyage.offer?Draft:Duel;
+    }
+    void afterFilm(Console& c) {
+        pause=false;
+        c.audio().stopAll();
+        if(watchOnly) {
+            if(all && movie.chapter<5) showFilm(c,movie.chapter+1,true,true);
+            else page=Archive;
+            return;
+        }
+        voyage.seen=voyage.stage+1;
+        if(voyage.stage==5) {
+            voyage.clears=std::min(9999,voyage.clears+1);
+            storeVoyage(c);
+            page=Credits;
+        } else prepare(c);
+    }
+    void challenge(Console& c) {
+        story=true; rivalIndex=voyage.stage;
+        rescue=false;
+        game=voyage.stage==1?Black:voyage.stage==2?High:Poker;
+        table=0;
+        guard=voyage.has(Shield); bonus=voyage.has(Bonus);
+        redraw=voyage.has(Replace); peek=voyage.has(Look);
+        points=voyage.has(Lead)?1:0;
+        rival=streak=0;
+        begin(c);
+    }
+    void navigate(Console& c,int dir,bool a,bool b) {
+        auto& in=c.input();
+        if(page==Cover) {
+            if(dir) {menu=(menu+dir+3)%3; c.audio().play(sfx::cursor());}
+            if(b) c.goToMenu();
+            else if(a) {
+                if(menu==1) {page=Lobby;table=0;game=Black;}
+                else if(menu==2) {page=Archive;choice=0;}
+                else if(voyage.seen==6) page=Restart;
+                else if(voyage.seen<=voyage.stage) showFilm(c,voyage.stage);
+                else prepare(c);
+            }
+        } else if(page==Cinema) {
+            if(in.pressed(kStart)) {
+                pause=!pause;
+                if(pause) c.audio().stopAll();
+                else c.audio().playMusic(film::music(movie.chapter,movie.beat()));
+            } else if(pause) {
+                if(b) home(c);
+                else if(a) afterFilm(c);
+            } else {
+                film::sound(c.audio(),movie.chapter,movie.beat(),movie.tick);
+                if(movie.advance()) afterFilm(c);
+            }
+        } else if(page==Archive) {
+            int n=voyage.clears?7:voyage.seen+1;
+            if(b) home(c);
+            else {
+                choice=(choice+n+dir)%n;
+                if(a && !choice && !voyage.clears) page=Spoiler;
+                else if(a) showFilm(c,choice?choice-1:0,true,choice==0);
+            }
+        } else if(page==Spoiler) {
+            if(b) page=Archive;
+            else if(a) showFilm(c,0,true,true);
+        } else if(page==Restart) {
+            if(b) home(c);
+            else if(a) {
+                voyage={0,0,0,0,voyage.clears};
+                storeVoyage(c);
+                showFilm(c,0);
+            }
+        } else if(page==Draft) {
+            choice=(choice+dir+3)%3;
+            if(b) home(c);
+            else if(a) {
+                voyage.bag|=1<<voyage.option(choice);
+                voyage.offer=0;
+                storeVoyage(c);
+                page=Duel;
+                c.audio().play(sfx::confirm());
+            }
+        } else if(page==Duel) {
+            if(b) home(c);
+            else if(a) challenge(c);
+        } else if(page==Credits && (a||b)) home(c);
+    }
+    void storyDraw(Screen& s) {
+        using namespace film;
+        if(page==Cover) return cover(s,clock,menu,voyage);
+        if(page==Cinema) {
+            movie.draw(s);
+            if(pause) {
+                s.roundRect(14,91,212,90,ink,gold);
+                center(s,105,"PAUSE",gold,2);
+                center(s,137,"START つづける");
+                center(s,157,"A スキップ    B タイトル",mint);
+            }
+            return;
+        }
+        felt(s,2);
+        if(page==Archive) {
+            center(s,25,"THEATER",gold,2);
+            int n=voyage.clears?7:voyage.seen+1;
+            for(int i=0;i<n;i++) panel(s,56+i*27,i==0?"ぜんぺん  10:20":acts[i-1],choice==i);
+            center(s,256,"A さいせい    B もどる",mint);
+        } else if(page==Spoiler) {
+            center(s,46,"10:20",gold,2);
+            center(s,105,"けつまつまで ながれます");
+            center(s,132,"しょうぶは ありません",mint);
+            center(s,152,"ものがたりの セーブは そのまま",mint);
+            center(s,216,"A さいせい   B もどる",gold);
+        } else if(page==Restart || page==Credits) {
+            center(s,32,page==Credits?"FIN":"NEW VOYAGE",gold,2);
+            actor(s,Mio,120,182,3,1,clock);
+            center(s,201,page==Credits?"さいごの たびを おえました":"おまもりを リセットしますか？");
+            center(s,222,"シアターの きろくは のこります",mint);
+            center(s,253,page==Credits?"A タイトルへ":"A あらたなたび    B もどる");
+        } else if(page==Draft) {
+            center(s,24,"CHOOSE ONE",gold,2);
+            center(s,56,"たびの おまもりを ひとつ",mint);
+            for(int i=0;i<3;i++) {
+                panel(s,83+48*i,gifts[voyage.option(i)],i==choice);
+                center(s,111+48*i,effects[voyage.option(i)]);
+            }
+            center(s,249,"↑↓ えらぶ   A きめる   B もどる",gold);
+        } else {
+            int k=voyage.stage;
+            center(s,19,"0"+to_string(k+1)+"   "+acts[k],gold);
+            actor(s,rivals[k],120,126,2,-1,clock,true);
+            center(s,135,string("VS  ")+who[rivals[k]],paper,2);
+            center(s,161,tells[k],gold);
+            center(s,180,k==2?"ハイ＆ロー":k==1?"ブラックジャック  5てん せんしゅ":"ポーカー  5てん せんしゅ",mint);
+            center(s,198,k==2?"A たかい   B ひくい":k==1?"A ひく   B とめる":"←→ A ふだを えらぶ   B こうかん");
+            center(s,218,"START で おまもりを かくにん");
+            center(s,252,"A しょうぶ   B タイトル",gold);
+        }
+    }
+    int rivalIndex=0;
+    bool looking=false;
     void enter(Console& c) override {
+        voyage.load(c.loadData(voyageKey));
         std::istringstream data(c.loadData(key));
         for(auto& v:record) if(!(data>>v) || v<0 || v>999999) v=0;
         purse.load(c.loadData(walletKey));
@@ -49,6 +208,7 @@ struct Club final:Scene {
     void begin(Console& c) {
         rng.discard(c.frame()%101);
         deck.shuffle(rng);
+        looking=false; usedGift=-1;
         n=m=game==Poker?5:game==Black?2:1;
         for(int i=0;i<n;i++) { you[i]=deck.draw(); cpu[i]=deck.draw(); }
         stake=1; cursor=mask=changed=0; fold=false;
@@ -62,6 +222,21 @@ struct Club final:Scene {
     void settle(Console& c,int result) {
         win=result;
         page=Result;
+        if(story) {
+            if(!win && voyage.has(Draw)) {win=1; usedGift=Draw;}
+            else if(win<0 && guard) {guard=false;win=0;usedGift=Shield;}
+            if(win>0) {
+                if(bonus) {bonus=false; ++stake;usedGift=Bonus;}
+                if(points<rival && voyage.has(Chase)) {++stake;usedGift=Chase;}
+                points+=stake;
+            } else if(win<0) rival+=stake;
+            if(over() && win>0) {
+                ++voyage.stage;
+                storeVoyage(c);
+            }
+            c.audio().play(win>0?sfx::loadDone():win<0?sfx::buzz():sfx::cancel());
+            return;
+        }
         if(win>0) points+=stake;
         if(win<0) rival+=stake;
         int old=record[game];
@@ -93,6 +268,7 @@ struct Club final:Scene {
         bool a=in.pressed(kA),b=in.pressed(kB);
         int dir=int(in.pressed(kRight|kDown))-int(in.pressed(kLeft|kUp));
         ++clock;
+        if(page>=Cover) return navigate(c,dir,a,b);
         if(page==Lobby) {
             if(dir && purse.coins>=100) {game=Game((game+3+dir)%3); c.audio().play(sfx::cursor());}
             if(in.pressed(kStart)) { page=Shop; confirm=false; }
@@ -101,7 +277,7 @@ struct Club final:Scene {
                 while(table && (table>purse.level() || minimum[table]>purse.coins)) --table;
                 step=1; streak=0;
                 page=Guide; c.audio().play(sfx::confirm());
-            } else if(b) c.goToMenu();
+            } else if(b) home(c);
             return;
         }
         if(page==Shop) {
@@ -130,7 +306,10 @@ struct Club final:Scene {
         }
         if(in.pressed(kStart)) {pause=!pause;return;}
         if(pause) {
-            if(b) {pause=false; purse.finish(false); page=Lobby;}
+            if(b) {
+                if(story) home(c);
+                else {pause=false; purse.finish(false); page=Lobby;}
+            }
             else if(a) pause=false;
             return;
         }
@@ -138,8 +317,21 @@ struct Club final:Scene {
             if(deal%4==2) c.audio().play(slide);
             --deal; return;
         }
+        if(story && (page==Swap || page==Hit || page==Guess)) {
+            if(redraw && in.pressed(kL)) {redraw=false;begin(c);return;}
+            if(peek && in.pressed(kR)) {peek=false;looking=true;c.audio().play(sfx::confirm());return;}
+        }
         switch(page) {
         case Result:
+            if(story && over()) {
+                if(b) home(c);
+                else if(a) {
+                    story=false;
+                    if(win>0) showFilm(c,voyage.stage);
+                    else page=Duel;
+                }
+                break;
+            }
             if(over()) {
                 if(b) page=Lobby;
                 else if(a) {
@@ -149,7 +341,7 @@ struct Club final:Scene {
                 }
             } else if(a) {
                 if(game==High) {
-                    you[0]=cpu[0]; cpu[0]=deck.draw(); page=Guess; deal=10;
+                    looking=false; usedGift=-1; stake=1; you[0]=cpu[0]; cpu[0]=deck.draw(); page=Guess; deal=10;
                 } else begin(c);
             }
             break;
@@ -190,7 +382,9 @@ struct Club final:Scene {
                 int discarded=0;
                 for(int i=0;i<5;i++) discarded+=(mask>>i)&1;
                 strength+=4*(discarded-3);
-                if(table==4) {
+                if(story && rivalIndex==0 && !hand[0]) strength=65;
+                if(story && rivalIndex==3 && !hand[0]) strength=3;
+                if(table==4 || (story && rivalIndex==4)) {
                     // The legend bets for value more often and reads large discards as weakness.
                     if(hand[0]>=2) strength=100;
                     else if(hand[0]==1) strength+=discarded>=3?20:-8;
@@ -270,7 +464,7 @@ struct Club final:Scene {
         int step=std::min(43,174/std::max(1,count-1));
         for(int i=0;i<count;i++) {
             bool marked=page==Swap && !top && (mask&(1<<i));
-            bool hide=top && (((page==Hit || (game==Black && deal)) && i>0)||page==Swap||page==Bet||page==Call);
+            bool hide=!(story && looking) && top && (((page==Hit || (game==Black && deal)) && i>0)||page==Swap||page==Bet||page==Call);
             int x=101+(2*i-count+1)*step/2;
             int lift=std::max(0,deal-4*(count-i-1)-2)*3;
             card(s,x,y-(marked?8:0)-lift,hide?-1:hand[i],marked,purse.worn);
@@ -278,18 +472,22 @@ struct Club final:Scene {
         }
     }
     void draw(Console&,Screen& s) override {
+        if(page>=Cover) return storyDraw(s);
         int preview=page==Shop?purse.worn|(1<<item):purse.worn;
         felt(s,preview);
         if(page==Shop) return shop(s,preview);
         if(page==Lobby) return lobby(s);
         if(page==Guide) return guide(s);
         bool open=page==Show || page==Result;
-        if(page==Result && over()) center(s,15,"COIN  "+to_string(purse.coins),gold);
+        if(story) {
+            string help=usedGift>=0?gifts[usedGift]:string(redraw?" L リセット":"")+(peek?" R みる":"");
+            center(s,15,string(film::who[rivals[rivalIndex]])+"  "+help,gold);
+        } else if(page==Result && over()) center(s,15,"COIN  "+to_string(purse.coins),gold);
         else center(s,15,string(rooms[table])+"   BET "+to_string(purse.held)+" C",gold);
         if(game==High) {
             center(s,40,to_string(points)+" / "+to_string(rescue?1:goal[table]),paper,2);
             card(s,42,86,you[0]);
-            card(s,159,86-deal*2,open?cpu[0]:-1,false,purse.worn);
+            card(s,159,86-deal*2,open || (story && looking)?cpu[0]:-1,false,purse.worn);
             center(s,104,open?(win>0?"OK":win<0?"NO":"="):"?",gold,2);
             center(s,157,"NOW",mint,1,61); center(s,157,"NEXT",mint,1,178);
             int hi=0,lo=0;
@@ -298,7 +496,7 @@ struct Club final:Scene {
                 lo+=rank(deck.cards[i])<rank(you[0]);
             }
             if(!open) center(s,181,"HIGH "+to_string(hi)+"    LOW "+to_string(lo),gold);
-            center(s,198,"STREAK "+to_string(streak)+"   BEST "+to_string(record[2]),mint);
+            if(!story) center(s,198,"STREAK "+to_string(streak)+"   BEST "+to_string(record[2]),mint);
         } else {
             string cpuInfo=game==Poker?(open?roles[score(cpu)[0]]:page==Swap?"???":to_string(changed)+"まい こうかん"):
                 (page==Hit || deal)?"?":to_string(total(cpu,m));
@@ -321,7 +519,10 @@ struct Club final:Scene {
         case Show: center(s,241,fold?(win>0?"CPU FOLD":"YOU FOLD"):"OPEN !",gold); break;
         case Result: {
             string label=win==0?"DRAW":win>0?"WIN":"LOSE";
-            if(over()) {
+            if(story && over()) {
+                center(s,226,win>0?"VICTORY":"RETRY",win>0?gold:pink,2);
+                center(s,254,win>0?"A つづきへ   B タイトル":"A さいちょうせん   B タイトル");
+            } else if(over()) {
                 center(s,226,label+" "+(delta>0?"+":"")+to_string(delta)+" C",win<0?pink:gold,2);
                 if(oldLevel<purse.level()) center(s,245,string("NEW  ")+rooms[purse.level()],mint);
                 center(s,259,"A つぎの BET    B ロビー");
@@ -337,6 +538,17 @@ struct Club final:Scene {
         }
         if(pause) {
             s.blendRect(0,0,240,288,ink,10);
+            if(story) {
+                s.roundRect(6,50,228,182,ink,gold);
+                center(s,62,"PAUSE",gold,2);
+                int y=93;
+                for(int g=0;g<Count;g++) if(voyage.bag&(1<<g)) {
+                    bool off=(g==Replace && !redraw)||(g==Look && !peek)||(g==Shield && !guard)||(g==Bonus && !bonus);
+                    center(s,y,effects[g],off?film::sea:paper);y+=20;
+                }
+                center(s,206,"A つづける   B タイトル",mint);
+                return;
+            }
             s.roundRect(19,102,202,78,ink,gold);
             center(s,116,"PAUSE",gold,2);
             if(purse.held) center(s,139,"やめると -"+to_string(purse.held)+" C",pink);
@@ -346,7 +558,7 @@ struct Club final:Scene {
 };
 struct Cart final:Cartridge {
     std::string_view title() const override { return cards::title; }
-    std::string_view description() const override { return "トランプ 3しゅもく\nA:きどう"; }
+    std::string_view description() const override { return "6ばん さんばし\nA:きどう"; }
     const Sprite& label() const override {
         static const Sprite sp=Sprite::fromArt({
             "..................","..111111..111111..","..111111..111111..",
