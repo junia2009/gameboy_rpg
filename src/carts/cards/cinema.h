@@ -417,7 +417,10 @@ struct Movie {
         s.fillRect(0,0,240,17,ink);
         s.fillRect(0,219,240,69,ink);
         s.hline(0,219,240,brass);
-        s.text(8,5,flashback()?"8年まえ":chapter==5 && (b.shot==Dawn || b.shot==End)?"つぎの あさ":"こんや",flashback()?gold:mint);
+        // The close-up of the ticket stays in the same time period as the deck.
+        bool morning=false;
+        if(chapter==5) for(int i=0;i<=line;i++) morning|=reels[chapter].lines[i].shot==Dawn;
+        s.text(8,5,flashback()?"8年まえ":morning?"つぎの あさ":"こんや",flashback()?gold:mint);
         s.text(102,5,"← もどる  START II",paper);
         if(b.actor!=None) s.text(12,228,flashback() && b.actor==Uri?"いまの ウリ":who[b.actor],b.actor==Uri?mint:gold);
         else if(*b.a) s.text(12,228,b.shot==Ticket && chapter==3?"ふねの きろく":"ウリの かたり",mint);
