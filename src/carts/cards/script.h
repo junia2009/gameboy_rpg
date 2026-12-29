@@ -3,7 +3,7 @@
 
 namespace uri::cards::film {
 // A shot can span many lines. Motion runs continuously across subtitle changes.
-enum Shot { Sea, Pier, Cabin, Keys, Ticket, Salon, Engine, Bridge, Memory, Passage, Concert, Dawn, End };
+enum Shot { Sea, Pier, Cabin, Keys, Ticket, Salon, Engine, Bridge, Memory, Passage, Concert, Dawn, End, TryOn, RunOut };
 enum Cast { None, Uri, Mio, Pon, Rin, Gou, Hou, Kid };
 constexpr const char* who[]={"","ウリ","ミオ","ポン","リン","ゴウ","ホウ","ちいさな ウリ"};
 enum Cue { Quiet, Horn, Three, Two, Rustle, Chime, Steam, Steps, Silence };
@@ -62,14 +62,14 @@ constexpr Beat boarding[]={
 constexpr Beat shoes[]={
     {Salon,Rin,"あーあ、まけちゃった。","あと ふたりに かてば ミオに あえるね。"},
     {Salon,Uri,"リン。ぼくが ねえちゃんを よんだとき、","ねえちゃん、なんて いってた？"},
-    {Memory,Rin,"あのとき ミオは、あたしの くつを","はいてみてたの。まっかな くつ。",Steps},
-    {Memory,Rin,"そしたら、さんばしから きこえたの。","トン、トン、トンって。"},
-    {Memory,Rin,"「ウリだ。ないてるかも」って。","",Three},
+    {TryOn,Rin,"あのとき ミオは、あたしの くつを","はいてみてたの。まっかな くつ。",Steps},
+    {TryOn,Rin,"そしたら、さんばしから きこえたの。","トン、トン、トンって。"},
+    {TryOn,Rin,"「ウリだ。ないてるかも」って。","",Three},
     {Pier,Kid,"…ねえちゃん。いかないで。","",Silence,4},
     {Pier,Uri,"ぼくが ふねを 3かい たたいたんだ。","ねえちゃんに もどってきてほしくて。"},
     {Pier,Uri,"ぼくが いつもと ちがう あいずを","だしたから、しんぱい したんだね。"},
-    {Memory,Rin,"ええ。くつを ぬいで、はだしのまま","あんたの ところへ とんでった。",Steps},
-    {Memory,Rin,"ふねが でるまで あと 4分。","すぐ もどってくると おもってた。"},
+    {RunOut,Rin,"ええ。くつを ぬいで、はだしのまま","あんたの ところへ とんでった。",Steps},
+    {RunOut,Rin,"ふねが でるまで あと 4分。","すぐ もどってくると おもってた。"},
     {Salon,Uri,"でも、ぼくが ベルを ならしたから…","リン、ごめん。ふたりの しけんを…"},
     {Salon,Rin,"うん。あのひ、ひとりで ぶたいに","でるの、すごく こわかったよ。"},
     {Salon,Rin,"…だから こんやは てつだって。","ミオに もういちど ひこうって つたえて。"},
