@@ -4,7 +4,7 @@
 
 namespace uri::cards {
 constexpr auto voyageKey="cards.voyage.v1";
-constexpr const char* acts[]={"あなの あいた きっぷ","あかい くつ","かたほうの がくふ","3分 はやい ベル","あたしの 8年","あさの いちばんせん"};
+constexpr const char* acts[]={"ねえちゃんに あやまりたい","ふたりの ピアノ","ふねを おりた わけ","3分 はやい ベル","8年ぶりの さいかい","あさの いちばんせん"};
 constexpr film::Cast rivals[]={film::Pon,film::Rin,film::Gou,film::Hou,film::Mio};
 constexpr const char* tells[]={"よわい てでも ベットしてくる","17いじょうで とまる","3かい あてよう。ミスで おわり","やくが なければ おりやすい","こちらの こうかんまいすうを よむ"};
 enum Gift { Shield, Lead, Bonus, Draw, Replace, Look, Chase, Count };

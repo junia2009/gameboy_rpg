@@ -49,6 +49,13 @@ void run(test::Context& ctx) {
     constexpr auto key="cards.purse.v1";
     ctx.storage["cards.record.v1"]="8 3 14";
     if(!ctx.bootCart("うりぼうカジノ")) return;
+    film::Movie rewind;
+    for(int i=0;i<720;i++) rewind.advance();
+    rewind.previous();
+    check(rewind.line==1 && rewind.tick==0 && rewind.shotTime==360,"rewind within shot");
+    rewind.previous();
+    rewind.previous();
+    check(!rewind.line && !rewind.shotTime,"rewind stops at chapter start");
     int runningTime=0;
     for(int chapter=0;chapter<6;chapter++) {
         film::Movie movie{chapter};
