@@ -56,6 +56,22 @@ void run(test::Context& ctx) {
     rewind.previous();
     rewind.previous();
     check(!rewind.line && !rewind.shotTime,"rewind stops at chapter start");
+    // The cut back from the pier must leave the shoes on the floor.
+    film::Movie fitting{2};
+    Screen frame;
+    int checks=0;
+    do {
+        auto shot=fitting.beat().shot;
+        if((shot==film::TryOn || shot==film::RunOut) && fitting.shotTime==420) {
+            fitting.draw(frame);
+            check(fitting.flashback(),"shoe scene in the past");
+            for(int x:{162,192}) check(frame.get(x,200)==mix(red,gold,3),"red shoes remain on floor");
+            check(frame.get(120,199)==mix(hex(0x834743),gold,3) ||
+                  frame.get(120,199)==mix(film::brass,gold,3),"wood floor instead of piano");
+            ++checks;
+        }
+    } while(!fitting.advance());
+    check(checks==2,"both sides of the cut");
     int runningTime=0;
     for(int chapter=0;chapter<6;chapter++) {
         film::Movie movie{chapter};

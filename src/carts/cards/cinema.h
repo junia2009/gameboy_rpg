@@ -239,6 +239,34 @@ inline void paperShot(Screen& s,int chapter,int t) {
         oval(s,u,y+75,17,14,night);oval(s,u,y+74,15,12,brass);
     }
 }
+// A wide view of the floor beside the piano, shared across the cut to the pier.
+inline void fitting(Screen& s,int t,bool exit,bool talking) {
+    interior(s,Memory,t,0);
+    for(int y=181;y<219;y+=9) {
+        s.fillRect(0,y,240,8,hex(0x834743));
+        s.hline(0,y,240,brass);
+        for(int x=(y%2)*34;x<240;x+=78) s.vline(x,y,8,plum);
+    }
+    constexpr int feet=204, start=177;
+    int run=exit?ease(t-34,91,130):0;
+    int lift=exit && t<42?wave(t*.075f,7):0;
+    oval(s,60,feet,38,5,plum);
+    oval(s,start+run,feet,37,5,plum);
+    actor(s,Rin,60,feet,3,1,t,talking);
+    actor(s,Mio,start+run,feet-lift,3,run?1:-1,t+38,false,run>0 && run<130);
+    for(int x:{start-15,start+15}) {
+        int y=feet+1;
+        oval(s,x,y,14,3,plum);
+        oval(s,x-2,y-5,13,6,night);
+        s.fillRect(x-7,y-13,18,12,night);
+        oval(s,x-2,y-6,12,5,red);
+        s.fillRect(x-6,y-12,16,10,red);
+        if(exit && t>12) oval(s,x+2,y-12,8,3,wine);
+        s.hline(x-6,y-10,16,gold);
+        s.fillRect(x-10,y-8,5,2,pink);
+    }
+    s.blendRect(0,0,240,222,gold,3);
+}
 inline void scene(Screen& s,int chapter,const Beat& b,int elapsed,int t,int knock) {
     Shot shot=b.shot;
     int pan=ease(t,900,44);
@@ -303,6 +331,7 @@ inline void scene(Screen& s,int chapter,const Beat& b,int elapsed,int t,int knoc
         if(morning) actor(s,Mio,176,208,2,-1,t+14,talking && b.actor==Mio,false,knock);
         return;
     }
+    if(shot==TryOn || shot==RunOut) return fitting(s,t,shot==RunOut,talking);
     bool walking=shot==Passage;
     interior(s,shot,t,walking?t/2:pan);
     if(walking) {
@@ -314,14 +343,14 @@ inline void scene(Screen& s,int chapter,const Beat& b,int elapsed,int t,int knoc
     bool memory=shot==Memory,concert=shot==Concert;
     Cast right=shot==Engine?Gou:shot==Cabin?Pon:shot==Bridge?Hou:
         concert || (shot==Salon && chapter<=2)?Rin:Mio;
-    Cast left=concert?Mio:memory?(chapter==2?Rin:Kid):Uri;
+    Cast left=concert?Mio:memory?Kid:Uri;
     bool close=t/410%2 && !concert && !memory;
     int z=close?4:3;
     int focus=close?(t/820%2?-36:36):wave(t*.012f,5);
     int a=60+focus, d=181+focus;
     int action=concert?5+wave(t*.24f,4):knock;
     actor(s,left,a,207,left==Kid?2:z,1,t,talking && b.actor==left,false,action);
-    actor(s,right,d+(memory && chapter==2 && t>625?ease(t-625,150,158):0),205,z,-1,t+38,
+    actor(s,right,d,205,z,-1,t+38,
           talking && b.actor==right,false,concert?6+wave(t*.29f,5):talking?4:0);
     s.fillRect(0,188,240,45,night);s.hline(0,189,240,brass);
     if(concert || memory) {
@@ -335,9 +364,6 @@ inline void scene(Screen& s,int chapter,const Beat& b,int elapsed,int t,int knoc
                 oval(s,x,y,11,8,night); oval(s,x,y,9,6,brass);
                 for(int k=-1;k<=1;k++) oval(s,x+k*5,y+4,2,3,wine);
             }
-        }
-        if(memory && chapter==2) for(int x:{134,162}) {
-            oval(s,x,200,12,6,red);s.fillRect(x-10,190,10,11,red);s.hline(x-10,190,10,gold);
         }
         if(concert) for(int j=0;j<10;j++) {
             int k=(t+j*36)%290;
@@ -399,7 +425,7 @@ struct Movie {
     }
     bool flashback() const {
         auto shot=beat().shot;
-        return shot==Memory || (chapter==0 && shot==Keys) ||
+        return shot==Memory || shot==TryOn || shot==RunOut || (chapter==0 && shot==Keys) ||
                ((chapter==2 || chapter==3) && shot==Pier) ||
                (chapter==3 && shot==Sea);
     }
