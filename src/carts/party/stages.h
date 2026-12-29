@@ -45,12 +45,11 @@ struct Stage {
     float riverY() const {return -123+(riverPhase()-40)*3.25f;}
     bool wave() const {return obstacle()==3;}
     V obstaclePos() const {
-        if(wave()) return {side(time/128)*riverY(),float(lane())};
         return {float(lane()),riverY()};
     }
     bool riverHit(V p) const {
         V d=p-obstaclePos();
-        if(wave()) return std::abs(d.x)<17 && std::abs(d.y)<52;
+        if(wave()) return std::abs(d.x)<52 && std::abs(d.y)<17;
         if(obstacle()==1) return std::abs(d.x)<46 && std::abs(d.y)<22;
         return d.len()<28;
     }
@@ -108,7 +107,7 @@ struct Stage {
         if(body.hazardLock) {--body.hazardLock;return false;}
         V p=body.p,kick;
         if(id==River && riverPhase()>=40 && riverHit(p)) {
-            kick=wave()?V{float(side(time/128)),0}:V{(p.x-lane())*.012f,1};
+            kick=V{(p.x-lane())*.008f,1};
         } else if(id==Rotor && time>=100 && beamDistance(p,arm())<17) {
             V a=arm();
             kick=V{-a.y,a.x}*((time-100)%480<240?1.f:-1.f)+a*.65f;
@@ -132,13 +131,10 @@ struct Stage {
     V escape(V p,int i) const {
         if(id==River && riverPhase()>=18+i*5 && riverPhase()<112) {
             V o=obstaclePos();
-            if(wave() && (p.x-o.x)*side(time/128)>-15 && std::abs(p.y-o.y)<55)
-                return {0,p.y>o.y+1?1.f:-1.f};
-            if(!wave() && p.y>o.y-12 && p.y<o.y+132 && std::abs(p.x-o.x)<(obstacle()==1?49:32))
-                return {p.x>o.x?1.f:-1.f,0};
+            int width=wave()?55:obstacle()==1?49:32;
+            if(p.y>o.y-20 && p.y<o.y+150 && std::abs(p.x-o.x)<width)
+                return {o.x==0?(p.x>0?1.f:-1.f):(o.x>0?-1.f:1.f),0};
         }
-        if(id==Rotor && time>75 && beamDistance(p,arm(18-i*3))<23)
-            return (V{}-p).unit();
         if(id==Vents && time>100 && time%100>38+i*6 && time%100<87)
             for(int j=0;j<jets();j++) if((p-vents[j]).len()<38) return (p-vents[j]).unit();
         if(id==Works && time%120>22+i*4 && tile(p)/3==pistonRow())

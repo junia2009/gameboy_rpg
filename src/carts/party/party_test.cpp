@@ -66,10 +66,35 @@ void run(test::Context& ctx) {
     }
     Stage st;
     for(int obstacle=0;obstacle<4;obstacle++) {
-        st.id=River;st.seed=obstacle;st.time=78;
+        st.id=River;st.seed=obstacle;
+        st.time=0;
+        V prev=st.obstaclePos();
+        check(prev.y<-100,"obstacle begins beyond bow");
+        for(int f=1;f<128;f++) {
+            st.time=f;
+            V now=st.obstaclePos();
+            check(now.x==prev.x && now.y>prev.y,"bow to stern without side entry");
+            prev=now;
+        }
+        check(prev.y>100,"clear stern before next approach");
+        st.time=78;
         Body a;a.p=st.obstaclePos();
-        check(st.hit(a) && a.stun && !st.hit(a),"river hit and brief protection");
+        check(st.hit(a) && a.v.y>0 && a.stun && !st.hit(a),"river hit and brief protection");
     }
+    Random wind;
+    int idleWins=0;
+    in.reset();
+    for(int i=0;i<100;++i) {
+        g.begin(Rotor,wind);
+        for(int f=0;f<1500 && !g.done;f++) g.tick(in);
+        if(!g.b[0].out) ++idleWins;
+    }
+    check(idleWins<5,"windmill opponents should punish standing still");
+    g.begin(Rotor,wind);
+    g.b[0].p={0,0};g.b[1].p={32,0};
+    g.b[0].dash=4;g.b[0].v={6,0};g.b[1].brace=10;
+    g.collide(0,1);
+    check(g.b[0].v.x<0 && g.b[0].stun && !g.b[1].brace,"windmill visible counter");
     st.id=Rotor;st.time=150;
     Body blade;blade.p=st.arm()*77;
     check(st.hit(blade) && blade.v.len()>5,"rotating blade");

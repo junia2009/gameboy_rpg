@@ -49,10 +49,10 @@ inline void boar(Screen& s,int x,int y,int i,int scale=1) {
 }
 // Inverse-project the visible hemisphere into the pig's local coordinates.
 // The coat, cheeks and eyes turn together. Light stays fixed above the arena.
-inline void orb(Screen& s,int x,int y,int id,const Roll& q) {
+inline void orb(Screen& s,int x,int y,int id,const Roll& q,int r=Roll::radius) {
     static const Sprite skin[]={pig(0),pig(1),pig(2),pig(3)};
     const auto& face=skin[id];
-    constexpr int r=Roll::radius;
+    float k=Roll::radius/float(r);
     float xx=1-2*(q.y*q.y+q.z*q.z),xy=2*(q.x*q.y-q.w*q.z),xz=2*(q.x*q.z+q.w*q.y);
     float yx=2*(q.x*q.y+q.w*q.z),yy=1-2*(q.x*q.x+q.z*q.z),yz=2*(q.y*q.z-q.w*q.x);
     float zx=2*(q.x*q.z-q.w*q.y),zy=2*(q.y*q.z+q.w*q.x),zz=1-2*(q.x*q.x+q.y*q.y);
@@ -60,9 +60,10 @@ inline void orb(Screen& s,int x,int y,int id,const Roll& q) {
     for(int j=-r;j<=r;++j) for(int i=-r;i<=r;++i) {
         int rr=r*r-i*i-j*j;
         if(rr<0) continue;
-        if(rr<42) {s.pset(x+i,y+j,ink);continue;}
+        if(rr<2.47f*r) {s.pset(x+i,y+j,ink);continue;}
         float z=std::sqrt(float(rr));
         float u=xx*i+yx*j+zx*z,v=xy*i+yy*j+zy*z,w=xz*i+yz*j+zz*z;
+        u*=k;v*=k;w*=k;
         Color c=coat;
         float side=std::abs(u);
         if(v< -7 && (side<2 || (side>5 && side<9))) c=stripe;
@@ -83,7 +84,7 @@ inline void orb(Screen& s,int x,int y,int id,const Roll& q) {
                 if(tex!=kClear && (tex!=ink || (col>=4 && col<=14))) c=tex;
             }
         }
-        float light=.78f*z-.38f*i-.48f*j;
+        float light=(.78f*z-.38f*i-.48f*j)*k;
         if(c!=ink && c!=white) {
             if(light<2) c=mix(c,ink,6);
             else if(light<8) c=mix(c,ink,3);
@@ -95,9 +96,9 @@ inline void orb(Screen& s,int x,int y,int id,const Roll& q) {
         float a=sign*10.f,b=-11.f,c=10.f;
         float depth=zx*a+zy*b+zz*c;
         if(depth< -4) continue;
-        int ex=x+int(xx*a+xy*b+xz*c),ey=y+int(yx*a+yy*b+yz*c);
-        int ear=depth<4?3:4;
-        disc(s,ex,ey,ear,ink);disc(s,ex,ey,ear-1,coat);disc(s,ex,ey,ear-2,pink);
+        int ex=x+int((xx*a+xy*b+xz*c)/k),ey=y+int((yx*a+yy*b+yz*c)/k);
+        int ear=std::max(2,int((depth<4?3:4)/k));
+        disc(s,ex,ey,ear,ink);disc(s,ex,ey,ear-1,coat);disc(s,ex,ey,std::max(1,ear-2),pink);
     }
 }
 inline void sea(Screen& s,int t) {
@@ -191,77 +192,180 @@ inline void stageLine(Screen& s,V a,V b,Color col,int width=1) {
 inline void alertIcon(Screen& s,int x,int y) {
     disc(s,x,y,9,red);disc(s,x,y,7,ink);mid(s,y-7,"!",gold,2,x);
 }
-inline void river(Screen& s,const Stage& h) {
-    int t=h.time;
-    s.gradientV(0,29,240,222,hex(0x115393),hex(0x18b7bd));
-    for(int j=0;j<28;j++) {
-        int x=(j*61)%238,y=(j*87+t*3)%270;
-        s.vline(x,y,15,hex(0x60e5eb));s.vline(x+3,y,6,white);
-    }
-    for(int side:{-1,1}) for(int j=0;j<9;j++) {
-        int y=(j*35+2*t+side*11+320)%315;
-        int x=120+side*(117+j%4);
-        disc(s,x,y,17,ink);disc(s,x,y-2,15,hex(0x267357));
-        disc(s,x-3,y-5,10,hex(0x77bf58));disc(s,x-4,y-10,4,hex(0xc1e66a));
-        if(j%3==0)star(s,x,y,gold);
-    }
-    // Bevelled bow and stern follow the playable waterline exactly.
-    for(int j=100;j>=-100;--j) {
-        int w=int(Stage::deckWidth(j)),y=139+j;
-        s.hline(116-w,y,2*w+9,ink);
-        s.hline(118-w,y,2*w+5,wood);
-        s.hline(120-w,y,2*w+1,hex(0xffce85));
-        if(std::abs(j)>96) continue;
-        for(int x=-w+5;x<=w-5;x++) {
-            int plank=(x+100)/19;
-            Color c=plank%2?hex(0xd8904a):hex(0xeaa459);
-            if((x+100)%19==0 || (j+130+plank*17)%61==0) c=wood;
-            else if((x+100)%19==1) c=hex(0xffc570);
-            s.pset(x+120,y,c);
+// A camera behind the stern, looking past the bow. Deck, approach lanes,
+// spray and combatants all project from the same world coordinates.
+struct Stern {
+    const Stage& h;
+    float sway;
+    explicit Stern(const Stage& s):h(s),sway(2.6f*std::sin(s.time*.059f)) {}
+    float scale(float y) const {return 155.f/(235-std::min(120.f,y));}
+    int x(float u,float y) const {return int(std::round(120+sway+u*scale(y)));}
+    int y(float v) const {return int(std::round(59+157*scale(v)));}
+    void landscape(Screen& s) const {
+        int t=h.time;
+        s.gradientV(0,29,240,49,hex(0x59bff0),hex(0xffe7b4));
+        disc(s,160,49,12,white);
+        for(int layer=0;layer<2;layer++) for(int i=0;i<240;i++) {
+            float u=i+std::sin(.012f*t)*10*(layer+1);
+            int top=int(63+layer*7+9*std::cos(.048f*u+layer)+4*std::sin(.13f*u));
+            s.vline(i,top,83-top,layer?hex(0x1c7576):hex(0x628ca1));
+        }
+        s.gradientV(0,75,240,180,hex(0x82f4ef),hex(0x0869a8));
+        for(int j=75;j<251;j++) {
+            int bank=23+(j-75)*2;
+            int bend=int(12*std::sin(j*.08f+t*.017f));
+            if(bank<135) {
+                s.hline(0,j,120-bank+bend,hex(0x285064));
+                int right=std::min(240,120+bank+bend);
+                s.hline(right,j,240-right,hex(0x285064));
+            }
+        }
+        // Distant banks move slowly. The near rocks rush past both rails.
+        for(int n=23;n>=0;n--) {
+            float v=-n*71.f+(t*5)%71-6;
+            int sy=y(v);
+            for(int side:{-1,1}) {
+                int index=(n+t*5/71)+side*5+1000;
+                int sx=x(side*(173+index%4*13),v);
+                int r=int(48*scale(v));
+                if(sx<-r || sx>240+r) continue;
+                disc(s,sx,sy,r,ink,r/2);
+                disc(s,sx,sy-r/5,r,hex(0x56667b),r/2);
+                disc(s,sx,sy-r/3,r*3/4,hex(0x86a69c),r/3);
+                int top=sy-2*r-index%8;
+                for(int k=0;k<3;k++) for(int j=0;j<=r;j++) {
+                    int w=j*(5+k)/10;
+                    s.hline(sx-w,top+k*r/3+j,2*w+1,k==0?hex(0x73c357):k==1?hex(0x298561):hex(0x125556));
+                }
+                s.hline(sx-r,sy+r/3,r*2,white);
+            }
+        }
+        for(int i=0;i<175;i++) {
+            float v=float((t*7+i*127)%1000-895);
+            float u=(i%2?1.f:-1.f)*(12+(i*89)%231);
+            if(std::abs(u)>168 && v<-300) continue;
+            int sx=x(u,v),sy=y(v);
+            if(sx<0 || sx>=240 || sy<77) continue;
+            int len=std::max(1,int(36*scale(v)*scale(v)));
+            for(int j=0;j<len;j++)
+                s.hline(sx+(u>0?j:-j),sy+j,2+i%5,i%3?hex(0x80ebef):white);
+        }
+        for(int i=0;i<4;i++) {
+            float v=float((t*5+i*178)%712-600);
+            int sy=y(v);
+            for(int j=-145;j<146;j+=8)
+                disc(s,x(j,v),sy+int(2*std::sin(t*.22f+j)),int(6*scale(v))+1,j%3?white:mint,2);
         }
     }
-    for(int sign:{-1,1}) {
-        for(int j=0;j<4;j++) {
-            int x=120+sign*90,y=93+j*40;
-            disc(s,x,y,5,ink);disc(s,x,y-2,4,wood);disc(s,x,y-4,3,gold);
+    void deck(Screen& s) const {
+        for(int j=y(-100);j<=y(100);j++) {
+            float v=std::clamp(235.f-155*157.f/(j-59),-100.f,100.f);
+            float w=Stage::deckWidth(v);
+            int l=x(-w,v),r=x(w,v);
+            s.hline(l-3,j,r-l+7,ink);
+            s.hline(l-1,j,r-l+3,wood);
+            for(int i=l+2;i<=r-2;i++) {
+                int u=int((i-120-sway)/scale(v)+120);
+                int plank=u/18;
+                Color c=plank%2?hex(0xd8904a):hex(0xeaa459);
+                if(u%18==0 || (int(v)+120+plank*21)%65<2) c=wood;
+                else if(u%18==1) c=hex(0xffcb78);
+                if(j<y(-100)+3 || j>=y(100)-2 || i<l+5 || i>r-5) c=hex(0xffda91);
+                s.pset(i,j,c);
+            }
         }
-        for(int j=0;j<9;j++) disc(s,120+sign*98,80+(j*17+t*2)%150,2+j%3,white);
-    }
-    disc(s,120,139,25,wood);disc(s,120,139,22,hex(0xf6bf71));
-    stageLine(s,{-9,-6},{0,-16},wood,4);stageLine(s,{0,-16},{9,-6},wood,4);
-    stageLine(s,{0,-14},{0,12},wood,4);
-    stageLine(s,{-11,6},{0,13},wood,3);stageLine(s,{0,13},{11,6},wood,3);
-    auto p=h.obstaclePos();
-    int x=120+int(p.x),y=139+int(p.y);
-    int sign=h.side(t/128);
-    if(h.riverPhase()<40) {
-        for(int j=-80;j<90;j+=12) {
-            if(h.wave()) s.fillRect(120+j,y-2,7,4,red);
-            else s.fillRect(x-2,139+j,4,7,red);
-        }
-        alertIcon(s,h.wave()?120-sign*76:x,h.wave()?y:55);
-    } else if(h.wave()) {
-        for(int j=-40;j<=40;j+=8) {
-            int u=x+int(4*std::sin(j*.16f));
-            disc(s,u,y+j,10,blue);disc(s,u+sign*4,y+j,7,mint);
-            disc(s,u+sign*7,y+j-2,4,white);
-        }
-    } else if(h.obstacle()==1) {
-        s.roundRect(x-34,y-10,69,21,wood,ink);
-        for(int i=-7;i<=7;i+=5) s.hline(x-30,y+i,56,hex(0xe59045));
+        s.fillRect(x(-82,100),y(100)+1,x(82,100)-x(-82,100),6,wood);
         for(int d:{-1,1}) {
-            disc(s,x+d*32,y,7,ink,10);disc(s,x+d*32,y,5,hex(0xffc780),8);
-            s.fillRect(x+d*31,y-4,2,8,wood);
+            for(int j=0;j<8;j++) {
+                float v=-95+j*26;
+                int u=x(d*(Stage::deckWidth(v)-3),v),sy=y(v),r=int(6*scale(v));
+                disc(s,u,sy,r+1,ink,r/2+1);
+                s.fillRect(u-r,sy-2*r,2*r,2*r,wood);
+                disc(s,u,sy-2*r,r,ink,r/2+1);
+                disc(s,u,sy-2*r,r-1,gold,r/2);
+            }
+            for(int i=0;i<32;i++) {
+                float v=(h.time*6+i*19)%200-96;
+                int sx=x(d*(Stage::deckWidth(v)+7+i%13),v);
+                disc(s,sx,y(v)-i%6,int(3*scale(v))+1,i%2?white:mint);
+            }
         }
-    } else {
-        disc(s,x,y+3,17,ink,13);disc(s,x,y,14,hex(0x545475));
-        disc(s,x-3,y-4,9,hex(0x888da4));s.hline(x-7,y-10,9,white);
-        star(s,x+13,y+8,white);star(s,x-13,y+10,white);
+        if(h.riverPhase()<40) {
+            for(int j=-100;j<96;j+=16) {
+                int w=int(scale(j)*4);
+                s.fillRect(x(h.lane(),j)-w/2,y(j),w,2+w,red);
+            }
+            alertIcon(s,x(h.lane(),-105),y(-105)-6);
+        }
     }
-}
+    void obstacle(Screen& s,float v) const {
+        int u=x(h.lane(),v),sy=y(v);
+        float k=scale(v);
+        int r=std::max(2,int(14*k));
+        if(h.wave()) {
+            for(int j=-40;j<=40;j+=7) {
+                int px=x(h.lane()+j,v),py=sy-int(k*(7+4*std::sin(j+h.time*.2f)));
+                disc(s,px,py,r,blue);disc(s,px,py-3,r*3/4,mint);
+                disc(s,px,py-5,r/2,white);
+            }
+        } else if(h.obstacle()==1) {
+            int w=int(32*k),a=std::max(2,int(10*k));
+            s.roundRect(u-w,sy-a*2,2*w+1,a*2+1,wood,ink);
+            for(int j=1;j<=3;j++) s.hline(u-w,sy-j*a/2,2*w,hex(0xe59045));
+            for(int d:{-1,1}) {
+                disc(s,u+d*w,sy-a,a/2+1,ink,a);
+                disc(s,u+d*w,sy-a,a/2,hex(0xffcd78),a-1);
+            }
+        } else {
+            disc(s,u,sy-r,r+1,ink);disc(s,u,sy-r,r,hex(0x535373));
+            disc(s,u-r/4,sy-r-r/4,r*2/3,hex(0x979ab2));
+            s.hline(u-r/2,sy-r-r/2,r/2,white);
+        }
+        for(int d:{-1,1}) star(s,u+d*r,sy,white);
+    }
+    void draw(Screen& s,const Round& g) const {
+        landscape(s);
+        deck(s);
+        // Before contact the hazard is already visible upriver.
+        float v=h.riverY()-std::max(0,40-h.riverPhase())*9;
+        int order[]={0,1,2,3,4};
+        auto depth=[&](int i){return i==4?v:g.b[i].p.y;};
+        for(int i=1;i<5;i++) for(int j=i;j>0 && depth(order[j])<depth(order[j-1]);j--)
+            std::swap(order[j],order[j-1]);
+        for(int i:order) {
+            if(i==4) {if(v<120) obstacle(s,v);continue;}
+            const Body& a=g.b[i];
+            if(a.out) continue;
+            int px=x(a.p.x,a.p.y),py=y(a.p.y);
+            int r=std::max(8,int(Roll::radius*scale(a.p.y)));
+            disc(s,px,py,r,wood,r/3);
+            if(!i && g.guard) disc(s,px,py-r,r+3,mint);
+            orb(s,px,py-r,i,a.roll,r);
+            if(a.warn) mid(s,py-2*r-14,"!",red,2,px);
+            if(!i) {
+                V dot=a.p+g.aim(a.face)*24;
+                disc(s,x(dot.x,dot.y),y(dot.y),3,ink);disc(s,x(dot.x,dot.y),y(dot.y),2,gold);
+            }
+        }
+        for(int i=0;i<4;i++) if(g.foam[i]) {
+            auto p=g.splashes[i];
+            int age=26-g.foam[i];
+            for(int j=-3;j<=3;j++) disc(s,x(p.x,p.y)+j*age/3,y(p.y)-age*(23-age)/5,3,white);
+        }
+        if(g.flash) for(int j=0;j<8;j++) {
+            V p=g.spark+radial(j*.7854f,32-2*g.flash);
+            star(s,x(p.x,p.y),y(p.y)-10,j%2?gold:white);
+        }
+        if(!g.b[0].out) {
+            V p=g.b[0].p;
+            int u=x(p.x,p.y),sy=y(p.y)-int(34*scale(p.y))-14;
+            s.roundRect(u-13,sy,27,11,ink,gold);
+            mid(s,sy+1,"YOU",gold,1,u);
+        }
+    }
+};
 inline void stageArt(Screen& s,const Stage& h) {
     int t=h.time;
-    if(h.id==River) {river(s,h);return;}
     if(h.id==Floes) {
         int f=t%Stage::cycle;
         for(int i=0;i<9;i++) {
@@ -350,6 +454,7 @@ inline void stageArt(Screen& s,const Stage& h) {
     }
 }
 inline void arena(Screen& s,const Round& g,int t) {
+    if(g.game==River) {Stern{g.stage}.draw(s,g);return;}
     sea(s,t);
     if(survival(g.game)) stageArt(s,g.stage);
     else if(g.game==Rolling) brokenIsland(s,g);
@@ -380,6 +485,7 @@ inline void arena(Screen& s,const Round& g,int t) {
         int x=120+int(a.p.x),y=139+int(a.p.y);
         if(a.dash) for(int k=1;k<=4;k++) disc(s,x-int(a.v.x*k),y-int(a.v.y*k),10-2*k,i?white:gold);
         disc(s,x,y+13,16,wood,6);
+        if(a.brace) {disc(s,x,y,21,ink);disc(s,x,y,20,mint);}
         if(!i && g.guard) {
             disc(s,x,y,21,white);disc(s,x,y,20,mint);
         }
@@ -390,6 +496,7 @@ inline void arena(Screen& s,const Round& g,int t) {
             disc(s,x+int(p.x),y+int(p.y),2,i?red:gold);
         }
         if(a.warn) mid(s,y-34,"!",red,2,x);
+        else if(a.brace) mid(s,y-31,"GUARD",mint,1,std::clamp(x,21,219));
         else if(a.stun) star(s,x,y-19,white);
         else if(!i) {
             int label=y<64?y+24:y-33;

@@ -11,14 +11,14 @@ enum Game { River, Rotor, Floes, Works, Vents, Rolling, Sumo, King, Count };
 constexpr bool survival(Game game) {return game>=River && game<=Vents;}
 constexpr const char* names[]={"げきりゅうくだり","ぐるぐるふうしゃ","しずむりゅうひょう","ぎゃくそうこうじょう","ぐつぐつかざん","ころころずもう","うりぼうずもう","おうさまのいす"};
 constexpr const char* tips[]={
-    "いわ・まるた・よこなみに ちゅうい",
-    "はねの さきから はなれよう",
+    "いわ・まるた・おおなみに ちゅうい",
+    "みどりの ガードに とっしん きんし",
     "ひびの はいった こおりが しずむ！",
     "ベルトに さからい プレスを よけろ",
     "あかい わから にげろ！",
     "3びきを おとせ！ ひびに ちゅうい","どひょうの そとに おしだせ！","まんなかに 10びょう いよう"};
 constexpr const char* hints[]={
-    "ふねの うえで ながれを よもう",
+    "まえを みて よこに よけよう",
     "ぎゃくかいてんの まえに ひかるよ",
     "しずむ まえに となりへ にげよう",
     "ベルトの むきが かわるよ",
@@ -49,8 +49,8 @@ struct V {
 inline V radial(float angle,float r) {return {r*std::cos(angle),r*std::sin(angle)};}
 struct Body {
     Roll roll;
-    V p,v,face{0,-1};
-    int dash=0,cool=0,stun=0,out=0,warn=0,hazardLock=0;
+    V route,p,v,face{0,-1};
+    int dash=0,cool=0,stun=0,out=0,warn=0,hazardLock=0,brace=0,braceWait=0;
 };
 enum Effect {Quiet, Rush, Hit, Splash, Collect, Warning};
 }

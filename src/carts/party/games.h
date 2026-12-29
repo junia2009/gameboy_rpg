@@ -97,7 +97,66 @@ struct Round {
         if(game!=Rolling) return p.len()<=radius-margin;
         return island.supported(p.x,p.y,frame+ahead,margin);
     }
+    // Evaluate possible paths against the swept blade, including reversals.
+    // Use the same acceleration, rim and blade hitbox as the player.
+    void windmillRival(int i) {
+        auto& a=b[i];
+        if(a.braceWait) --a.braceWait;
+        if(a.brace) --a.brace;
+        if(a.stun || a.dash) {a.brace=0;propel(i,{},false,false);return;}
+        if(a.warn) {
+            bool go=!--a.warn;
+            propel(i,go?a.face:V{},go,false);
+            return;
+        }
+        V prey=b[0].p;
+        float cost=(prey-a.p).len();
+        for(int j=1;j<count;j++) if(i!=j && !b[j].out) {
+            float d=(b[j].p-a.p).len();
+            if(d+16<cost) {prey=b[j].p;cost=d;}
+        }
+        V towards=(prey-a.p).unit();
+        bool approaching=stage.time>=64 && Stage::beamDistance(a.p,stage.arm(20))<33;
+        // A visible, short guard. Bait it and strike during the cooldown.
+        if(!a.braceWait && b[0].cool<10 && (a.p-b[0].p).len()<60 &&
+           (a.p-b[0].p).unit().dot(b[0].face)>-.55f && (stage.seed+i+frame/45)%5!=0) {
+            a.brace=22;a.braceWait=83;
+        }
+        if(!a.cool && !a.brace && !approaching && cost<59 && cost>12 &&
+           (a.p+towards*37).len()<83 &&
+           Stage::beamDistance(a.p+towards*18,stage.arm(21))>24) {
+            a.warn=15;
+            a.face=towards;
+            propel(i,{},false,false);
+            return;
+        }
+        // Commit to a short course between decisions instead of jittering.
+        if((frame+i)%5==0 || a.route.len()<.1f) {
+            V desired=prey-towards*25;
+            if(cost>65) desired=desired*.74f;
+            float best=1e6f;
+            V axes[6];
+            for(int n=0;n<6;n++) axes[n]=stage.arm((n+1)*5);
+            for(int k=0;k<12;k++) {
+                V dir=radial(k*.523599f,1);
+                V q=a.p,v=a.v;
+                float risk=0;
+                for(int n=0;n<6;n++) {
+                    for(int f=0;f<5;f++) {v=v*.84f+dir*.20f;q=q+v;}
+                    risk+=std::max(0.f,q.len()-77)*3;
+                    if(stage.time+(n+1)*5>=100)
+                        risk+=std::max(0.f,23-Stage::beamDistance(q,axes[n]))*(6-n);
+                    for(int j=1;j<count;j++) if(j!=i && !b[j].out)
+                        risk+=std::max(0.f,34-(q-b[j].p).len())*.55f;
+                }
+                risk+=(q-desired).len()+.26f*q.len()-a.route.dot(dir)*3;
+                if(risk<best) {best=risk;a.route=dir;}
+            }
+        }
+        propel(i,a.route,false,false);
+    }
     void rival(int i) {
+        if(game==Rotor) {windmillRival(i);return;}
         auto& a=b[i];
         V target=b[0].p.len()<40?b[0].p:V{};
         if(battle()) {
@@ -159,6 +218,11 @@ struct Round {
             z.stun=14;z.dash=z.warn=guard=0;
             freeze=4;contact=a.p+n*Roll::radius;impact=14;
             burst(contact,Hit);return;
+        }
+        if(game==Rotor && !i && a.dash && z.brace) {
+            z.brace=0;z.v=n*.8f;
+            a.v=n*(-6.7f);a.stun=13;a.dash=0;freeze=3;
+            burst(a.p+n*Roll::radius,Hit);return;
         }
         float force=closing*.90f;
         bool punch=a.dash && !z.dash,back=z.dash && !a.dash;
