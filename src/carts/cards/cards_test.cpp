@@ -3,6 +3,7 @@
 #include "purse.h"
 #include "balance.h"
 #include "voyage.h"
+#include "coach.h"
 
 namespace uri::cards {
 namespace {
@@ -139,12 +140,24 @@ void run(test::Context& ctx) {
         check(saved.archiveRows()==7 && saved.canReplay(5,true) && !saved.canReplay(6,true),
               "clear unlocks all films, including on replay");
     }
+    for(int i=0;i<9;i++) check(score(examples[i].cards)[0]==i,"poker example matches role");
     ctx.shot("title");
+    ctx.play({{kDown,1,1,nullptr},{kDown,1,1,nullptr},{kA,1,2,"class"},
+              {kA,1,2,"high1"},{kB,1,2,"highWrong"},{kA,1,2,"high2"},
+              {kB,1,2,"high3"},{kA,1,2,"graduated"},{kA,1,2,nullptr},
+              {kB,1,2,nullptr},{kUp,1,2,nullptr},{kUp,1,2,nullptr}});
+    check(ctx.storage[coachKey]=="4" && ctx.storage[key].empty() && ctx.storage[voyageKey].empty(),
+          "class practice is separate from story and coins");
     ctx.play({{kUp,1,2,nullptr},{kA,1,2,"theater"},{kDown,1,1,nullptr},{kA,1,15,"empty"},
               {kB,1,2,nullptr},{kDown,1,1,nullptr}});
     check(ctx.storage[voyageKey].empty(),"empty theater does not advance story");
     ctx.play({{kA,1,210,"intro"},{kStart,1,3,"film_pause"},{kA,1,2,"draft"},
-              {kA,1,2,"duel"},{kA,1,35,"story_poker"},{kStart,1,1,"gifts"},{kB,1,2,nullptr}});
+              {kA,1,2,"duel"},{kA,1,2,"invite"},{kA,1,2,"pokerDemo"},
+              {kA,1,1,"wrong"},{kLeft,1,1,nullptr},{kA,1,1,"marked"},{kB,1,1,"twoPoints"},
+              {kB,1,1,"callDemo"},{kA,1,1,"practiceWin"},{kA,1,1,nullptr},{kA,1,1,nullptr},
+              {kA,1,35,"story_poker"},{kSelect,1,1,"book"},{kLeft,1,1,"strongest"},{kUp,1,1,"myRole"},
+              {kB,1,1,"afterbook"},{kStart,1,1,"gifts"},{kB,1,2,nullptr}});
+    check(ctx.storage[coachKey]=="6","poker practice completed");
     Voyage loaded;
     loaded.load(ctx.storage[voyageKey]);
     check(loaded.seen==1 && Voyage::count(loaded.bag)==1 && ctx.storage[key].empty(),"story checkpoint separate");
@@ -157,7 +170,10 @@ void run(test::Context& ctx) {
     check(ctx.storage[key]=="600 1000 1 1","shop purchase");
     ctx.play({{kA,1,2,nullptr},{kDown,1,2,"lock"},{kA,1,2,nullptr},{kB,1,2,nullptr}});
     check(ctx.storage[key]=="600 1000 1 1","locked table no charge");
-    ctx.play({{kA,1,3,"rules"},{kA,1,35,"blackjack"},{kB,1,160,"dealer"}});
+    ctx.play({{kA,1,3,"rules"},{kA,1,2,nullptr},{kA,1,2,"black1"},
+              {kA,1,1,"black2"},{kA,1,1,"risk"},{kB,1,1,"black3"},{kA,1,1,nullptr},{kA,1,1,nullptr}});
+    check(ctx.storage[key]=="600 1000 1 1" && ctx.storage[coachKey]=="7","no charge for blackjack lesson");
+    ctx.play({{kA,1,35,"blackjack"},{kSelect,1,1,"blackInfo"},{kB,1,1,"blackResume"},{kB,1,160,"dealer"}});
     check(ctx.storage[key]=="500 1000 1 1","one fee per match");
     for(auto name:{"poker","highlow"}) {
         ctx.play({{kStart,1,3,"pause"},{kB,1,3,nullptr},{kDown,1,3,nullptr},
@@ -175,6 +191,17 @@ void run(test::Context& ctx) {
         ctx.play({{kA,1,45,nullptr}});
     check(ctx.storage[key]=="500 100000 7 7","free rescue and reload");
     ctx.shot("recovered");
+    Coach reloaded;
+    reloaded.load(ctx.console);
+    check(reloaded.known==7,"lesson flags survive reboot");
+    reloaded.book(Poker,examples[6].cards,5,"",0);
+    check(reloaded.rolePage()==10 && reloaded.pages()==13,"full house shortcut");
+    reloaded.invite(Black);
+    reloaded.known=0;
+    ctx.console.input().latch(0);
+    ctx.console.input().latch(kStart);
+    reloaded.update(ctx.console);
+    check(reloaded.mode==Coach::Off && !reloaded.fresh(Black) && reloaded.fresh(Poker),"skip only one lesson");
 }
 URI_CART_TEST("cards",run);
 }
