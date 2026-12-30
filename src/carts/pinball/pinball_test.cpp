@@ -98,7 +98,7 @@ void testIsland(test::Context& ctx){
         check(forest.bonus && (forest.hits&4),"moving mushroom bonus");
         for(int k=0;k<50;k++)forest.tick(1,false,false);
         check(forest.bumper(1,2).x>139,"mushroom travels along track");
-        Table lava;lava.layout=variant;
+        Table lava;lava.layout=variant;lava.cool=90;
         for(int i=2;i<6;i++){
             lava.ball=lava.fieldData(2).posts[i]+V{0,11};lava.v={0,-3};
             lava.tick(2,false,false);
@@ -214,6 +214,42 @@ void testIsland(test::Context& ctx){
     check(chest.table.crab,"rescue persists on relaunch");
     chest.start();
     check(!chest.table.crab,"new game resets rescue");
+    for(int island:{1,2})for(int layout=0;layout<3;layout++){
+        Table course;
+        course.layout=layout;
+        int ore=2+layout%2;
+        course.ball=island==1?course.bumper(1,2)+V{0,21}:course.fieldData(2).posts[ore]+V{0,11};
+        course.v={0,-3};course.tick(island,false,false);
+        check(course.waiting==1,"mushroom or arrow rock boards ride");
+        for(int j=0;j<32;j++)course.tick(island,false,false);
+        course.tick(island,!course.signal,course.signal);
+        check(course.perfect && course.travel==1,"correct flower or pressure");
+        for(int j=0;j<66;j++){
+            course.tick(island,false,false);
+            float pos=course.ball.y+course.camera;
+            check(pos>=30 && pos<=255,"transfer keeps ball visible");
+        }
+        check(course.lights && !course.travel,"transfer lights a target");
+        if(island==2)check(std::popcount(unsigned(course.broken))==2,"cart breaks one extra rock");
+        else check(course.warp==36,"vine routes through flower");
+        Table automatic;
+        automatic.boardRide(island);
+        for(int j=0;j<125;j++)automatic.tick(island,false,false);
+        check(automatic.travel && !automatic.perfect,"timeout travels without award");
+        Table payout;
+        payout.treasure=1;
+        payout.ball=island==1?blossom(0):ember(1,0)+V{12,0};
+        payout.v={-3,0};
+        payout.tick(island,false,false);
+        check(payout.loot && payout.slide && payout.crab,"island jackpot return");
+        Game gate;gate.area=island;gate.start();gate.meter=gate.goal();
+        gate.ready();gate.table.layout=layout;
+        check(gate.table.harbor,"full meter survives launch");
+        gate.page=Live;
+        gate.table.ball=gate.table.bumper(island,Table::gateIndex(island))+V{0,24};
+        gate.table.v={0,-3};gate.update(c);
+        check(gate.page==Intro && gate.target==island*3,"island gate starts encounter");
+    }
     Table peg;
     peg.ball=peg.fieldData(0).posts[0]+V{0,10};peg.v={0,-3};
     peg.tick(0,false,false);
