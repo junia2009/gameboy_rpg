@@ -162,8 +162,19 @@ void testIsland(test::Context& ctx){
     reload.ready();reload.page=Live;
     reload.table.ball.y=268;reload.guard=2;step(0);reload.update(c);
     check(!reload.protectedLaunch && reload.balls==2,"early save cannot loop");
+    Game port;
+    port.start();port.page=Live;port.meter=port.goal()-2;
+    port.table.ride=54;port.update(c);
+    check(port.table.harbor && port.page==Live && port.meter==port.goal(),"wave opens harbor without forcing cutaway");
+    port.ready();
+    check(port.table.harbor,"open harbor survives relaunch");
+    port.page=Live;port.table.ball={120,145};port.table.v={0,-3};
+    port.update(c);
+    check(port.page==Intro && !port.meter && port.target==0,"dock starts rescue");
+    port.ready();
+    check(!port.table.harbor,"dock closes after encounter");
     Table peg;
-    peg.ball={68,153};peg.v={0,-3};
+    peg.ball=peg.fieldData(0).posts[0]+V{0,10};peg.v={0,-3};
     peg.tick(0,false,false);
     check(peg.v.y>0 && peg.v.y<.7f,"fixed peg gives no power");
     for(int side=0;side<2;side++){

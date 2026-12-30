@@ -52,6 +52,40 @@ void strip(Screen& s,int y,string msg,Color color=white){
 void ball(Screen& s,int x,int y){
     disk(s,x+1,y+2,6,navy);disk(s,x,y,5,sky);disk(s,x,y-1,4,white);disk(s,x-2,y-2,1,sky);
 }
+void harbor(Screen& s,const Game& g){
+    int t=g.t;
+    bool open=g.table.harbor;
+    for(int d:{-1,1}){
+        int x=120+d*24;
+        s.roundRect(x-4,109,9,29,brown,navy);
+        for(int y:{110,122,134})s.fillRect(x-3,y,7,4,white);
+        disk(s,x,108,6,navy);
+        disk(s,x,108,4,open?mint:g.meter?gold:rose);
+        if(open)star(s,x,108,5+t/10%2,white);
+    }
+    if(open){
+        disk(s,120,121,22,t/10%2?gold:white);
+        disk(s,120,121,19,deep[0]);
+        if(g.bossNext()){
+            disk(s,120,121,16,violet);
+            for(int d:{-1,1}){
+                disk(s,120+d*12,109,5,rose);
+                disk(s,120+d*6,121,4,white);
+                disk(s,120+d*6,121,2,navy);
+                bar(s,{{120.f+d*10,114},{120.f+d*2,117}},1,navy);
+            }
+            s.hline(117,129,7,navy);
+        }
+        else pet(s,120,121+t/14%2,g.nextFriend(),2,t);
+    }else{
+        s.roundRect(97,112,47,18,brown,navy);
+        for(int i=99;i<144;i+=6)s.vline(i,114,14,navy);
+    }
+    for(int j=0;j<3;j++){
+        int y=163-(t/4+j*7)%21;
+        for(int i=-6;i<=6;i++)s.vline(120+i,y+std::abs(i)/2,2,open?gold:mint);
+    }
+}
 void board(Game& g,Screen& s){
     int area=g.area,t=g.t;
     auto& tab=g.table;
@@ -74,6 +108,10 @@ void board(Game& g,Screen& s){
         else if(i<2)star(s,x,y-7,7,shine[area]);
     }
     for(int i=0;i<4;i++){
+        if(!area && i==3){
+            harbor(s,g);
+            if(tab.harbor)continue;
+        }
         V p=tab.bumper(area,i);
         targetArt(s,area,i,p.x,p.y,t,tab.flash[i]);
     }
@@ -126,14 +164,17 @@ void board(Game& g,Screen& s){
     star(s,179,11,6,gold);mid(s,6,to_string(g.save.stars),gold,1,210);
     s.fillRect(0,264,240,24,navy);
     s.vline(4,31,222,deep[0]);s.fillRect(2,246-offset*215/rise,5,7,gold);
-    if(g.page==Ready)strip(s,272,g.notice?g.note:g.charge==48?"はなすと うえの だいへ！":"A ためて はなす   MAXで うえへ  B しま",gold);
+    if(g.page==Ready)strip(s,272,g.notice?g.note:tab.harbor && !g.charge?"Aで はっしゃ！ みなとを ねらえ":g.charge==48?"はなすと うえの だいへ！":"A ためて はなす   MAXで うえへ  B しま",gold);
+    else if(tab.harbor && offset<65)strip(s,272,g.bossNext()?"みなとに ボス！ まんなかを ねらえ":"みなとが ひらいた！ まんなかを ねらえ",gold);
     else if(tab.prize)strip(s,272,"ジャックポット！ +3000   ★ +8",gold);
     else if(offset>65){
         const char* labels[]={"かいぞくせん","ワープのはな","ほのおのくるま"};
-        strip(s,272,string(labels[area])+"   1 2 3 を ともそう",mint);
+        if(tab.harbor)strip(s,272,"↓ したの みなとに もどろう！",gold);
+        else strip(s,272,string(labels[area])+"   1 2 3 を ともそう",mint);
     }
     else if(tab.burst>85)strip(s,272,area==0?"ビッグウェーブ！ +500":area==1?"きのこジャンプ！ +500":"ふんか！ +500",gold);
-    else if(tab.clock<95)strip(s,272,area==0?"りょうはしの ↑ から なみに のろう":area==1?"うごく きのこを ねらおう":"いわを こわして ふんかさせよう",gold);
+    else if(!area)strip(s,272,"さゆうの なみで ★ +2   まんなかで うえへ",mint);
+    else if(tab.clock<95)strip(s,272,area==1?"うごく きのこを ねらおう":"いわを こわして ふんかさせよう",gold);
     else strip(s,272,g.meter==g.goal()-1?"あと 1かいで なかまに チャンス！":
         g.nudge?"B ひだり   A みぎ   START ポーズ":"B ひだり   A みぎ   ↑ ゆらす",mint);
 }
@@ -222,7 +263,7 @@ void Game::draw(Console&,Screen& s){
         mid(s,18,"あそびかた",gold,2);
         const char* lines[]={"A はなすと はっしゃ  MAXで うえへ","B か ← で ひだりを はじく","A か → で みぎを はじく","↑ ゆらす   START ひとやすみ",
             "きんの ★ で うえへ。1 2 3 を ねらえ",
-            "バンパーで ★ を いっぱいに","ミニゲームで なかまを ふやそう","3にん そろえたら ボスせんへ","ボスに かつと つぎの しまへ","★ を あつめて しまを なおそう","なかまも ★ も のこるよ"};
+            "★ まんたん！ ビーチは みなとへ","ミニゲームで なかまを ふやそう","3にん そろえたら ボスせんへ","ボスに かつと つぎの しまへ","★ を あつめて しまを なおそう","なかまも ★ も のこるよ"};
         for(int i=0;i<11;i++)mid(s,46+i*18,lines[i],i==4||i==9?gold:white);
         strip(s,267,"A / B もどる");
     }else if(page==Build){

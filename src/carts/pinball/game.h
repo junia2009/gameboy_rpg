@@ -64,7 +64,7 @@ struct Game final:Scene {
         int lights=table.lights;
         int rubble=area==2 && table.layout==layout ? table.broken : 0;
         table={};
-        table.layout=layout;table.lights=lights;
+        table.layout=layout;table.lights=lights;table.harbor=!area && meter>=goal();
         table.broken=rubble;
         page=Ready;held=releaseA=false;charge=combo=chain=nudge=0;
     }
@@ -73,13 +73,19 @@ struct Game final:Scene {
         table.broken=table.lights=0;
         rescue=save.site(area)&1;ready();
     }
-    void mission(){
+    int nextFriend() const {
         int base=area*3;
         int next=0;
         for(int i=1;i<3;i++)if(save.level[base+i]<save.level[base+next])next=i;
-        target=base+next;
+        return base+next;
+    }
+    bool bossNext() const {
+        return save.level[nextFriend()] && (!(save.cleared&(1<<area)) || attempt%4==3);
+    }
+    void mission(){
+        target=nextFriend();
         kind=challenge(target);
-        if(save.level[target] && (!(save.cleared&(1<<area)) || attempt%4==3))kind=3;
+        if(bossNext())kind=3;
         page=Intro;meter=0;delay=12;attempt++;
     }
     void beginTrial(){
@@ -226,7 +232,9 @@ struct Game final:Scene {
         bool l=in.held(kLeft|kL|kB),r=in.held(kRight|kR|kA);
         table.tick(area,l,r);
         if(table.sound)c.audio().play(sfx::step());
+        if(table.landed){mission();return;}
         if(table.bonus){
+            if(!area)meter+=2;
             points=std::min(9999999,points+500);gain(2);c.audio().play(sfx::confirm());
             if(!table.hits)write(c);
         }
@@ -240,7 +248,12 @@ struct Game final:Scene {
                 score(100*combo);gain((save.site(area)&2)?2:1);meter++;
             }
             c.audio().play(sfx::cursor());write(c);
-            if(meter>=goal())mission();
+            if(area && meter>=goal())mission();
+        }
+        if(!area && meter>=goal()){
+            meter=goal();
+            if(!table.harbor)c.audio().play(sfx::confirm());
+            table.harbor=true;
         }
         if(table.ball.y>264){
             bool safe=guard || rescue;
