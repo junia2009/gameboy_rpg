@@ -4,14 +4,16 @@
 
 namespace uri::pin {
 constexpr auto title="うりぼうピンボール";
-enum Page {Home,Build,Book,Ready,Live,Pause,Intro,Trial,Prize,Over,Help,Story};
+enum Page {Home,Build,Book,Ready,Live,Pause,Intro,Trial,Prize,Over,Help,Story,Legend};
 struct Game final:Scene {
     Save save;
     Table table;
     Page page=Home,back=Home;
     int t=0,area=0,menu=0,choice=0,balls=3,points=0,charge=0,guard=0,nudge=0;
     bool bookDetail=false;
-    int revealed=-1;
+    int revealed=-1,sceneFrame=0;
+    bool omen() const {return table.harbor && revealed>=0 && rarity(revealed)==3 && !bossNext();}
+    static constexpr int revealAt=49,sceneEnd=158;
     int meter=0,target=0,kind=0,progress=0,timer=0,elapsed=0,limit=0,notice=0;
     int chain=0,combo=0,earned=0,launches=0,player=120,delay=0,attempt=0;
     bool releaseA=false,protectedLaunch=true,held=false,rescue=false,won=false,newFriend=false,unlocked=false;
@@ -64,10 +66,15 @@ struct Game final:Scene {
         points=std::min(9999999,points+n*(10+2*save.skill(1)+rank(11))/10);
     }
     int goal() const {return attempt?10:5;}
-    int required() const {return kind==3?5:kind==5?6:kind==6?8:3;}
+    int required() const {
+        constexpr int goals[]={6,6,3,5,6,6};
+        if(kind>=7)return goals[kind-7];
+        return kind==3?5:kind==5?6:kind==6?8:3;}
     static int challenge(int id){
         constexpr int games[]={0,1,2,4,5,6,2,0,5};
         constexpr int extra[]={0,1,2,4,5,6};
+        int pos=numberOf(id);
+        if(rarity(id)==3)return 7+2*(pos/perIsland)+pos%perIsland-34;
         return id<9?games[id]:extra[(numberOf(id)+id/6)%6];
     }
     int sequence(int n) const {return (attempt*7+target+area+n*(1+attempt%2))%3;}
@@ -108,11 +115,17 @@ struct Game final:Scene {
             if(revealed<0)h.lucky=false;
         }
         revealed=-1;
-        page=Intro;meter=0;delay=12;attempt++;
+        sceneFrame=0;
+        page=kind!=3 && rarity(target)==3?Legend:Intro;meter=0;delay=12;attempt++;
     }
     void beginTrial(){
         page=Trial;player=120;progress=elapsed=delay=0;
-        timer=limit=60*((kind==3?16+rank(10):12)+save.skill(2)+(rank(2)?2+rank(2):0));
+        jump=velocity=focus=0;slabs[0]=120;
+        if(kind==8)player=-90;
+        if(kind==9){player=2;buds=garden();}
+        if(kind==10)player=1400;
+        if(kind==11)player=0;
+        timer=limit=60*((kind==3?16+rank(10):kind==9?30:kind>=7?20:12)+save.skill(2)+(rank(2)?2+rank(2):0));
     }
     void finish(Console& c,bool ok){
         page=Prize;won=ok;delay=22;newFriend=unlocked=false;
@@ -135,12 +148,76 @@ struct Game final:Scene {
     int fallingY() const {return 54+elapsed%82*2;}
     int hole() const {return (elapsed/65*2+area)%3;}
     int bossX() const {return 120+int(75*std::sin(elapsed*(.032f+area*.009f)));}
+    // Legend trials share the normal countdown, rewards and save path.
+    int jump=0,velocity=0,focus=0,buds=0,slabs[7]={};
+    static constexpr int bloom(int i){return (7<<i>>1)&31;}
+    int garden() const {
+        constexpr int seeds[]={bloom(1)^bloom(3),bloom(0)^bloom(2)^bloom(4),bloom(0)^bloom(1)^bloom(3)};
+        return 31^seeds[progress%3];
+    }
+    int waveX() const {return 61+(64-elapsed%86)*(3+(elapsed/86)%2);}
+    int leap() const {return jump*(46-jump)/8;}
+    int moon() const {return int(108*std::sin(elapsed*.018f)+28*std::sin(elapsed*.043f));}
+    int skyGate() const {constexpr int heights[]={117,173,99,159,124,181,108};return heights[elapsed/96%7];}
+    int heat() const {return 86+int(38*std::sin(elapsed*.021f));}
+    int stone() const {return 120+int(88*std::sin(elapsed*(.034f+.004f*progress)));}
+    bool legendStep(Console& c,int dir,bool a){
+        auto& in=c.input();
+        switch(kind){
+        case 7:
+            if(jump)--jump;
+            if(a && !jump)jump=46;
+            if(elapsed%86==64){
+                if(leap()>=30+12*(elapsed/86%2))return true;
+                c.audio().play(sfx::buzz());delay=18;
+            }
+            break;
+        case 8:
+            player=std::clamp(player+dir*4,-145,145);
+            if(std::abs(player-moon())<=23 && ++focus>=55){focus=0;return true;}
+            break;
+        case 9:
+            if(buds==31 && !delay){buds=garden();player=2;}
+            player=std::clamp(player+int(in.pressed(kRight))-int(in.pressed(kLeft)),0,4);
+            if(a && !delay){
+                buds^=bloom(player);
+                if(buds==31){delay=30;return true;}
+                c.audio().play(sfx::cursor());
+            }
+            break;
+        case 10:
+            if(a)velocity=-38;
+            velocity=std::min(38,velocity+2);
+            player=std::clamp(player+velocity,640,2140);
+            if(player==640 || player==2140)velocity=0;
+            if(elapsed%96==80){
+                if(std::abs(player/10-skyGate())<=26)return true;
+                c.audio().play(sfx::buzz());delay=15;
+            }
+            break;
+        case 11:
+            player=std::clamp(player+(in.held(kA)?2:-1),0,172);
+            if(std::abs(player-heat())<=18 && ++focus>=60){focus=0;return true;}
+            break;
+        case 12:
+            if(a && !delay){
+                delay=19;
+                if(std::abs(stone()-slabs[progress])<=32){
+                    slabs[progress+1]=stone();return true;
+                }
+                c.audio().play(sfx::buzz());
+            }
+            break;
+        }
+        return false;
+    }
     void trial(Console& c) {
         auto& in=c.input();
         bool a=in.pressed(kA);
         int dir=int(in.held(kRight))-int(in.held(kLeft));
         bool hit=false;
-        if(kind==0){
+        if(kind>=7)hit=legendStep(c,dir,a);
+        else if(kind==0){
             if(a && !delay){hit=std::abs(cursor()-spot())<=23;delay=13;}
         }else if(kind==1){
             player=std::clamp(player+dir*4,22,218);
@@ -258,6 +335,24 @@ struct Game final:Scene {
             return;
         }
         if(st){back=page;page=Pause;return;}
+        if(page==Legend){
+            ++sceneFrame;
+            if(sceneFrame==1){
+                static const Sfx hush={{0,{2,1600,70,.55f,.24f,Wave::Noise}},
+                                       {0,{0,185,42,.67f,.31f,Wave::Triangle}}};
+                c.audio().play(hush);
+            }
+            if(sceneFrame==revealAt){
+                static const Sfx burst={{0,{2,120,2800,.27f,.32f,Wave::Noise}},
+                    {0,{1,100,32,.46f,.48f,Wave::Triangle}},
+                    {6,{0,1940,820,.6f,.25f,Wave::Pulse12}}};
+                c.audio().play(burst);
+            }
+            if(sceneFrame>=sceneEnd || (a && sceneFrame>=18)){
+                page=Intro;delay=10;
+            }
+            return;
+        }
         if(page==Intro){
             if(!delay && a)beginTrial();
             else if(!delay && b)ready(false);
@@ -327,7 +422,12 @@ struct Game final:Scene {
                     revealed=nextFriend();
                     if(save.visit[area].recent[0]>=0 || save.local(area))save.visit[area].lucky=false;
                 }
-                write(c);c.audio().play(sfx::confirm());
+                write(c);
+                if(revealed>=0 && rarity(revealed)==3 && !bossNext()){
+                    static const Sfx shimmer={{0,{1,320,1820,.39f,.28f,Wave::Pulse12}},
+                                              {8,{0,720,2520,.35f,.19f,Wave::Pulse25}}};
+                    c.audio().play(shimmer);
+                }else c.audio().play(sfx::confirm());
             }
             table.harbor=true;
         }
