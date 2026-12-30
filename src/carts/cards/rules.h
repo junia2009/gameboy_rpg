@@ -60,7 +60,7 @@ inline Score score(const Hand& h) {
     return s;
 }
 
-inline int cpuDraw(Hand& h,Deck& deck) {
+inline int exchangeMask(const Hand& h) {
     auto s=score(h);
     if(s[0]>=4) return 0;
     int suits[4]{}, ranks[15]{};
@@ -75,7 +75,7 @@ inline int cpuDraw(Hand& h,Deck& deck) {
         for(int low=1;low<=10;low++)
             if(std::accumulate(ranks+low,ranks+low+5,0)==4) run=low;
     }
-    int changed=0;
+    int mask=0;
     for(int i=0;i<5;i++) {
         int r=rank(h[i]);
         bool keep=ranks[r]>=2;
@@ -84,8 +84,13 @@ inline int cpuDraw(Hand& h,Deck& deck) {
             else if(run) keep=(r>=run && r<run+5) || (run==1 && r==14);
             else keep=r>=s[2];
         }
-        if(!keep) { h[i]=deck.draw(); ++changed; }
+        if(!keep) mask|=1<<i;
     }
+    return mask;
+}
+inline int cpuDraw(Hand& h,Deck& deck) {
+    int mask=exchangeMask(h), changed=0;
+    for(int i=0;i<5;i++) if(mask&(1<<i)) {h[i]=deck.draw(); ++changed;}
     return changed;
 }
 }

@@ -1,12 +1,41 @@
 #include "../../platform/native/cart_test.h"
 #include "rules.h"
 #include "purse.h"
+#include "balance.h"
 #include "voyage.h"
 
 namespace uri::cards {
 namespace {
 void run(test::Context& ctx) {
     auto check=[&](bool ok,const char* msg){if(!ok) ctx.fail(msg);};
+    Momentum boosts;
+    int room=Momentum::slot(false,0,0,0);
+    boosts.finish(room,false);
+    check(!boosts.lead(room,0),"no boost after a single loss");
+    boosts.finish(room,false);
+    check(boosts.lead(room,0)==1 && boosts.lead(room,2)==0,"difficulty threshold");
+    boosts.finish(room,false);
+    Momentum restored;
+    restored.load(boosts.save());
+    check(restored.lead(room,0)==2 && restored.lead(room,4)==1 &&
+          !restored.lead(Momentum::slot(true,0,0,0),0) &&
+          !restored.lead(Momentum::slot(false,1,0,0),0),"persist and isolate streaks");
+    restored.finish(room,true);
+    check(!restored.lead(room,0),"win resets support");
+    Deck cards;
+    cards.cards[0]=8;cards.cards[1]=7;
+    Hand pair{6,19};
+    SplitHands split;
+    int n=2;
+    split.start(pair,cards);
+    split.next(pair,n);
+    check(total(pair,2)==17 && total(split.other,2)==18 && cards.next==2,"split hands");
+    check(split.result(pair,n,16)==2 && split.result(pair,n,17)==1 &&
+          split.result(pair,n,18)==-1 && split.result(pair,n,19)==-2,"split scoring");
+    pair[2]=8;
+    check(split.result(pair,3,22)==0,"busted split still loses to busted dealer");
+    check(exchangeMask({0,13,2,3,4})==28 && exchangeMask({0,1,2,3,4})==0,"exchange hint");
+    check(pokerChance({0,12},3,1,true,3)>pokerChance({0,12},3,1,true,0),"adapt to repeated bets");
     check(total({12,25,8},3)==12 && total({12,25,7},3)==21,"soft aces");
     check(blackjack({12,8},2,{1,6,8},3)==1,"natural beats 21");
     check(blackjack({8,8,1},3,{12,8},2)==-1,"bust");
