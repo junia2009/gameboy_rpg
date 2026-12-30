@@ -111,6 +111,38 @@ void testIsland(test::Context& ctx){
         for(int k=0;k<6;k++)lava.tick(2,false,false);
         check(lava.ball.y<lava.bumper(2,3).y-16,"ball clears the vent");
     }
+    for(int a=0;a<3;a++){
+        Table launch;
+        launch.launcher=1;
+        for(int f=0;f<52;f++){
+            launch.tick(a,false,false);
+            float screenY=launch.ball.y+launch.camera;
+            check(screenY>=30 && screenY<256,"express stays in frame");
+        }
+        check(!launch.launcher && launch.ball.y< -120 && launch.camera>180,"express reaches upper field");
+        Table trip;
+        trip.ball=trip.bumper(a,3)+V{0,17};trip.v={0,-3};
+        trip.tick(a,false,false);
+        check(trip.ascent==1,"gold star starts ascent");
+        for(int f=0;f<36;f++)trip.tick(a,false,false);
+        check(!trip.ascent && trip.ball.y< -60 && trip.v.y<0,"star releases ball above upper bats");
+        Table lamps;
+        for(int j=0;j<3;j++){
+            lamps.ball=lamps.target(a,j)+V{0,-19};lamps.v={0,3};
+            lamps.tick(a,false,false);
+            check(lamps.jackpot==(j==2),"three distinct lights required");
+        }
+        check(!lamps.lights && lamps.prize,"jackpot resets lights");
+    }
+    Table flower;
+    flower.ball=blossom(0);flower.tick(1,false,false);
+    check(flower.warp && flower.ball.x>180 && flower.v.y<0,"flowers teleport once");
+    for(int side=0;side<2;side++){
+        Table upper;
+        upper.ball={side?146.f:94.f,-17};upper.v={0,2};
+        for(int k=0;k<5;k++)upper.tick(0,!side,side);
+        check(upper.v.y< -3,"upper bat impulse");
+    }
     Game stages;stages.area=2;
     for(int i=0;i<3;i++){
         stages.ready();
@@ -135,7 +167,7 @@ void testIsland(test::Context& ctx){
     peg.tick(0,false,false);
     check(peg.v.y>0 && peg.v.y<.7f,"fixed peg gives no power");
     for(int side=0;side<2;side++){
-        Edge e=rails[9+side];
+        Edge e=rails[4+side];
         V axis=e.b-e.a, mid=(e.a+e.b)*.5f;
         V tangent=axis*(1/std::sqrt(axis.dot(axis)));
         V front={side?-tangent.y:tangent.y,-std::abs(tangent.x)};
