@@ -207,7 +207,8 @@ private:
     }
     void drawTalk(Screen& s) {
         const bool space = script_ == kOpening;
-        background(s, talkWorld_, 0, static_cast<float>(t_) * (space ? talkWorld_ ? .4f : 1.6f : 0.f) + 40, space && !talkWorld_ ? -1500.f : 0.f, t_, 0, 288);
+        if (space && talkWorld_) { starfield(s, static_cast<float>(t_) * 1.2f, t_); planet(s, 0, 186, 62, 26, t_); }
+        else background(s, talkWorld_, 0, static_cast<float>(t_) * (space ? 1.6f : 0.f) + 40, space && !talkWorld_ ? -1500.f : 0.f, t_, 0, 288);
         if (space && !talkWorld_) for (int i = 0; i < 5; ++i) cloud(s, wrap(i * 83 - t_ * (1 + i % 2), 320) - 40, 150 + i * 23 % 60, kWhite, hex(0xC8E8F8));
         const int gy = 190;
         if (!space) {
@@ -227,7 +228,7 @@ private:
                 else stand(s, spr(g->body, (t_ / 28) % 2), 176, gy + 1 - gh);
             }
         } else {
-            stand(s, spr("ship", (t_ / 3) % 2), 116 + static_cast<int>(std::sin(static_cast<float>(t_) * .02f) * 14), 128 + static_cast<int>(std::sin(static_cast<float>(t_) * .05f) * 6));
+            craft(s, 116 + std::sin(static_cast<float>(t_) * .02f) * 14, 114 + std::sin(static_cast<float>(t_) * .05f) * 6, 0, .75f, .6f, t_);
             if (guest_ == 'P') { const int y = 78 + static_cast<int>(std::sin(static_cast<float>(t_) * .05f) * 4); ring(s, 176, static_cast<float>(y - 14), 20 + static_cast<float>(t_ % 40) * .2f, hex(0x80F0FF)); stand(s, spr("pallas"), 176, y); }
         }
         if (line_ < script_.size()) {
@@ -318,7 +319,7 @@ private:
         }
         const float a = static_cast<float>(t_) * .022f;  // まわる きたい
         const int sx = 120 + static_cast<int>(std::cos(a) * 74), sy = 92 + static_cast<int>(std::sin(a) * 20);
-        if (world_ == p_.at && std::sin(a) > -.2f) s.blit(spr("ship", (t_ / 3) % 2), sx - 24, sy - 15, {.flipX = std::sin(a) > 0});
+        if (world_ == p_.at && std::sin(a) > -.2f) craft(s, static_cast<float>(sx), static_cast<float>(sy), 0, .46f, .5f, t_, std::sin(a) > 0);
         centered(s, 10, kWorldNote[world_], kSky);
         bigCentered(s, 22, world_ == 5 && !p_.isCleared(16) ? "？？？" : world_ == 5 ? "エコー" : kWorldName[world_], kWhite, kInk, 2);
         if (t_ / 20 % 2) {
@@ -507,7 +508,7 @@ private:
         }
         const int sy = static_cast<int>(fly_.y);
         if (fly_.pulse > 0) { ring(s, 56, static_cast<float>(sy), static_cast<float>(58 - fly_.pulse * 3), kSky, 3); ring(s, 56, static_cast<float>(sy), static_cast<float>(50 - fly_.pulse * 3), kWhite); }
-        if (fly_.inv % 8 < 4) s.blit(spr("ship", fly_.t / 3 % 2), 32 + sh, sy - 15);
+        if (fly_.inv % 8 < 4) craft(s, static_cast<float>(56 + sh), static_cast<float>(sy), std::clamp(-fly_.vy * .12f, -.3f, .3f), .46f, fly_.vy < 0 ? 1.2f : .5f, fly_.t);
         // むせん
         const auto& lines = kFlightTalk[flyWorld_];
         const size_t i = static_cast<size_t>(fly_.t / (Flight::kLength / 4));

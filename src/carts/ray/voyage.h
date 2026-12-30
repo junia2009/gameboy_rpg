@@ -39,27 +39,31 @@ struct Voyage {
 
 inline float ease(float v) { v = std::clamp(v, 0.f, 1.f); return v * v * (3 - 2 * v); }
 
-// まわして おおきさを かえて かく (まんなかが cx, cy。angle は はなさきが うえで プラス)
-inline void turned(Screen& s, const Sprite& sp, float cx, float cy, float angle, float scale) {
-    if (scale < .04f) return;
-    const float ca = std::cos(angle) / scale, sa = std::sin(angle) / scale;
-    const int r = static_cast<int>(static_cast<float>(sp.w + sp.h) * .5f * scale) + 2;
-    for (int y = -r; y <= r; ++y) for (int x = -r; x <= r; ++x) {
-        const float fx = static_cast<float>(x), fy = static_cast<float>(y);
-        const int u = static_cast<int>(std::floor(fx * ca - fy * sa + static_cast<float>(sp.w) * .5f)), v = static_cast<int>(std::floor(fx * sa + fy * ca + static_cast<float>(sp.h) * .5f));
-        if (u < 0 || v < 0 || u >= sp.w || v >= sp.h) continue;
-        if (const Color c = sp.at(u, v); c != kClear) s.pset(static_cast<int>(cx) + x, static_cast<int>(cy) + y, c);
+// レイの きたい。まんなかが (cx, cy)、angle は はなさきが うえで プラス、scale 1 = はば 104ドット。
+// 絵は まわさず、いちばん ちかい おおきさ・かくどの 1まいを つかう (りんかくが くずれず、チカチカしない)
+inline void craft(Screen& s, float cx, float cy, float angle, float scale, float fire, int t, bool flip = false) {
+    static constexpr struct { int size; const char* name; } sizes[] = {{104, "ship104"}, {90, "ship90"}, {78, "ship78"}, {66, "ship66"}, {56, "ship56"}, {48, "ship48"}, {36, "ship36"}, {26, "ship26"}, {18, "ship18"}};
+    static constexpr float angles[] = {-20, -10, 0, 10, 20, 35};
+    int si = 0, ai = 0;
+    const float want = scale * 104, deg = angle * 57.2958f;
+    for (int i = 0; i < 9; ++i) if (std::fabs(static_cast<float>(sizes[i].size) - want) < std::fabs(static_cast<float>(sizes[si].size) - want)) si = i;
+    for (int i = 0; i < 6; ++i) if (std::fabs(angles[i] - deg) < std::fabs(angles[ai] - deg)) ai = i;
+    const int x = static_cast<int>(std::lround(cx)), y = static_cast<int>(std::lround(cy)), dir = flip ? -1 : 1;
+    if (fire > 0) {  // ふんしゃの ひ: ゆっくり ゆれる 3しょくの しずく
+        const float k = static_cast<float>(sizes[si].size) / 104, rad = angles[ai] / 57.2958f, ca = std::cos(rad), sa = std::sin(rad);
+        const float len = (20 + 22 * fire + static_cast<float>(t / 5 % 2) * 4) * k;
+        static constexpr Color col[] = {hex(0x4090FF), hex(0x80F0FF), kWhite};
+        for (int layer = 0; layer < 3; ++layer) {
+            const float l = len * (1 - static_cast<float>(layer) * .3f), r0 = (7.5f - static_cast<float>(layer) * 2.2f) * k;
+            for (float d = l; d >= 0; d -= 1) {
+                const float r = r0 * (1 - d / l), bx = (-(43 * k + d)) * ca + 9 * k * sa, by = (43 * k + d) * sa + 9 * k * ca;
+                if (r < .3f) continue;
+                disc(s, x + dir * static_cast<int>(std::lround(bx)), y + static_cast<int>(std::lround(by)), static_cast<int>(r), col[layer]);
+            }
+        }
     }
-}
-// ふんしゃの ひ と きたい
-inline void craft(Screen& s, float cx, float cy, float angle, float scale, float fire, int t) {
-    if (fire > 0) for (int i = 5; i >= 0; --i) {
-        const float d = (46 + static_cast<float>(i) * 7 * fire) * scale, side = 9 * scale;
-        const float bx = cx - std::cos(angle) * d + std::sin(angle) * side, by = cy + std::sin(angle) * d + std::cos(angle) * side;
-        const float r = (8 - static_cast<float>(i) + static_cast<float>((t + i) % 3)) * scale;
-        if (r >= .6f) disc(s, static_cast<int>(bx), static_cast<int>(by), static_cast<int>(r), i < 2 ? kWhite : i < 4 ? hex(0x80F0FF) : hex(0x4090FF));
-    }
-    turned(s, spr("shipBig"), cx, cy, angle, scale);
+    const Sprite& sp = spr(sizes[si].name, ai);
+    s.blit(sp, x - sp.w / 2, y - sp.h / 2, {.flipX = flip});
 }
 
 // ちじょう〜そら。alt = たかさ (ドット)、dark = うちゅうの くらさ 0〜16
@@ -115,7 +119,7 @@ inline void drawVoyage(Screen& s, const Voyage& v, int t) {
             const float alt = up * up * .11f;
             const int dark = std::clamp((k - Voyage::kSpace + 46) * 16 / 40, 0, 16);
             voyageSky(s, v.from, alt, dark, t);
-            const int shake = k > Voyage::kIgnite && k < Voyage::kLift + 30 ? t % 4 / 2 : 0;
+            const int shake = k > Voyage::kIgnite && k < Voyage::kLift ? t / 3 % 2 : 0;
             crew(s, static_cast<float>(k) / 50.f, static_cast<float>(k - 54) / 24.f, v.echo, false, t);
             if (k > Voyage::kIgnite) dust(s, v.from, (k - Voyage::kIgnite) % 41 * (k < Voyage::kLift + 14), 232 + static_cast<int>(alt));
             const float climb = ease(up / 60);
@@ -133,7 +137,7 @@ inline void drawVoyage(Screen& s, const Voyage& v, int t) {
         const float q = static_cast<float>(l) / Voyage::kEntry;
         starfield(s, static_cast<float>(l) * 2, t);
         planet(s, v.to, 134, 118, 34 + static_cast<int>(q * q * 52), t);
-        craft(s, -30 + ease(q * 1.15f) * 160, 236 - ease(q * 1.15f) * 106, .3f - q * .3f, .8f - ease(q) * .62f, 1.2f, t);
+        craft(s, -30 + ease(q * 1.15f) * 160, 236 - ease(q * 1.15f) * 106, .35f - q * .35f, .8f - ease(q) * .62f, 1.2f, t);
     } else if (l < Voyage::kSky2) {  // たいきけん
         const int k = l - Voyage::kEntry;
         voyageSky(s, v.to, 900, 12 - k * 12 / 30, t);

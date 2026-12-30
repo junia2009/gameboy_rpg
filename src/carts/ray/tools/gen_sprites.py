@@ -105,8 +105,30 @@ sheet.append(('faces', faces))
 for n in ('mimosa', 'sol', 'hades', 'lethebird', 'nyxbird'): sheet.append((n, bird(n, yaw=-32, w=40, h=38, frames=[dict(), dict(sq=.96)])))
 sheet.append(('paulo', [craft('paulo', 20, 20, R('x', 6) @ R('y', 40), pose={'armL': R('z', a), 'armR': R('z', -a)}, bias={'paulo_eye': 1.6, 'eye_highlight': 1.4, 'paulo_rec': 1.5}) for a in (0, 25)]))
 sheet.append(('pallas', [craft('pallas', 28, 28, R('x', 6) @ R('y', 20))]))
-sheet.append(('ship', [craft('ship', 48, 30, R('x', 12) @ R('y', 18) @ side, hide=h) for h in ((), ('flame',))]))
-sheet.append(('shipBig', [craft('ship', 104, 60, R('x', 12) @ R('y', 18) @ side, hide=h) for h in (('flame',),)]))  # りりく・とうちゃく
+# レイの きたい: おおきさ 9だん × はなさきの かくど 6だん。がめんで まわしたり ちぢめたり せず、1まいずつ モデルから かく
+# (まんなかと しゅくしゃくを そろえてあるので、いれかえても ガタつかない。ほのおは プログラムで かく)
+SHIP_SIZES, SHIP_ANGLES = (104, 90, 78, 66, 56, 48, 36, 26, 18), (-20, -10, 0, 10, 20, 35)
+
+
+def ship():
+    m = Model(SRC / 'ship.glb')
+    t = m.tris(None, ('flame',))
+    base = R('x', 12) @ R('y', 18) @ side
+    lo, hi = bounds(t, base)
+    b = {i: 1.5 if g else 1 for i, g in enumerate(m.glow)}
+    out = []
+    for size in SHIP_SIZES:
+        px, w, h = (hi[0] - lo[0]) / (size - 2), size + 4, size * 7 // 8
+        frames = []
+        for a in SHIP_ANGLES:
+            r = R('z', a)
+            c = r @ np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0, 1])
+            frames.append(pixelize(*raster(t, r @ base, w, h, px, c[0], c[1]), m.colors, m.glow, b))
+        out.append((f'ship{size}', frames))
+    return out
+
+
+sheet += ship()
 
 tilt3 = R('x', 16) @ R('y', -22) @ side
 sheet.append(('styx', [craft('styx', 92, 58, tilt3)]))
