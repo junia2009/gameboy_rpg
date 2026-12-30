@@ -1,0 +1,251 @@
+#include "game.h"
+#include "../../core/cart_registry.h"
+
+namespace uri::pin {
+namespace {
+void water(Screen& s,int area,int t){
+    s.gradientV(0,0,240,288,deep[area],sea[area]);
+    for(int i=0;i<95;i++){
+        int x=(i*53+t/5)%251-8,y=22+(i*i*17+i*29)%258;
+        s.hline(x,y,3+i%7,mix(sea[area],shine[area],4));
+        if(i%5==0)star(s,x,y,2+t/20%2,shine[area]);
+    }
+}
+void landscape(Screen& s,int area,int t,const Save& save){
+    s.gradientV(0,0,240,94,area==2?navy:deep[area],area==2?rose:shine[area]);
+    disk(s,183,55,24,gold);disk(s,183,54,21,white);
+    for(int i=0;i<5;i++){
+        int x=(i*57+t/9)%288-26,y=37+i*11;
+        disk(s,x,y,6,white);disk(s,x+9,y-2,8,white);s.fillRect(x-10,y,36,6,white);
+    }
+    for(int i=0;i<3;i++){
+        int x=43+i*73,y=89-i%2*8;
+        for(int j=0;j<36;j++)s.hline(x-j,y-33+j,j*2+1,j<7?white:deep[area]);
+    }
+    s.fillRect(0,91,240,4,shine[area]);
+    for(int j=-26;j<=26;j++){
+        int w=int(103*std::sqrt(1-j*j/676.f));
+        s.hline(120-w,135+j,2*w,deep[area]);
+        s.hline(120-w,131+j,2*w,brown);
+        s.hline(120-w,126+j,2*w,gold);
+        s.hline(120-w,121+j,2*w,j>19?leaf:mint);
+    }
+    for(int i=0;i<3;i++){
+        int x=56+i*64,y=123-(i%2)*13;
+        if(save.site(area)&(1<<i))house(s,x,y,i,t);
+        else{
+            s.fillRect(x-3,y-15,6,17,brown);
+            for(int k:{-1,1}){
+                disk(s,x+k*6,y-13,7,leaf);disk(s,x+k*5,y-16,5,mint);
+            }
+            disk(s,x,y-14,3,gold);
+        }
+        if(save.level[area*3+i])pet(s,x+14,y+6,area*3+i,1,t+i*22);
+    }
+    s.blit(art::uribo(t/18%2),99,119,{.scale=2});
+}
+void strip(Screen& s,int y,string msg,Color color=white){
+    s.roundRect(7,y-6,226,21,navy,deep[0]);mid(s,y,msg,color);
+}
+void ball(Screen& s,int x,int y){
+    disk(s,x+1,y+2,6,navy);disk(s,x,y,5,sky);disk(s,x,y-1,4,white);disk(s,x-2,y-2,1,sky);
+}
+void board(Game& g,Screen& s){
+    int area=g.area,t=g.t;
+    auto& tab=g.table;
+    s.gradientV(0,0,240,288,navy,deep[area]);
+    for(int i=0;i<6;i++)disk(s,120,125,103-i*3,i%2?deep[area]:mix(sea[area],deep[area],10));
+    for(int i=0;i<44;i++){
+        int x=23+i*53%194,y=58+i*i*13%135;
+        star(s,x,y,1+(t/16+i)%3,mix(deep[area],shine[area],6));
+    }
+    for(int j=0;j<11;j++){
+        Edge e=rails[j];bar(s,e,j<9?5:6,navy);bar(s,e,j<9?3:4,j<9?sea[area]:rose);
+        bar(s,e,1,j<9?shine[area]:white);
+    }
+    for(int i=0;i<3;i++){
+        int x=i==2?120:i?207:33,y=i==2?201:154;
+        if(g.save.site(area)&(1<<i))house(s,x,y,i,t);
+        else if(i<2)star(s,x,y-7,7,shine[area]);
+    }
+    for(int i=0;i<4;i++){
+        int x=reefs[area][i].x,y=reefs[area][i].y,r=i==3?11:15;
+        bool lit=tab.flash[i];
+        disk(s,x,y+3,r+2,navy);disk(s,x,y,r,lit?white:gold);disk(s,x,y,r-2,lit?rose:brown);
+        disk(s,x,y-2,r-4,lit?gold:deep[area]);
+        if(i==3)star(s,x,y-2,7,white);
+        else pet(s,x,y-2,area*3+i,1,t+i*47);
+    }
+    for(int i=0;i<g.goal();i++)star(s,120+(2*i+1-g.goal())*6,175,5,i<g.meter?gold:navy);
+    if(g.combo>1)mid(s,188,"x"+to_string(g.combo),gold,1,(g.save.site(area)&4)?86:120);
+    for(int i=0;i<2;i++){
+        Edge e=Table::bat(i,tab.lift[i]);
+        bar(s,e,7,navy);bar(s,e,5,i?gold:rose);bar(s,e,2,white);
+        disk(s,e.a.x,e.a.y,3,navy);
+        mid(s,246,i?"A":"B",white,1,e.a.x);
+    }
+    if((g.guard && g.page==Live) || g.rescue){
+        s.hline(97,260,46,mint);mid(s,245,"+",mint);
+    }
+    if(g.guard && g.page==Live)s.fillRect(99,263,42*g.guard/(240+120*g.save.skill(0)),2,gold);
+    if(g.page==Ready){
+        s.roundRect(84,226,72,8,navy,white);
+        s.fillRect(86,228,g.charge*68/48,4,gold);
+    }
+    ball(s,tab.ball.x,tab.ball.y);
+    s.fillRect(0,0,240,23,navy);
+    for(int i=0;i<g.balls;i++)ball(s,11+i*13,11);
+    mid(s,6,to_string(g.points),white,1,109);
+    star(s,179,11,6,gold);mid(s,6,to_string(g.save.stars),gold,1,210);
+    if(g.page==Ready)strip(s,272,g.notice?g.note:"A ながおし → はなす   B しまへ",gold);
+    else strip(s,272,g.meter==g.goal()-1?"あと 1かいで なかまに チャンス！":
+        g.nudge?"B ひだり   A みぎ   START ポーズ":"B ひだり   A みぎ   ↑ ゆらす",mint);
+}
+constexpr const char* games[]={"ひかりを とめて","なかまキャッチ","かくれんぼ","あらしの ばんにん","まねっこダンス","ほしのリズム","いわを よけろ"};
+constexpr const char* tips[]={"きいろの なかで A","←→ で かごを うごかそう","でた ばしょを ← A → で おす","←→ で ねらって A で はっしゃ","おぼえた とおりに ← A →","わくに かさなったら A","←→ で いわの ない みちへ"};
+void drawBoss(Screen& s,int x,int y,int area){
+    disk(s,x,y,41,navy);disk(s,x,y,37,area==0?violet:area==1?leaf:rose);
+    for(int k:{-1,1}){
+        disk(s,x+k*30,y-29,12,area==0?rose:gold);disk(s,x+k*14,y-1,9,white);
+        disk(s,x+k*14,y,5,navy);bar(s,{{float(x+k*24),float(y-18)},{float(x+k*5),float(y-10)}},3,navy);
+    }
+    s.fillRect(x-7,y+17,15,4,navy);
+}
+void trialDraw(Game& g,Screen& s){
+    mid(s,14,games[g.kind],gold,2);
+    s.roundRect(19,38,202,8,navy,white);s.fillRect(21,40,198*g.timer/g.limit,4,mint);
+    int t=g.t;
+    if(!g.kind){
+        pet(s,120,105,g.target,3,t);
+        s.roundRect(20,164,200,22,navy,white);s.fillRect(g.spot()-23,166,47,18,gold);
+        ball(s,g.cursor(),174);
+    }else if(g.kind==1){
+        pet(s,g.fallingX(),g.fallingY(),g.target,1,t);
+        s.roundRect(g.player-21,202,43,14,brown,gold);
+        s.fillRect(g.player-22,201,45,4,gold);
+        s.blit(art::uribo(t/12%2),g.player-10,213);
+    }else if(g.kind==2){
+        for(int i=0;i<3;i++){
+            int x=48+i*72;
+            disk(s,x,145,26,navy);
+            if(i==g.hole() && !g.delay)pet(s,x,127,g.target,2,t);
+            mid(s,183,i==0?"←":i==1?"A":"→",gold,2,x);
+        }
+    }else if(g.kind==4){
+        bool demo=g.elapsed<144;
+        mid(s,65,demo?"おぼえよう":"おなじ じゅんばんで おそう",gold);
+        for(int i=0;i<3;i++){
+            int x=48+72*i;
+            bool active=demo && g.elapsed%48<37 && g.sequence(g.elapsed/48)==i;
+            disk(s,x,141,29,active?gold:navy);
+            pet(s,x,active?119:141,g.area*3+i,2,t);
+            mid(s,187,i==1?"A":i?"→":"←",white,2,x);
+        }
+    }else if(g.kind==5){
+        pet(s,120,103,g.target,3,t);
+        s.hline(12,182,216,white);
+        disk(s,70,182,24,g.delay?gold:mint);disk(s,70,182,20,navy);
+        for(int i=0;i<2;i++){
+            int x=70+2*(46-g.elapsed%60)+i*120;
+            if(x<232)star(s,x,182,11,gold);
+        }
+    }else if(g.kind==6){
+        for(int x:{48,120,192}){
+            s.roundRect(x-28,55,56,171,x==g.drift()?brown:deep[g.area],white);
+        }
+        int y=62+2*(g.elapsed%76);
+        disk(s,g.drift(),y,16,navy);disk(s,g.drift(),y,13,violet);
+        pet(s,g.player,192,g.target,2,t);
+    }else{
+        drawBoss(s,g.bossX(),101,g.area);
+        if(g.delay>12)s.fillRect(g.player-2,110,5,94,gold);
+        else for(int j=0;j<8;j++)s.vline(g.player,132+9*j,4,mint);
+        disk(s,g.player,211,11,gold);s.fillRect(g.player-5,190,11,20,white);
+    }
+    mid(s,239,to_string(g.progress)+" / "+to_string(g.required()),white,2);
+    strip(s,270,tips[g.kind],gold);
+}
+}
+void Game::draw(Console&,Screen& s){
+    water(s,area,t);
+    string stock="★ "+to_string(save.stars);
+    if(page==Home){
+        landscape(s,area,t,save);
+        s.roundRect(24,5,192,30,navy,gold);mid(s,12,title,gold,2);mid(s,37,"ふしぎな しまの だいぼうけん",white);
+        strip(s,164,string("←  ")+islands[area]+(save.cleared&(1<<area)?" ★":"")+"  →",mint);
+        const char* entries[]={"ピンボール","しまを なおす","なかま ずかん","あそびかた"};
+        for(int i=0;i<4;i++){
+            bool sel=i==menu;int y=184+i*19;
+            s.roundRect(37,y,166,18,sel?gold:navy,sel?white:sea[area]);
+            s.text(120-Screen::textWidth(entries[i])/2,y+5,entries[i],sel?navy:white);
+            if(sel)s.text(48,y+5,">",navy);
+        }
+        strip(s,270,notice?note:stock+"   なかま "+to_string(save.count())+"/9   B ほんたい",gold);
+    }else if(page==Help){
+        mid(s,18,"あそびかた",gold,2);
+        const char* lines[]={"A を ためて はなすと スタート","B か ← で ひだりを はじく","A か → で みぎを はじく","↑ ゆらす   START ひとやすみ",
+            "バンパーで ★ を いっぱいに","ミニゲームで なかまを ふやそう","3にん そろえたら ボスせんへ","ボスに かつと つぎの しまへ","★ を あつめて しまを なおそう","なかまも ★ も のこるよ"};
+        for(int i=0;i<10;i++)mid(s,54+i*19,lines[i],i==4||i==8?gold:white);
+        strip(s,267,"A / B もどる");
+    }else if(page==Build){
+        landscape(s,area,t,save);mid(s,12,"しまを なおす",white,2);strip(s,154,string(islands[area])+"   "+stock,gold);
+        for(int i=0;i<3;i++)mid(s,177+i*19,string(i==choice?"> ":"  ")+buildings[i]+
+            ((save.site(area)&(1<<i))?"   OK":"   ★ "+to_string(save.cost(i))),i==choice?gold:white);
+        strip(s,239,notice?note:perks[choice],mint);mid(s,268,"↑↓ えらぶ  A たてる  B もどる");
+    }else if(page==Book){
+        mid(s,14,"なかま ずかん",gold,2);
+        for(int i=0;i<9;i++){
+            int x=50+(i%3)*70,y=68+(i/3)*52;
+            s.roundRect(x-30,y-24,60,49,navy,i==choice?gold:sea[area]);
+            if(save.level[i])pet(s,x,y,i,1,t);else mid(s,y-5,"?",white,1,x);
+            if(i==save.pal)star(s,x+19,y-12,5,mint);
+            if(i==choice)s.hline(x-18,y+19,36,gold);
+        }
+        int l=save.level[choice];
+        mid(s,209,l?string(names[choice])+"  Lv."+to_string(l):islands[choice/3],gold);
+        mid(s,231,notice?note:l?string(talents[choice%3])+" x"+to_string(l):"まだ であっていないよ",mint);
+        strip(s,267,"←→ えらぶ  A あいぼう  B もどる");
+    }else if(page==Ready || page==Live)board(*this,s);
+    else if(page==Pause){
+        mid(s,81,"PAUSE",gold,2);mid(s,126,"A つづける");mid(s,151,"B しまに もどる");
+        mid(s,188,"★ と なかまは のこるよ",mint);
+    }else if(page==Trial)trialDraw(*this,s);
+    else if(page==Over){
+        landscape(s,area,t,save);mid(s,12,"おかえり！",gold,2);
+        mid(s,164,"SCORE "+to_string(points),white,2);mid(s,192,"BEST "+to_string(save.best),mint);
+        mid(s,217,"★ +"+to_string(earned)+"   なかま "+to_string(save.count())+"/9");
+        strip(s,263,"A しまを なおす    B もどる",gold);
+    }else{
+        bool intro=page==Intro,boss=kind==3;
+        mid(s,26,intro?games[kind]:won?"やったね！":"おしい！",gold,2);
+        disk(s,120,117,59,deep[area]);disk(s,120,117,55,sea[area]);
+        if(!boss)pet(s,120,119,target,4,t);
+        else drawBoss(s,120,117,area);
+        mid(s,188,boss?"あらしの ばんにん":names[target],white,2);
+        if(intro){
+            mid(s,218,tips[kind]);mid(s,236,boss?"5かい あてよう":to_string(required())+"かい せいこうで なかまに！",mint);
+        }else{
+            mid(s,216,!won?"また チャレンジしよう":boss?unlocked?(area==2?"ぜんぶの しまを すくった！":"つぎの しまが ひらいた！"):"ボスに かった！":
+                newFriend?"なかまに なった！":"なかよし Lv."+to_string(save.level[target]),mint);
+            mid(s,235,won?(boss?"★ +8":"★ +4"):"★ +1",gold);
+        }
+        strip(s,265,intro?"A スタート   B スキップ":"A ピンボールへ",gold);
+    }
+}
+namespace {
+struct Cart final:Cartridge {
+    std::string_view title() const override{return pin::title;}
+    std::string_view description() const override{return "ふしぎな しまの\nだいぼうけん";}
+    const Sprite& label() const override{
+        static const auto sprite=Sprite::fromArt({
+            "000000000000000000","001111111111111100","011222222222222110","012233222222332210",
+            "012344322553443210","012344325555343210","012233222552332210","012222222222222210",
+            "012255222222552210","012225522225522210","011222552255222110","001111111111111100",
+            "000000000000000000"},Pal{navy,sky,deep[0],gold,rose,white});return sprite;
+    }
+    std::unique_ptr<Scene> boot() override{return std::make_unique<Game>();}
+};
+std::unique_ptr<Cartridge> make(){return std::make_unique<Cart>();}
+URI_REGISTER_CARTRIDGE(90,"pinball",make);
+}
+}
