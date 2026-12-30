@@ -102,6 +102,31 @@ void run(test::Context& ctx) {
         }
     } while(!fitting.advance());
     check(checks==2,"both sides of the cut");
+    // Check contact through the whole concert, including subtitle changes.
+    film::Movie concert{5};
+    int contacts[4]={};
+    do {
+        if(concert.beat().shot!=film::Concert || concert.shotTime<24) continue;
+        concert.draw(frame);
+        int depths[24]={};
+        for(int arm=0;arm<4;arm++) {
+            auto p=film::stroke(concert.shotTime,arm);
+            if(p.key<0 || p.key>=24) {check(false,"piano key range");continue;}
+            depths[p.key]=p.depth;
+            if(p.depth) {
+                ++contacts[arm];
+                check(!p.height && !p.slide,"hand centered on depressed key");
+                check(frame.get(10*p.key+4,192+p.depth)==hex(arm<2?0xd99158:0xdb5930),
+                      "player touches the depressed key");
+            }
+        }
+        for(int i=0;i<24;i++) {
+            int y=207+depths[i];
+            check(frame.get(10*i+4,y-1)==paper && frame.get(10*i+4,y)==film::night,
+                  "piano keys follow hands");
+        }
+    } while(!concert.advance());
+    for(int count:contacts) check(count>0,"each hand plays");
     int runningTime=0;
     for(int chapter=0;chapter<6;chapter++) {
         film::Movie movie{chapter};
