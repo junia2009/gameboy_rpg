@@ -4,6 +4,7 @@
 #include "purse.h"
 #include "balance.h"
 #include "voyage.h"
+#include "coach.h"
 
 namespace uri::cards {
 namespace {
@@ -12,14 +13,52 @@ constexpr auto key="cards.record.v1";
 constexpr auto walletKey="cards.purse.v1";
 constexpr const char* rooms[]={"ビギナー","ミドル","ハイローラー","VIP ルーム","でんせつのディーラー"};
 constexpr const char* items[]={"ほしぞらの カード","すみれの テーブル","シルクハット セット"};
-enum Game { Black, Poker, High };
+
 enum Page { Lobby, Shop, Guide, Hit, Extra, Dealer, Swap, Bet, Call, Guess, Show, Result, Cover, Cinema, Archive, Draft, Duel, Credits, Restart };
-constexpr const char* names[]={"ブラックジャック","ドローポーカー","ハイ&ロー"};
-constexpr const char* roles[]={"ハイカード","ワンペア","ツーペア","スリーカード","ストレート",
-    "フラッシュ","フルハウス","フォーカード","ストレートフラッシュ"};
 const Sfx slide={{0,{2,2500,300,0.06f,0.25f,Wave::Noise}},{3,{1,220,100,0.04f,0.12f}}};
 
 struct Club final:Scene {
+    Coach coach;
+    bool tieWon=false;
+    Game duelGame() const {return voyage.stage==1?Black:voyage.stage==2?High:Poker;}
+    string resultReason() const {
+        if(usedGift==Shield) return "ながぐつで まけを ふせいだ";
+        if(tieWon) return "おまもりで ひきわけが かちに";
+        if(game==Black) {
+            if(total(you,n)>21) return "21を こえたので まけ";
+            if(total(cpu,m)>21) return "あいてが 21を こえた！";
+            if(n==2 && total(you,n)==21 && win>0) return "さいしょの 21 で かち！";
+            if(m==2 && total(cpu,m)==21 && win<0) return "あいてが さいしょから 21";
+            if(!win) return "おなじ ごうけいで ひきわけ";
+            return win>0?"きみの ほうが 21 に ちかい":"あいての ほうが 21 に ちかい";
+        }
+        if(fold) return win>0?"あいてが おりた":"じぶんが おりた";
+        auto mine=score(you),theirs=score(cpu);
+        if(mine==theirs) return "おなじ つよさで ひきわけ";
+        if(mine[0]!=theirs[0]) return win>0?"きみの やくが つよい":"あいての やくが つよい";
+        // Compare the decisive group first, then the remaining cards in rank order.
+        constexpr const char* rankName[]={"","A","2","3","4","5","6","7","8","9","10","J","Q","K","A"};
+        int k=1;
+        while(mine[k]==theirs[k]) ++k;
+        return string("おなじ やく  きみ ")+rankName[mine[k]]+"  あいて "+rankName[theirs[k]];
+    }
+    void openBook() {
+        int start=0;
+        string label;
+        Hand hand=you;
+        int size=n;
+        if(game==Poker) {
+            start=page==Call?2:page==Bet?1:page==Result?3:0;
+            label=string("いまの やく  ")+roles[score(you)[0]];
+        } else if(game==Black) {
+            start=page==Extra?(chooseSplit?4:3):page==Result?2:0;
+            label="いまの ごうけい  "+to_string(total(you,n));
+        } else {
+            if(page==Show || page==Result) hand[0]=cpu[0];
+            label="2 3 4 5 6 7 8 9 10 J Q K A";
+        }
+        coach.book(game,hand,size,label,start);
+    }
     Purse purse;
     Momentum form;
     SplitHands split;
@@ -110,7 +149,7 @@ struct Club final:Scene {
         story=true; rivalIndex=voyage.stage;
         rivalBell=rivalIndex>=3;
         rescue=false;
-        game=voyage.stage==1?Black:voyage.stage==2?High:Poker;
+        game=duelGame();
         table=0;
         guard=voyage.has(Shield); bonus=voyage.has(Bonus);
         redraw=voyage.has(Replace); peek=voyage.has(Look);
@@ -120,11 +159,12 @@ struct Club final:Scene {
     void navigate(Console& c,int dir,bool a,bool b) {
         auto& in=c.input();
         if(page==Cover) {
-            if(dir) {menu=(menu+dir+3)%3; c.audio().play(sfx::cursor());}
+            if(dir) {menu=(menu+dir+4)%4; c.audio().play(sfx::cursor());}
             if(b) c.goToMenu();
             else if(a) {
                 if(menu==1) {page=Lobby;table=0;game=Black;}
-                else if(menu==2) {page=Archive;choice=0;}
+                else if(menu==2) {coach.mode=Coach::School;coach.game=High;}
+                else if(menu==3) {page=Archive;choice=0;}
                 else if(voyage.seen==6) page=Restart;
                 else if(voyage.seen<=voyage.stage) showFilm(c,voyage.stage);
                 else prepare(c);
@@ -173,6 +213,7 @@ struct Club final:Scene {
             }
         } else if(page==Duel) {
             if(b) home(c);
+            else if(in.pressed(kSelect) || (a && coach.fresh(duelGame()))) coach.invite(duelGame());
             else if(a) challenge(c);
         } else if(page==Credits && (a||b)) home(c);
     }
@@ -238,12 +279,13 @@ struct Club final:Scene {
             if(extra) center(s,218,"れんぱい おうえん +"+to_string(extra)+" PT",gold);
             else center(s,218,"START で おまもりを かくにん");
             if(k>=3) center(s,232,"あいても ベル：しょかいの かち +1",pink);
-            center(s,252,"A しょうぶ   B タイトル",gold);
+            center(s,252,coach.fresh(duelGame())?"A あそびかた   B タイトル":"A しょうぶ  SELECT れんしゅう",gold);
         }
     }
     int rivalIndex=0;
     bool looking=false;
     void enter(Console& c) override {
+        coach.load(c);
         voyage.load(c.loadData(voyageKey));
         std::istringstream data(c.loadData(key));
         for(auto& v:record) if(!(data>>v) || v<0 || v>999999) v=0;
@@ -282,7 +324,8 @@ struct Club final:Scene {
         if(win<0 && safety && lastLosses>=2 && !(story && guard)) {
             win=0; safety=false; savedHand=true; lastLosses=0;
         }
-        if(story && !win && !savedHand && voyage.has(Draw)) {win=1; usedGift=Draw;}
+        tieWon=story && !win && !savedHand && voyage.has(Draw);
+        if(tieWon) {win=1; usedGift=Draw;}
         else if(story && win<0 && guard) {guard=false;win=0;usedGift=Shield;}
         if(win>0) lastLosses=0;
         if(win<0) ++lastLosses;
@@ -335,6 +378,7 @@ struct Club final:Scene {
         bool a=in.pressed(kA),b=in.pressed(kB);
         int dir=int(in.pressed(kRight|kDown))-int(in.pressed(kLeft|kUp));
         ++clock;
+        if(coach.mode!=Coach::Off) return coach.update(c);
         if(page>=Cover) return navigate(c,dir,a,b);
         if(page==Lobby) {
             if(dir && purse.coins>=100) {game=Game((game+3+dir)%3); c.audio().play(sfx::cursor());}
@@ -368,9 +412,12 @@ struct Club final:Scene {
                 if(dir) c.audio().play(sfx::cursor());
             }
             if(b) page=Lobby;
+            else if(in.pressed(kSelect) || (a && coach.fresh(game) &&
+                    (purse.coins<100 || (table<=purse.level() && wager()<=purse.coins)))) coach.invite(game);
             else if(a) start(c);
             return;
         }
+        if(in.pressed(kSelect)) {openBook(); return;}
         if(in.pressed(kStart)) {pause=!pause;return;}
         if(pause) {
             if(b) {
@@ -533,7 +580,7 @@ struct Club final:Scene {
     void guide(Screen& s) {
         bool free=purse.coins<100;
         center(s,18,names[game],gold,2);
-        center(s,42,"COIN  "+to_string(purse.coins),mint);
+        center(s,42,"もちコイン  "+to_string(purse.coins),mint);
         center(s,61,free?"きゅうさい チャレンジ":string("↑ ")+rooms[table]+" ↓",gold);
         bool locked=table>purse.level();
         string cost=locked?"LOCK "+to_string(gates[table]):free?"FREE":"← "+to_string(wager())+" C →";
@@ -549,7 +596,9 @@ struct Club final:Scene {
         if(!free && extra) center(s,232,"れんぱい おうえん  +"+to_string(extra)+" PT",gold);
         else if(!free && !table && game!=High) center(s,232,"3れんぞく しってんを 1かい ガード",mint);
         else center(s,232,free?"むりょうで なんどでも OK":"とちゅうで やめると まけ",mint);
-        center(s,257,!free && (locked || wager()>purse.coins)?"↑↓ テーブル    B もどる":"A はじめる    B もどる",gold);
+        if(!free && !locked) center(s,244,"さんかひは 1しあいぶん。PT は てんすう",paper);
+        center(s,257,!free && (locked || wager()>purse.coins)?"↑↓ テーブル    B もどる":
+            coach.fresh(game)?"A あそびかた   B もどる":"A はじめる  SELECT れんしゅう",gold);
     }
     void row(Screen& s,const Hand& hand,int count,int y,bool top) {
         int step=std::min(43,174/std::max(1,count-1));
@@ -563,6 +612,7 @@ struct Club final:Scene {
         }
     }
     void draw(Console&,Screen& s) override {
+        if(coach.mode!=Coach::Off) return coach.draw(s);
         if(page>=Cover) return storyDraw(s);
         int preview=page==Shop?purse.worn|(1<<item):purse.worn;
         felt(s,preview);
@@ -574,7 +624,7 @@ struct Club final:Scene {
             string help=usedGift==Bonus && win<0?"ベル +1 PT":usedGift>=0?gifts[usedGift]:string(redraw && !split.phase?" L リセット":"")+(peek?" R みる":"");
             center(s,15,string(film::who[rivals[rivalIndex]])+"  "+help,gold);
         } else if(page==Result && over()) center(s,15,"COIN  "+to_string(purse.coins),gold);
-        else center(s,15,string(rooms[table])+"   BET "+to_string(purse.held)+" C",gold);
+        else center(s,15,string(rooms[table])+" "+to_string(purse.held)+"C  SELECT ?",gold);
         if(game==High) {
             if(headStart) center(s,66,"おうえん +"+to_string(headStart)+" PT",gold);
             center(s,40,to_string(points)+" / "+to_string(rescue?1:goal[table]),paper,2);
@@ -603,6 +653,7 @@ struct Club final:Scene {
                     "1: "+last+"    2: "+yours+(page==Hit?" ←":""),mint);
             } else center(s,206,"YOU  "+yours);
             if(savedHand) center(s,122,"3れんぱい ガード！",mint);
+            else if(page==Result && !split.phase) center(s,122,resultReason(),mint);
             else if(safety && lastLosses>=2 && !over()) center(s,122,"ガード ON",mint);
             else if(split.phase && page==Result) {
                 int dealer=total(cpu,m);
@@ -610,8 +661,7 @@ struct Club final:Scene {
                 center(s,122,string("1 ")+verdict(total(split.other,split.size))+"   2 "+verdict(total(you,n)),mint);
             }
             else if(headStart && !over()) center(s,122,"おうえん +"+to_string(headStart)+" PT",mint);
-            else if(game==Black && page==Result && !split.phase && n==2 && total(you,n)==21)
-                center(s,122,"BLACKJACK",mint);
+
         }
         s.roundRect(12,221,216,53,ink,jade);
         switch(page) {
@@ -625,9 +675,9 @@ struct Club final:Scene {
         case Dealer: center(s,242,"DEALER",gold); break;
         case Swap: center(s,231,"←→ A マーク   ↑ おすすめ",mint);
             center(s,252,mask?"B マークしたふだを こうかん":"B そのまま しょうぶ"); break;
-        case Bet: center(s,231,"ベットする？",gold); center(s,252,"A 2てんベット   B チェック"); break;
-        case Call: center(s,231,"CPU が ベット！",pink); center(s,252,"A 2てんしょうぶ   B おりる"); break;
-        case Guess: center(s,231,"2 3 4 5 6 7 8 9 10 J Q K A",mint); center(s,252,"A HIGH      B LOW"); break;
+        case Bet: center(s,231,"ベットで 2てんしょうぶ？",gold); center(s,252,"A 2てんに さそう  B みおくる"); break;
+        case Call: center(s,231,"あいてが 2てんを ていあん！",pink); center(s,252,"A 2てんしょうぶ   B おりる"); break;
+        case Guess: center(s,231,"2 3 4 5 6 7 8 9 10 J Q K A",mint); center(s,252,"A たかい HIGH   B ひくい LOW"); break;
         case Show: center(s,241,fold?(win>0?"CPU FOLD":"YOU FOLD"):"OPEN !",gold); break;
         case Result: {
             string label=win==0?"DRAW":win>0?"WIN":"LOSE";
@@ -643,7 +693,7 @@ struct Club final:Scene {
                 else if(fold && win) label=string(win>0?"CPU FOLD +":"YOU FOLD -")+to_string(stake);
                 else if(game!=High && win) label+=string(win>0?" +":" -")+to_string(stake)+" PT";
                 center(s,227,label,win<0?pink:gold,2);
-                center(s,254,"A つぎへ    START ポーズ");
+                center(s,254,"A つぎへ   SELECT ルール");
             }
             break;
         }
@@ -651,6 +701,7 @@ struct Club final:Scene {
         }
         if(pause) {
             s.blendRect(0,0,240,288,ink,10);
+            center(s,242,"SELECT  ルールを みる",gold);
             if(story) {
                 s.roundRect(6,50,228,182,ink,gold);
                 center(s,62,"PAUSE",gold,2);

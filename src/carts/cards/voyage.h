@@ -54,10 +54,11 @@ inline void cover(Screen& s,int time,int pos,const Voyage& v) {
     center(s,21,"URIBOU CASINO",gold);
     center(s,37,"6ばん さんばし",paper,2);
     center(s,60,"THE LAST CROSSING",mint);
-    s.gradientV(0,173,240,115,film::night,ink);
-    panel(s,180,v.seen==6?"ものがたり  もういちど":v.stage||v.seen?"ものがたり  つづき":"ものがたり",pos==0);
-    panel(s,207,"フリーカジノ",pos==1);
-    panel(s,234,"シアター",pos==2);
-    center(s,268,pos==0?acts[v.stage]:pos==1?"3しゅもく と ショップ":v.clears?"ぜんぺん 10:20 ／ チャプター":"かいほうずみ  "+to_string(v.unlocked())+" / 6",mint);
+    s.gradientV(0,158,240,130,film::night,ink);
+    panel(s,162,v.seen==6?"ものがたり  もういちど":v.stage||v.seen?"ものがたり  つづき":"ものがたり",pos==0);
+    panel(s,187,"フリーカジノ",pos==1);
+    panel(s,212,"カードきょうしつ",pos==2);
+    panel(s,237,"シアター",pos==3);
+    center(s,268,pos==0?acts[v.stage]:pos==1?"3しゅもく と ショップ":pos==2?"コインなしで れんしゅう":v.clears?"ぜんぺん 10:20 ／ チャプター":"かいほうずみ  "+to_string(v.unlocked())+" / 6",mint);
 }
 }
