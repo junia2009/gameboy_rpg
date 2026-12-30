@@ -5,12 +5,45 @@ namespace {
 void testIsland(test::Context& ctx){
     auto check=[&](bool ok,const char* msg){if(!ok)ctx.fail(msg);};
     if(!ctx.bootCart(title))return;
-    ctx.shot("home");
+    ctx.shot("opening");
+    ctx.play({{kStart,1,2,"home"}});
+    check(ctx.storage[storyKey]=="1" && ctx.storage[key].empty(),"skip only saves opening flag");
     ctx.play({{kA,1,2,"start"},{kA,36,1,"launch"},{kStart,1,20,"pause"},{kB,1,2,nullptr},
         {kDown,1,1,nullptr},{kA,1,1,"build"},{kB,1,1,nullptr},{kDown,1,1,nullptr},
         {kA,1,1,"book"},{kB,1,1,nullptr},{kDown,1,1,nullptr},{kA,1,1,"help"}});
     Game g;auto& c=ctx.console;
     auto step=[&](int buttons){c.input().latch(buttons);g.update(c);};
+    for(const auto& p:story){
+        check(Screen::textWidth(p.a)<=216 && Screen::textWidth(p.b)<=216,"opening text fits");
+    }
+    ctx.storage.erase(key);
+    ctx.storage.erase(storyKey);
+    g.enter(c);
+    check(g.page==Story,"first boot plays story");
+    step(0);step(kA);step(0);step(kLeft);
+    check(g.opening.line==0,"previous scene");
+    for(auto& p:story)for(int i=0;i<p.frames;i++)step(0);
+    check(g.page==Ready && !g.held && ctx.storage[storyKey]=="1","automatic opening ends at first ball");
+    ctx.storage.erase(storyKey);
+    g=Game{};g.enter(c);
+    for(size_t i=0;i<std::size(story);i++){step(0);step(kA);}
+    step(kA);step(0);
+    check(g.page==Ready && !g.held,"advance button cannot launch the first ball");
+    Save prior;prior.stars=47;prior.level[0]=2;prior.built=3;prior.cleared=1;prior.pal=0;
+    ctx.storage[key]=prior.pack();
+    ctx.storage.erase(storyKey);
+    g=Game{};g.enter(c);
+    check(g.page==Story && !g.opening.launch,"existing save gets opening once");
+    for(size_t i=0;i<std::size(story);i++){step(kA);step(0);}
+    check(g.page==Home && ctx.storage[key]==prior.pack(),"returning player keeps progress");
+    g=Game{};g.enter(c);
+    check(g.page==Home,"subsequent boot goes home");
+    g.area=1;g.menu=2;step(kSelect);step(0);
+    check(g.page==Story && g.opening.line==0,"manual replay");
+    step(kStart);step(0);
+    check(g.page==Home && g.area==1 && g.menu==2 && ctx.storage[key]==prior.pack(),"skip replay in place");
+    ctx.storage.erase(key);
+    g=Game{};
     g.start();
     for(int frame=0;frame<3600 && g.page!=Intro && g.page!=Over;frame++){
         if(g.page==Ready)step(g.held && g.charge>=26?0:kA);
