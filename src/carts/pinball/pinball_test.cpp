@@ -57,7 +57,7 @@ void testIsland(test::Context& ctx){
     for(int area=0;area<3;area++){
         g.area=area;g.start();
         for(int i=0;i<4;i++){
-            int kind=i==3?3:Game::challenge(3*area+i);
+            int kind=i==3?3:Game::challenge(g.nextFriend());
             g.mission();check(g.kind==kind,"mission order");g.beginTrial();
             while(g.page==Trial){
                 int b=0;
@@ -250,6 +250,68 @@ void testIsland(test::Context& ctx){
         gate.table.v={0,-3};gate.update(c);
         check(gate.page==Intro && gate.target==island*3,"island gate starts encounter");
     }
+    Save migrated;
+    migrated.read("819 451 7 99800 8 1 2 3 1 2 3 1 2 3");
+    check(migrated.count()==9 && migrated.best==99800 && migrated.stars==819 &&
+          migrated.built==451 && migrated.cleared==7 && migrated.pal==8 && migrated.skill(2)==3,
+          "legacy album preserves progress and partner");
+    int tiers[4]{};
+    for(int pos=0;pos<speciesCount;pos++){
+        int id=idAt(pos);
+        check(numberOf(id)==pos && Game::challenge(id)!=3 && Game::challenge(id)<7,"album mapping");
+        ++tiers[rarity(id)];
+        check(Screen::textWidth(species(id).name)*2<=224 && Screen::textWidth(species(id).note)<=216,"entry fits");
+        for(int j=0;j<pos;j++)check(string(guide[j].name)!=guide[pos].name,"distinct species name");
+        migrated.level[id]=1+pos%3;
+    }
+    check(tiers[0]==54 && tiers[1]==30 && tiers[2]==18 && tiers[3]==6,"rarity distribution");
+    migrated.pal=idAt(107);
+    Save full;full.read(migrated.pack());
+    check(full.count()==108 && full.pal==107 && full.skill(2)==3,"full album save");
+    for(int island=0;island<3;island++){
+        Save collection;
+        for(int k=0;k<60;k++){
+            int id=collection.encounter(island,true);
+            check(rarity(id)<3,"legend locked before boss");
+            collection.record(island,id);
+        }
+        collection.cleared=7;
+        for(int k=0;k<300;k++){
+            auto& h=collection.visit[island];
+            int id=collection.encounter(island,k%2);
+            check(numberOf(id)/perIsland==island,"island habitats");
+            for(int prev:h.recent)check(prev!=id,"no repeat in last three");
+            if(h.normal==4)check(rarity(id)>=1,"rare guarantee");
+            if(h.low==11)check(rarity(id)>=2,"super guarantee");
+            if(h.drought==24)check(rarity(id)==3,"legend guarantee");
+            collection.record(island,id);collection.level[id]=1;
+        }
+        check(collection.local(island)==36,"every island species collectible");
+        Save back;back.read(collection.pack());
+        check(back.pack()==collection.pack(),"history survives restart");
+    }
+    Game skipped;skipped.save=full;skipped.save.cleared=0;skipped.start();
+    skipped.mission();
+    check(skipped.kind==3,"boss after three distinct rescues");
+    Game resumed;resumed.save.read(skipped.save.pack());resumed.start();
+    check(!resumed.bossNext(),"friend follows a missed boss");
+    resumed.mission();check(resumed.bossNext(),"boss returns after one friend");
+    Game rolling;rolling.save=full;rolling.start();rolling.page=Live;
+    rolling.meter=rolling.goal();rolling.update(c);
+    int preview=rolling.nextFriend();
+    rolling.table.lights=5;rolling.table.spout=24;rolling.table.aim=1;rolling.update(c);
+    check(rolling.nextFriend()==preview && rolling.save.visit[0].lucky,"late jackpot keeps preview");
+    rolling.mission();check(rolling.target==preview && rolling.save.visit[0].lucky,"boost carries over");
+    Game book;book.save=full;book.menu=2;
+    auto keyStep=[&](int key){c.input().latch(key);book.update(c);c.input().latch(0);book.update(c);};
+    keyStep(kA);keyStep(kL);
+    check(book.page==Book && book.choice==99,"page wraps");
+    keyStep(kSelect);keyStep(kR);
+    check(book.choice==36,"island and page jumps");
+    keyStep(kA);keyStep(kA);
+    check(book.bookDetail && book.save.pal==3,"choose partner via album");
+    keyStep(kB);keyStep(kB);
+    check(book.page==Home,"album back");
     Table peg;
     peg.ball=peg.fieldData(0).posts[0]+V{0,10};peg.v={0,-3};
     peg.tick(0,false,false);

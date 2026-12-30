@@ -1,6 +1,7 @@
 #pragma once
 #include "../../core/art.h"
 #include "physics.h"
+#include "wildlife.h"
 #include <string>
 #include <sstream>
 #include <bit>
@@ -13,7 +14,6 @@ constexpr Color deep[]={hex(0x164478),hex(0x174958),hex(0x472552)};
 constexpr Color sea[]={hex(0x188ec0),hex(0x22886a),hex(0xa23c54)};
 constexpr Color shine[]={sky,mint,hex(0xff9656)};
 constexpr const char* islands[]={"しおかぜビーチ","こもれびのもり","ほしふるかざん"};
-constexpr const char* names[]={"プククラゲ","シオガニ","ナミウサ","ハネモチ","モリネコ","ワタフクロウ","ヒノピヨ","ホシツノ","マグモグラ"};
 constexpr const char* buildings[]={"とうだい","ふうしゃ","おんせん"};
 constexpr const char* perks[]={"おちても 1かい たすける","ほしの みの かずが 2ばい","ミニゲームが 3びょう のびる"};
 constexpr const char* talents[]={"セーブ +2びょう","スコア +20%","ミニゲーム +1びょう"};
@@ -21,7 +21,65 @@ constexpr Color fur[]={sky,rose,white,mint,gold,violet,hex(0xff9955),violet,rose
 constexpr auto key="pinball.island.v1";
 struct Save {
     int stars=0,built=0,cleared=0,best=0,pal=-1;
-    int level[9]{};
+    struct History {
+        int recent[3]={-1,-1,-1};
+        int normal=0,low=0,drought=0;
+        unsigned seed=123471;
+        bool afterBoss=false,lucky=false;
+    } visit[3];
+    int level[speciesCount]{};
+    bool seen[speciesCount]{};
+    int local(int a) const {
+        int n=0;
+        for(int j=0;j<perIsland;j++)n+=level[idAt(a*perIsland+j)]>0;
+        return n;
+    }
+    int resident(int a,int k) const {
+        for(int j=0;j<perIsland;j++){
+            int id=idAt(a*perIsland+j);
+            if(level[id] && k--==0)return id;
+        }
+        return -1;
+    }
+    // Use the same roll for the playfield preview and the ensuing challenge.
+    int encounter(int a,bool boosted) const {
+        auto& h=visit[a];
+        if(h.recent[0]<0 && !local(a))return 3*a;
+        unsigned seed=h.seed;
+        auto roll=[&](unsigned n){
+            seed=seed*1664525u+1013904223u;
+            return int((seed>>8)%n);
+        };
+        bool unlocked=cleared&(1<<a);
+        int odds=roll(100);
+        int tier=unlocked && (h.drought>=24 || odds<(boosted?8:2)) ? 3 :
+                 h.low>=11 || odds<(boosted?30:12) ? 2 :
+                 h.normal>=4 || odds<(boosted?65:37) ? 1 : 0;
+        // Both legends can be in the last three. Roll a super rare instead.
+        int legends=0;
+        for(int v:h.recent)if(v>=0 && rarity(v)==3)++legends;
+        if(tier==3 && legends==2)tier=2;
+        int best=-1,pool[perIsland],n=0;
+        for(int j=0;j<perIsland;j++){
+            int id=idAt(a*perIsland+j);
+            if(rarity(id)!=tier || id==h.recent[0])continue;
+            int priority=(!level[id]?2:level[id]<3?1:0)
+                        +(id!=h.recent[1] && id!=h.recent[2]?4:0);
+            if(priority>best){best=priority;n=0;}
+            if(priority==best)pool[n++]=id;
+        }
+        return pool[roll(n)];
+    }
+    void record(int a,int id){
+        auto& h=visit[a];int r=rarity(id);
+        seen[id]=true;
+        h.recent[2]=h.recent[1];h.recent[1]=h.recent[0];h.recent[0]=id;
+        h.seed=h.seed*1664525u+1013904223u;
+        h.normal=r==0?std::min(4,h.normal+1):0;
+        h.low=r<2?std::min(11,h.low+1):0;
+        h.drought=(cleared&(1<<a)) && r<3?std::min(24,h.drought+1):0;
+    }
+
     int count() const {int n=0;for(int a:level)n+=a>0;return n;}
     int totalBuilt() const {return std::popcount(unsigned(built));}
     bool open(int i) const {return !i || (cleared&(1<<(i-1)));}
@@ -34,15 +92,41 @@ struct Save {
     }
     string pack() const {
         std::ostringstream out;out<<stars<<' '<<built<<' '<<cleared<<' '<<best<<' '<<pal;
-        for(int l:level)out<<' '<<l;
+        for(int i=0;i<9;i++)out<<' '<<level[i];
+        out<<" V2 ";
+        for(int i=0;i<speciesCount;i++)out<<char('0'+(level[i]?level[i]:seen[i]?4:0));
+        for(auto& h:visit){
+            for(int id:h.recent)out<<' '<<id;
+            out<<' '<<h.seed<<' '<<h.normal<<' '<<h.low<<' '<<h.drought<<' '<<h.afterBoss<<' '<<h.lucky;
+        }
         return out.str();
     }
     void read(const string& data){
         Save a;std::istringstream in(data);
         if(!(in>>a.stars>>a.built>>a.cleared>>a.best>>a.pal) || a.stars<0 || a.stars>99999 ||
            a.built<0 || a.built>511 || a.cleared<0 || a.cleared>7 || a.best<0 || a.best>9999999 ||
-           a.pal< -1 || a.pal>=9)return;
-        for(int& l:a.level)if(!(in>>l)||l<0||l>3)return;
+           a.pal< -1 || a.pal>=speciesCount)return;
+        for(int i=0;i<9;i++){
+            int& l=a.level[i];
+            if(!(in>>l)||l<0||l>3)return;
+            a.seen[i]=l>0;
+        }
+        string version,state;
+        if(in>>version){
+            if(version!="V2" || !(in>>state) || state.size()!=speciesCount)return;
+            for(int i=0;i<speciesCount;i++){
+                int v=state[i]-'0';
+                if(v<0 || v>4)return;
+                a.level[i]=v==4?0:v;a.seen[i]=v!=0;
+            }
+            for(int j=0;j<3;j++){
+                auto& h=a.visit[j];
+                for(int& id:h.recent)
+                    if(!(in>>id) || id< -1 || id>=speciesCount || (id>=0 && numberOf(id)/perIsland!=j))return;
+                if(!(in>>h.seed>>h.normal>>h.low>>h.drought>>h.afterBoss>>h.lucky) || h.normal<0 || h.normal>4 ||
+                   h.low<0 || h.low>11 || h.drought<0 || h.drought>24)return;
+            }
+        }
         if(a.pal<0 || a.level[a.pal]) *this=a;
     }
 };
@@ -60,6 +144,7 @@ inline void star(Screen& s,int x,int y,int r,Color c){
     for(int j=-r;j<=r;j++){int w=(r-std::abs(j))*(r-std::abs(j))/r;s.hline(x-w,y+j,2*w+1,c);}
 }
 inline void pet(Screen& s,int x,int y,int id,int z,int t){
+    if(id>=9){wildlife(s,x,y,id,z,t);return;}
     auto box=[&](int a,int b,int w,int h,Color c){s.fillRect(x+a*z,y+b*z,w*z,h*z,c);};
     auto orb=[&](int a,int b,int r,Color c){disk(s,x+a*z,y+b*z,r*z,c);};
     Color f=fur[id];int bob=t/12%2;

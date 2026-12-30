@@ -42,12 +42,85 @@ void landscape(Screen& s,int area,int t,const Save& save){
             }
             disk(s,x,y-14,3,gold);
         }
-        if(save.level[area*3+i])pet(s,x+14,y+6,area*3+i,1,t+i*22);
+        int n=save.local(area);
+        if(i<n)pet(s,x+14,y+6,save.resident(area,(t/180+i)%n),1,t+i*22);
     }
     s.blit(art::uribo(t/18%2),99,119,{.scale=2});
 }
 void strip(Screen& s,int y,string msg,Color color=white){
     s.roundRect(7,y-6,226,21,navy,deep[0]);mid(s,y,msg,color);
+}
+constexpr Color badge[]={sky,mint,violet,gold};
+string numberLabel(int n){
+    return string("No.")+(n<10?"00":n<100?"0":"")+to_string(n);
+}
+void portrait(Screen& s,int x,int y,int id,int t){
+    int r=rarity(id);
+    if(r==3)for(int i=0;i<12;i++){
+        float a=t*.018f+i*.5235988f;
+        float u=std::cos(a),v=std::sin(a);
+        bar(s,{{x+u*46,y+v*42},{x+u*99,y+v*55}},2,sea[numberOf(id)/perIsland]);
+        star(s,x+u*99,y+v*55,4+(t/9+i)%4,i%2?gold:white);
+    }
+    disk(s,x,y,60,navy);disk(s,x,y,57,badge[r]);disk(s,x,y,54,deep[numberOf(id)/36]);
+    for(int j=0;j<4+4*r;j++){
+        float a=j*2.4f+t*.016f;
+        int radius=46+(j%3)*8;
+        star(s,x+radius*std::cos(a),y+radius*std::sin(a),2+(t/10+j)%3,j%2?white:badge[r]);
+    }
+    pet(s,x,y+int(2*std::sin(t*.06f)),id,4,t);
+}
+void album(Screen& s,const Game& g){
+    const auto& save=g.save;
+    int a=g.choice/perIsland,first=g.choice/9*9,id=idAt(g.choice),r=rarity(id);
+    int lv=save.level[id];
+    bool known=save.seen[id] || lv;
+    water(s,a,g.t);
+    s.fillRect(0,0,240,23,navy);
+    mid(s,7,islands[a],white,1,61);
+    mid(s,7,to_string(save.local(a))+"/36",mint,1,143);
+    mid(s,7,to_string(save.count())+"/108",gold,1,205);
+    auto hint=[&]()->string{
+        if(!save.open(a))return "まえの しまの ボスを たおそう";
+        if(r==3){
+            if(!(save.cleared&(1<<a)))return "このしまの ボスに かとう";
+            return "でんせつまで あと "+to_string(25-save.visit[a].drought)+"かい いない";
+        }
+        return r?"うえの まと 3つで チャンス！":"この しまの ひかる まとを ねらおう";
+    };
+    if(g.bookDetail){
+        mid(s,31,numberLabel(g.choice+1)+"    "+ranks[r],badge[r]);
+        if(known)portrait(s,120,106,id,g.t);
+        else{
+            disk(s,120,106,57,navy);disk(s,120,106,53,deep[a]);
+            mid(s,89,"?",badge[r],4);
+        }
+        mid(s,177,known?species(id).name:"？？？",white,2);
+        mid(s,202,lv?string("Lv.")+to_string(lv)+"    "+talents[id%3]+" x"+to_string(lv):
+            known?"であった！ つぎは なかまに":"まだ であっていないよ",badge[r]);
+        strip(s,226,g.notice?g.note:lv?species(id).note:hint(),mint);
+        mid(s,249,lv?(id==save.pal?"★ いまの あいぼう":"A  あいぼうに する"):"L R  ページきりかえ",gold);
+        mid(s,269,"← → つぎへ    B いちらん",white);
+        return;
+    }
+    mid(s,29,"L  ←     "+to_string(first/9+1)+" / 12     →  R",white);
+    for(int k=0;k<9;k++){
+        int j=first+k,v=idAt(j),x=47+(k%3)*73,y=66+(k/3)*53;
+        bool chosen=j==g.choice;
+        Color c=badge[rarity(v)];
+        s.roundRect(x-34,y-25,68,51,chosen?gold:navy,chosen?white:sea[a]);
+        s.roundRect(x-31,y-22,62,45,chosen?deep[a]:navy,c);
+        if(save.level[v]||save.seen[v])pet(s,x,y-3,v,1,g.t+v*2);
+        else mid(s,y-10,"?",c,2,x);
+        for(int u=0;u<=rarity(v);u++)star(s,x-22,y-14+u*8,3,c);
+        if(v==save.pal)star(s,x+21,y-12,5,mint);
+        else if(save.level[v])mid(s,y-15,to_string(save.level[v]),white,1,x+22);
+        mid(s,y+11,numberLabel(j+1),c,1,x);
+    }
+    mid(s,204,string(ranks[r])+"   "+(known?species(id).name:"？？？"),badge[r]);
+    mid(s,221,lv?string("Lv.")+to_string(lv)+"   "+talents[id%3]:hint(),white);
+    strip(s,245,"A くわしく   SELECT しまきりかえ",mint);
+    mid(s,268,"↑↓←→ えらぶ    B もどる");
 }
 void ball(Screen& s,int x,int y){
     disk(s,x+1,y+2,6,navy);disk(s,x,y,5,sky);disk(s,x,y-1,4,white);disk(s,x-2,y-2,1,sky);
@@ -197,6 +270,8 @@ void board(Game& g,Screen& s){
     if(g.page==Ready)strip(s,272,g.notice?g.note:tab.harbor && !g.charge?"Aで はっしゃ！ ひかる まとへ":g.charge==48?"はなすと うえの だいへ！":"A ためて はなす   MAXで うえへ  B しま",gold);
     else if(tab.waiting)strip(s,272,area==1?"ひかる はなへ！ B ひだり  A みぎ":"きいろで A か B！ いわを こわせ",gold);
     else if(tab.travel)strip(s,272,area==1?"つたに のって はなの もとへ！":"トロッコ はっしゃ！",mint);
+    else if(tab.harbor && !g.bossNext() && offset<65 && rarity(g.nextFriend())>0 && !tab.slide)
+        strip(s,272,string(ranks[rarity(g.nextFriend())])+"！ ひかる まとを ねらえ！",badge[rarity(g.nextFriend())]);
     else if(tab.mouth)strip(s,272,"まとを えらんで A か B で ふんしゃ！",mint);
     else if(tab.bridge || tab.fork)strip(s,272,"そらの レール！ クジラの もとへ",gold);
     else if(tab.ride && tab.ride<=splitFrame)strip(s,272,"A か B で うえの レールへ！",mint);
@@ -208,7 +283,7 @@ void board(Game& g,Screen& s){
     else if(tab.saveFx && tab.crab)strip(s,272,tab.chestFx?"たからばこ！ +5000":"シオガニが まもってくれるよ！",gold);
     else if(!area && (tab.spin[0]>25 || tab.spin[1]>25))strip(s,272,"かざぐるま！ かいの ランプを ともそう",mint);
     else if(tab.harbor && offset<65)strip(s,272,g.bossNext()?"みなとに ボス！ まんなかを ねらえ":"みなとが ひらいた！ まんなかを ねらえ",gold);
-    else if(tab.prize && tab.prize>65)strip(s,272,"ジャックポット！ +3000   ★ +8",gold);
+    else if(tab.prize && tab.prize>65)strip(s,272,"+3000  ★ +8  レアの チャンス！",gold);
     else if(offset>65){
         const char* labels[]={"かいぞくせん","ワープのはな","ほのおのくるま"};
         if(tab.treasure)strip(s,272,area==1?"はなに とびこもう！":area==2?"ひのたまを ねらえ！":"まんなかの たからばこを ねらえ！",gold);
@@ -259,7 +334,7 @@ void trialDraw(Game& g,Screen& s){
             int x=48+72*i;
             bool active=demo && g.elapsed%48<37 && g.sequence(g.elapsed/48)==i;
             disk(s,x,141,29,active?gold:navy);
-            pet(s,x,active?119:141,g.area*3+i,2,t);
+            pet(s,x,active?119:141,i==1?g.target:g.area*3+i,2,t);
             mid(s,187,i==1?"A":i?"→":"←",white,2,x);
         }
     }else if(g.kind==5){
@@ -293,7 +368,7 @@ void Game::draw(Console&,Screen& s){
     string stock="★ "+to_string(save.stars);
     if(page==Home){
         landscape(s,area,t,save);
-        s.roundRect(24,5,192,30,navy,gold);mid(s,12,title,gold,2);mid(s,37,"ふしぎな しまの だいぼうけん",white);
+        s.roundRect(24,5,192,30,navy,gold);mid(s,12,title,gold,2);mid(s,37,save.visit[area].lucky?"★ レアの チャンス！":"ふしぎな しまの だいぼうけん",white);
         strip(s,164,string("←  ")+islands[area]+(save.cleared&(1<<area)?" ★":"")+"  →",mint);
         const char* entries[]={"ピンボール","しまを なおす","なかま ずかん","あそびかた"};
         for(int i=0;i<4;i++){
@@ -302,12 +377,13 @@ void Game::draw(Console&,Screen& s){
             s.text(120-Screen::textWidth(entries[i])/2,y+5,entries[i],sel?navy:white);
             if(sel)s.text(48,y+5,">",navy);
         }
-        strip(s,270,notice?note:stock+" "+to_string(save.count())+"/9 SELECT おはなし B でる",gold);
+        strip(s,270,notice?note:t/200%2?"SELECT おはなし    B もどる":
+            stock+"   なかま "+to_string(save.count())+"/108",gold);
     }else if(page==Help){
         mid(s,18,"あそびかた",gold,2);
         const char* lines[]={"A はなすと はっしゃ  MAXで うえへ","B か ← で ひだりを はじく","A か → で みぎを はじく","↑ ゆらす   START ひとやすみ",
             "きんの ★ で うえへ。1 2 3 を ねらえ",
-            area==0?"なみの とちゅうで A か B で そらへ":"★ まんたんで ひかる まとへ","ミニゲームで なかまを ふやそう","3にん そろえたら ボスせんへ","ボスに かつと つぎの しまへ","★ を あつめて しまを なおそう","なかまも ★ も のこるよ"};
+            area==0?"なみの とちゅうで A か B で そらへ":"★ まんたんで ひかる まとへ","ミニゲームで なかまを ふやそう","3にん そろえたら ボスせんへ","ボスに かつと つぎの しまへ","★ を あつめて しまを なおそう","ボスに かつと でんせつが でるよ"};
         for(int i=0;i<11;i++)mid(s,46+i*18,lines[i],i==4||i==9?gold:white);
         strip(s,267,"A / B もどる");
     }else if(page==Build){
@@ -316,18 +392,7 @@ void Game::draw(Console&,Screen& s){
             ((save.site(area)&(1<<i))?"   OK":"   ★ "+to_string(save.cost(i))),i==choice?gold:white);
         strip(s,239,notice?note:perks[choice],mint);mid(s,268,"↑↓ えらぶ  A たてる  B もどる");
     }else if(page==Book){
-        mid(s,14,"なかま ずかん",gold,2);
-        for(int i=0;i<9;i++){
-            int x=50+(i%3)*70,y=68+(i/3)*52;
-            s.roundRect(x-30,y-24,60,49,navy,i==choice?gold:sea[area]);
-            if(save.level[i])pet(s,x,y,i,1,t);else mid(s,y-5,"?",white,1,x);
-            if(i==save.pal)star(s,x+19,y-12,5,mint);
-            if(i==choice)s.hline(x-18,y+19,36,gold);
-        }
-        int l=save.level[choice];
-        mid(s,209,l?string(names[choice])+"  Lv."+to_string(l):islands[choice/3],gold);
-        mid(s,231,notice?note:l?string(talents[choice%3])+" x"+to_string(l):"まだ であっていないよ",mint);
-        strip(s,267,"←→ えらぶ  A あいぼう  B もどる");
+        album(s,*this);
     }else if(page==Ready || page==Live)board(*this,s);
     else if(page==Pause){
         mid(s,81,"PAUSE",gold,2);mid(s,126,"A つづける");mid(s,151,"B しまに もどる");
@@ -336,7 +401,7 @@ void Game::draw(Console&,Screen& s){
     else if(page==Over){
         landscape(s,area,t,save);mid(s,12,"おかえり！",gold,2);
         mid(s,164,"SCORE "+to_string(points),white,2);mid(s,192,"BEST "+to_string(save.best),mint);
-        mid(s,217,"★ +"+to_string(earned)+"   なかま "+to_string(save.count())+"/9");
+        mid(s,217,"★ +"+to_string(earned)+"   なかま "+to_string(save.count())+"/108");
         strip(s,263,"A しまを なおす    B もどる",gold);
     }else{
         bool intro=page==Intro,boss=kind==3;
@@ -344,16 +409,20 @@ void Game::draw(Console&,Screen& s){
         bool welcome=!intro && won && newFriend && target==0;
         mid(s,26,intro?games[kind]:welcome?"ただいま！":won?"やったね！":"おしい！",gold,2);
         disk(s,120,117,59,deep[area]);disk(s,120,117,55,sea[area]);
-        if(!boss)pet(s,120,119,target,4,t);
+        if(!boss){
+            portrait(s,120,116,target,t);
+            s.roundRect(54,45,132,16,navy,badge[rarity(target)]);
+            mid(s,49,string(ranks[rarity(target)])+"  "+numberLabel(numberOf(target)+1),badge[rarity(target)]);
+        }
         else drawBoss(s,120,117,area);
-        mid(s,188,boss?"あらしの ばんにん":names[target],white,2);
+        mid(s,188,boss?"あらしの ばんにん":species(target).name,white,2);
         if(intro){
             mid(s,218,tips[kind]);mid(s,236,firstRescue?"3かい とめて ぼくを みつけて！":boss?"5かい あてよう":to_string(required())+"かい せいこうで なかまに！",mint);
         }else{
             mid(s,216,!won?"また チャレンジしよう":boss?unlocked?(area==2?"ぜんぶの しまを すくった！":"つぎの しまが ひらいた！"):"ボスに かった！":
                 newFriend?"なかまに なった！":"なかよし Lv."+to_string(save.level[target]),mint);
             mid(s,235,welcome && !(save.site(0)&1)?"★ +4  しまを なおす → とうだい":
-                won?(boss?"★ +8":"★ +4"):"★ +1",gold);
+                won?(boss?(unlocked?"★ +8   でんせつ かいきん！":"★ +8"):"★ +4"):"★ +1",gold);
         }
         strip(s,265,intro?"A スタート   B スキップ":"A ピンボールへ",gold);
     }

@@ -10,6 +10,8 @@ struct Game final:Scene {
     Table table;
     Page page=Home,back=Home;
     int t=0,area=0,menu=0,choice=0,balls=3,points=0,charge=0,guard=0,nudge=0;
+    bool bookDetail=false;
+    int revealed=-1;
     int meter=0,target=0,kind=0,progress=0,timer=0,elapsed=0,limit=0,notice=0;
     int chain=0,combo=0,earned=0,launches=0,player=120,delay=0,attempt=0;
     bool releaseA=false,protectedLaunch=true,held=false,rescue=false,won=false,newFriend=false,unlocked=false;
@@ -51,15 +53,15 @@ struct Game final:Scene {
     int required() const {return kind==3?5:kind==5?6:kind==6?8:3;}
     static int challenge(int id){
         constexpr int games[]={0,1,2,4,5,6,2,0,5};
-        return games[id];
+        constexpr int extra[]={0,1,2,4,5,6};
+        return id<9?games[id]:extra[(numberOf(id)+id/6)%6];
     }
     int sequence(int n) const {return (attempt*7+target+area+n*(1+attempt%2))%3;}
     int danger(int wave) const {return (wave*2+attempt+area+wave/3)%3;}
     int drift() const {return 48+72*danger(elapsed/76);}
     void ready(bool protect=true){
         protectedLaunch=protect;
-        int friends=0;
-        for(int i=0;i<3;i++)friends+=save.level[area*3+i]>0;
+        int friends=save.local(area);
         int layout=friends<3?friends:attempt%3;
         int lights=table.lights,pearlsOn=table.pearlsOn,treasure=table.treasure;
         bool crab=table.crab;
@@ -72,22 +74,23 @@ struct Game final:Scene {
     }
     void start(){
         points=earned=meter=launches=attempt=0;balls=3;
-        table={};
+        table={};revealed=-1;
         rescue=save.site(area)&1;ready();
     }
-    int nextFriend() const {
-        int base=area*3;
-        int next=0;
-        for(int i=1;i<3;i++)if(save.level[base+i]<save.level[base+next])next=i;
-        return base+next;
-    }
+    int nextFriend() const {return revealed>=0?revealed:save.encounter(area,save.visit[area].lucky);}
     bool bossNext() const {
-        return save.level[nextFriend()] && (!(save.cleared&(1<<area)) || attempt%4==3);
+        return !save.visit[area].afterBoss && save.local(area)>=3 && (!(save.cleared&(1<<area)) || attempt%4==3);
     }
     void mission(){
         target=nextFriend();
-        kind=challenge(target);
-        if(bossNext())kind=3;
+        kind=bossNext()?3:challenge(target);
+        auto& h=save.visit[area];
+        h.afterBoss=kind==3;
+        if(kind!=3){
+            save.record(area,target);
+            if(revealed<0)h.lucky=false;
+        }
+        revealed=-1;
         page=Intro;meter=0;delay=12;attempt++;
     }
     void beginTrial(){
@@ -179,21 +182,38 @@ struct Game final:Scene {
             if(a||st){
                 notice=0;choice=0;c.audio().play(sfx::confirm());
                 if(menu==0)start();
-                else page=menu==1?Build:menu==2?Book:Help;
+                else if(menu==2){page=Book;choice=area*perIsland;bookDetail=false;}
+                else page=menu==1?Build:Help;
             }
             return;
         }
-        if(page==Build || page==Book || page==Help){
+        if(page==Book){
+            if(st || (b && !bookDetail)){page=Home;notice=0;return;}
+            if(b){bookDetail=false;notice=0;return;}
+            int jump=int(in.pressed(kR))-int(in.pressed(kL));
+            int move=jump?jump*9:lr?lr:ud*(bookDetail?9:3);
+            if(in.pressed(kSelect))move=perIsland;
+            if(move){
+                choice=(choice+move+speciesCount)%speciesCount;
+                notice=0;c.audio().play(sfx::cursor());
+            }
+            if(a){
+                int id=idAt(choice);
+                if(!bookDetail)bookDetail=true;
+                else if(save.level[id]){save.pal=id;write(c);say("あいぼうに なった！");}
+                else say("まだ なかまに いないよ");
+            }
+            return;
+        }
+        if(page==Build || page==Help){
             if(b || st){page=Home;notice=0;return;}
             if(page==Help){if(a)page=Home;return;}
-            int n=page==Build?3:9;
+            int n=3;
             int move=lr?lr:ud;
             if(move){choice=(choice+move+n)%n;notice=0;c.audio().play(sfx::cursor());}
             if(a){
-                if(page==Build){
-                    if(save.build(area,choice)){write(c);say("かんせい！");c.audio().play(sfx::loadDone());}
-                    else say(save.site(area)&(1<<choice)?"もう たっているよ":"ほしの みが たりないよ");
-                }else if(save.level[choice]){save.pal=choice;write(c);say("あいぼうに なった！");}
+                if(save.build(area,choice)){write(c);say("かんせい！");c.audio().play(sfx::loadDone());}
+                else say(save.site(area)&(1<<choice)?"もう たっているよ":"ほしの みが たりないよ");
             }
             return;
         }
@@ -234,7 +254,7 @@ struct Game final:Scene {
         bool l=in.held(kLeft|kL|kB),r=in.held(kRight|kR|kA);
         table.tick(area,l,r);
         if(table.sound)c.audio().play(sfx::step());
-        if(table.landed){mission();return;}
+        if(table.landed){mission();write(c);return;}
         if(table.bonus){
             if(!area)meter+=2;
             points=std::min(9999999,points+500);gain(2);c.audio().play(sfx::confirm());
@@ -245,6 +265,7 @@ struct Game final:Scene {
             c.audio().play(sfx::loadDone());
         }
         if(table.jackpot){
+            save.visit[area].lucky=true;
             table.treasure=1;
             points=std::min(9999999,points+3000);gain(8);
             c.audio().play(sfx::loadDone());
@@ -259,7 +280,14 @@ struct Game final:Scene {
         }
         if(meter>=goal()){
             meter=goal();
-            if(!table.harbor)c.audio().play(sfx::confirm());
+            if(!table.harbor){
+                save.visit[area].seed+=unsigned(t)*2654435761u+c.frame()*1013904223u;
+                if(!bossNext()){
+                    revealed=nextFriend();
+                    if(save.visit[area].recent[0]>=0 || save.local(area))save.visit[area].lucky=false;
+                }
+                write(c);c.audio().play(sfx::confirm());
+            }
             table.harbor=true;
         }
         if(table.ball.y>264){
