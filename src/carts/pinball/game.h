@@ -1,10 +1,10 @@
 #pragma once
-#include "island.h"
+#include "opening.h"
 #include "../../core/console.h"
 
 namespace uri::pin {
 constexpr auto title="うりぼうピンボール";
-enum Page {Home,Build,Book,Ready,Live,Pause,Intro,Trial,Prize,Over,Help};
+enum Page {Home,Build,Book,Ready,Live,Pause,Intro,Trial,Prize,Over,Help,Story};
 struct Game final:Scene {
     Save save;
     Table table;
@@ -12,9 +12,37 @@ struct Game final:Scene {
     int t=0,area=0,menu=0,choice=0,balls=3,points=0,charge=0,guard=0,nudge=0;
     int meter=0,target=0,kind=0,progress=0,timer=0,elapsed=0,limit=0,notice=0;
     int chain=0,combo=0,earned=0,launches=0,player=120,delay=0,attempt=0;
-    bool protectedLaunch=true,held=false,rescue=false,won=false,newFriend=false,unlocked=false;
+    bool releaseA=false,protectedLaunch=true,held=false,rescue=false,won=false,newFriend=false,unlocked=false;
     string note;
-    void enter(Console& c) override {save.read(c.loadData(key));}
+    Opening opening;
+    void enter(Console& c) override {
+        string data=c.loadData(key);
+        save.read(data);
+        if(c.loadData(storyKey)!="1"){
+            opening={0,0,data.empty()};
+            page=Story;
+        }
+    }
+    void storyStep(Console& c,bool next,bool skip){
+        if(!skip && c.input().pressed(kLeft)){
+            opening.line=std::max(0,opening.line-1);
+            opening.frame=0;
+            return;
+        }
+        if(!skip){
+            auto& p=story[opening.line];
+            int frame=++opening.frame;
+            if(opening.line==5 && frame<=170 && frame%34==0)c.audio().play(sfx::cursor());
+            if(opening.line==3 && frame==54)c.audio().play(sfx::buzz());
+            if(!next && frame<p.frames)return;
+            opening.frame=0;
+            if(++opening.line<int(std::size(story)))return;
+        }
+        c.saveData(storyKey,"1");
+        if(opening.launch && !skip){start();releaseA=c.input().held(kA);}
+        else page=Home;
+        c.audio().play(sfx::confirm());
+    }
     void write(Console& c){save.best=std::max(points,save.best);c.saveData(key,save.pack());}
     void say(string a){note=a;notice=95;}
     void gain(int n){save.stars=std::min(99999,save.stars+n);earned+=n;}
@@ -30,7 +58,7 @@ struct Game final:Scene {
     int drift() const {return 48+72*danger(elapsed/76);}
     void ready(bool protect=true){
         protectedLaunch=protect;
-        table={};page=Ready;held=false;charge=combo=chain=nudge=0;
+        table={};page=Ready;held=releaseA=false;charge=combo=chain=nudge=0;
     }
     void start(){
         points=earned=meter=launches=attempt=0;balls=3;
@@ -117,7 +145,9 @@ struct Game final:Scene {
         bool a=in.pressed(kA),b=in.pressed(kB),st=in.pressed(kStart);
         int lr=int(in.repeat(kRight))-int(in.repeat(kLeft));
         int ud=int(in.repeat(kDown))-int(in.repeat(kUp));
+        if(page==Story)return storyStep(c,a||in.pressed(kRight),st);
         if(page==Home){
+            if(in.pressed(kSelect)){opening={};page=Story;notice=0;return;}
             if(lr){
                 int i=(area+3+lr)%3;
                 if(save.open(i)){area=i;notice=0;}
@@ -169,6 +199,7 @@ struct Game final:Scene {
         if(page==Prize){if(a && !delay)ready(false);return;}
         if(page==Ready){
             if(b){write(c);page=Home;return;}
+            if(releaseA){releaseA=in.held(kA);return;}
             if(in.held(kA)){held=true;charge=std::min(48,charge+1);}
             else if(held){
                 table.v={(launches++%2?-1.f:1.f)*(1.1f+charge*.037f),-6.4f-charge*.046f};
