@@ -1,4 +1,4 @@
-// STAR LEAF ーほしめぐりの レイー   がめんの ながれ と 表示
+// HOVER DODGE 2 STAR LEAF ーほしめぐりの レイー   がめんの ながれ と 表示
 #include <array>
 #include <cstdio>
 #include <functional>
@@ -11,11 +11,12 @@
 #include "sound.h"
 #include "stage.h"
 #include "story.h"
+#include "voyage.h"
 
 namespace uri::ray {
 namespace {
 
-constexpr auto kTitle = "STAR LEAF";
+constexpr auto kTitle = "HOVER DODGE 2";
 constexpr const char* kWorldName[kWorlds] = {"アイギス", "ネレイス", "ユメユキ", "ヘファイス", "ノクス", "？？？"};
 constexpr const char* kWorldNote[kWorlds] = {"みどりの ほし", "うみの ほし", "ゆきの ほし", "ほのおの ほし", "よるの ほし", "こだまの ほし"};
 constexpr const char* kLeafName[5] = {"ひだまりのは", "しおさいのは", "こなゆきのは", "ほむらのは", "よあけのは"};
@@ -61,6 +62,7 @@ public:
             case Mode::Map: updateMap(c); break;
             case Mode::Menu: updateMenu(c); break;
             case Mode::Fly: updateFly(c); break;
+            case Mode::Trip: updateTrip(c); break;
             case Mode::Act: updateAct(c); break;
             case Mode::Credits: updateCredits(c); break;
         }
@@ -73,6 +75,7 @@ public:
             case Mode::Map: drawMap(s); break;
             case Mode::Menu: drawMenu(s); break;
             case Mode::Fly: drawFly(s); break;
+            case Mode::Trip: drawVoyage(s, trip_, t_); drawTripNote(s); break;
             case Mode::Act: drawAct(s); break;
             case Mode::Credits: drawCredits(s); break;
         }
@@ -80,7 +83,7 @@ public:
     }
 
 private:
-    enum class Mode { Title, Talk, Map, Menu, Fly, Act, Credits };
+    enum class Mode { Title, Talk, Map, Menu, Fly, Trip, Act, Credits };
     Mode mode_ = Mode::Title;
     Profile p_;
     bool saved_ = false;
@@ -123,7 +126,7 @@ private:
         const bool fresh = cursor_ == 1;
         go([this, &c, fresh] {
             sure_ = false;
-            if (fresh) { p_ = Profile{}; world_ = pick_ = 0; talk(c, kOpening, [this, &c] { p_.seen |= 1 << 18; save(c); openMap(c, 0); }); }
+            if (fresh) { p_ = Profile{}; world_ = pick_ = 0; talk(c, kOpening, [this, &c] { p_.seen |= 1 << 18; save(c); startTrip(c, -1, 0, false, [this, &c] { openMap(c, 0); }); }); }
             else openMap(c, -1);
         });
     }
@@ -135,12 +138,13 @@ private:
             const int x = wrap(i * 53 - t_ / 2, 280) - 20, y = wrap(i * 37 + t_ / 3, 230);
             leafIcon(s, x + static_cast<int>(std::sin(static_cast<float>(t_ + i * 30) * .04f) * 8), y, kLeafColor[i % 5]);
         }
-        const char* logo = kTitle;
-        const int lx = 12, ly = 26 + static_cast<int>(std::sin(static_cast<float>(t_) * .04f) * 2);
-        for (auto [ox, oy] : {std::pair{-2, 0}, {2, 0}, {0, -2}, {0, 2}, {2, 3}, {-1, 3}}) s.bigText(lx + ox, ly + oy, logo, kInk, kClear, 3);
-        s.bigText(lx, ly, logo, hex(0xFFE070), kClear, 3);
-        s.bigText(lx, ly, "STAR", kWhite, kClear, 3);
-        s.fillRect(40, 58, 160, 14, kInk); centered(s, 61, "ほしめぐりの レイ", kSky);
+        const int ly = 12 + static_cast<int>(std::sin(static_cast<float>(t_) * .04f) * 2);
+        const auto logo = [&](int x, int y, const char* text, Color col) {
+            for (auto [ox, oy] : {std::pair{-2, 0}, {2, 0}, {0, -2}, {0, 2}, {2, 3}, {-1, 3}}) s.bigText(x + ox, y + oy, text, kInk, kClear, 3);
+            s.bigText(x, y, text, col, kClear, 3);
+        };
+        logo(22, ly, "HOVER", kWhite); logo(50, ly + 28, "DODGE", kWhite); logo(190, ly + 14, "2", hex(0xFFE070));
+        s.fillRect(20, 72, 200, 14, kInk); centered(s, 75, "STAR LEAF ほしめぐりの レイ", kSky);
         stand(s, spr("rayBig"), 112, 250, false, 2);
         stand(s, spr("paulo", t_ / 16 % 2), 186, 160 + static_cast<int>(std::sin(static_cast<float>(t_) * .06f) * 5), true);
         panel(s, 46, 246, 148, 38);
@@ -173,6 +177,12 @@ private:
             const char* l = script_[line_++];
             if (l[0] == '@') talkWorld_ = l[1] - '0';
             if (l[0] == '!') { flash_ = 24; play(c, SDawn); }
+            if (l[0] == '^') {  // たびを はさんで つづきへ
+                const int from = talkWorld_, to = l[1] - '0';
+                words_.clear(); chars_ = 0;
+                go([this, &c, from, to] { talkWorld_ = to; guest_ = 'P'; startTrip(c, from, to, true, [this, &c] { mode_ = Mode::Talk; prepare(c); }); });
+                return;
+            }
         }
         if (line_ >= script_.size()) { finishTalk(); return; }
         const char* l = script_[line_];
@@ -185,7 +195,7 @@ private:
     int talkLength() const { int n = 0; for (const auto& w : words_) n += Screen::textWidth(w) / 8; return n; }
     void updateTalk(Console& c) {
         if (flash_ > 0) --flash_;
-        if (!talkEnd_) return;
+        if (!talkEnd_ || words_.empty()) return;
         auto& in = c.input();
         const int total = talkLength();
         if (chars_ < total) { chars_ += 1; if (chars_ % 4 == 0) c.audio().play({{0, {1, script_[line_][0] == 'R' ? 520.f : script_[line_][0] == 'U' ? 980.f : 720.f, 0, .02f, .10f, Wave::Pulse25}}}); }
@@ -196,8 +206,9 @@ private:
         }
     }
     void drawTalk(Screen& s) {
-        const bool space = talkWorld_ == 4 && script_ == kOpening;
-        background(s, talkWorld_, 0, static_cast<float>(t_) * (space ? .4f : 0.f) + 40, 0, t_, 0, 288);
+        const bool space = script_ == kOpening;
+        background(s, talkWorld_, 0, static_cast<float>(t_) * (space ? talkWorld_ ? .4f : 1.6f : 0.f) + 40, space && !talkWorld_ ? -1500.f : 0.f, t_, 0, 288);
+        if (space && !talkWorld_) for (int i = 0; i < 5; ++i) cloud(s, wrap(i * 83 - t_ * (1 + i % 2), 320) - 40, 150 + i * 23 % 60, kWhite, hex(0xC8E8F8));
         const int gy = 190;
         if (!space) {
             for (int x = 0; x < 15; ++x) for (int y = 0; y < 7; ++y) s.blit(tile(talkWorld_, '#', y ? 0 : 1, static_cast<int>(hash2(x, y) & 3)), x * 16, gy + y * 16);
@@ -217,6 +228,7 @@ private:
             }
         } else {
             stand(s, spr("ship", (t_ / 3) % 2), 116 + static_cast<int>(std::sin(static_cast<float>(t_) * .02f) * 14), 128 + static_cast<int>(std::sin(static_cast<float>(t_) * .05f) * 6));
+            if (guest_ == 'P') { const int y = 78 + static_cast<int>(std::sin(static_cast<float>(t_) * .05f) * 4); ring(s, 176, static_cast<float>(y - 14), 20 + static_cast<float>(t_ % 40) * .2f, hex(0x80F0FF)); stand(s, spr("pallas"), 176, y); }
         }
         if (line_ < script_.size()) {
             const char who = script_[line_][0];
@@ -249,7 +261,7 @@ private:
         if (world >= 0) { world_ = world; pick_ = 0; }
         else {  // いちばん さきの ほし・ステージへ
             world_ = 0;
-            for (int w = 0; w < kWorlds; ++w) if (p_.worldOpen(w)) world_ = w;
+            world_ = p_.at;  // レイが いる ほし
             pick_ = 0;
         }
         for (int k = 0; k < nodesIn(world_); ++k) if (p_.nodeOpen(world_, k)) pick_ = k;
@@ -257,7 +269,7 @@ private:
         c.audio().playMusic(&sound::map);
     }
     bool greet(Console& c) {
-        if (p_.seen >> world_ & 1) return false;
+        if (world_ != p_.at || p_.seen >> world_ & 1) return false;
         p_.seen |= 1 << world_;
         save(c);
         const int w = world_;
@@ -278,6 +290,7 @@ private:
         }
         if (in.pressed(kB | kStart)) { play(c, SSwitch); mode_ = Mode::Menu; tab_ = row_ = 0; return; }
         if (in.pressed(kSelect)) {
+            if (world_ != p_.at) { play(c, SNo); return; }
             const auto& list = kChat[world_];
             const Script& say = list[static_cast<size_t>(chat_++) % list.size()];
             const int w = world_, k = pick_;
@@ -285,33 +298,7 @@ private:
             go([this, &c, &say, w, k] { talk(c, say, [this, &c, w, k] { openMap(c, w); pick_ = k; }); });
             return;
         }
-        if (in.pressed(kA)) { play(c, SCheck); const int n = nodeOf(world_, pick_); go([this, &c, n] { launch(c, n); }); }
-    }
-    static void planet(Screen& s, int world, int cx, int cy, int r, int t) {
-        static constexpr Color pal[kWorlds][4] = {
-            {hex(0x3080E0), hex(0x58C868), hex(0x98E878), hex(0xF8F8FF)}, {hex(0x1870C8), hex(0x38B8E8), hex(0xF8E098), hex(0xFFFFFF)}, {hex(0x6888D0), hex(0xA8C8F8), hex(0xF0F8FF), hex(0xFFFFFF)},
-            {hex(0x502838), hex(0x984038), hex(0xFF7830), hex(0xFFD060)}, {hex(0x181038), hex(0x382870), hex(0x6850B8), hex(0xC8B8FF)}, {hex(0xA8AEC4), hex(0xC8CCDC), hex(0xE4E8F4), hex(0xFFFFFF)}};
-        ring(s, static_cast<float>(cx), static_cast<float>(cy), static_cast<float>(r + 3), mix(pal[world][2], hex(0x101030), 8), 2);
-        for (int y = -r; y <= r; ++y) for (int x = -r; x <= r; ++x) {
-            if (x * x + y * y > r * r) continue;
-            const float fx = static_cast<float>(x) / static_cast<float>(r), fy = static_cast<float>(y) / static_cast<float>(r), fz = std::sqrt(std::max(0.f, 1 - fx * fx - fy * fy));
-            const float u = std::atan2(fx, fz + .001f) + static_cast<float>(t) * .005f, v = std::asin(std::clamp(fy, -1.f, 1.f));
-            const float n = std::sin(u * 3 + std::sin(v * 4) * 1.4f) + std::sin(v * 5 + std::sin(u * 2 + 1) * 1.7f) * .8f + std::sin(u * 7 + v * 6) * .35f;
-            Color c = n > 1.25f ? pal[world][2] : n > .35f ? pal[world][1] : pal[world][0];
-            if (std::fabs(v) > 1.15f || (world != 3 && world != 4 && std::sin(u * 2 - v * 6 + static_cast<float>(t) * .008f) + std::sin(u * 5 + v * 3) * .6f > 1.25f)) c = pal[world][3];
-            const float lit = -fx * .5f - fy * .55f + fz * .65f;
-            if (lit < .12f) c = mix(c, hex(0x101030), 8); else if (lit < .38f) c = mix(c, hex(0x101030), 4); else if (lit > .93f) c = mix(c, kWhite, 5);
-            s.pset(cx + x, cy + y, c);
-        }
-    }
-    static void starfield(Screen& s, float cam, int t) {
-        s.gradientV(0, 0, kScreenW, kScreenH, hex(0x0C0C2C), hex(0x2C2468));
-        for (int i = 0; i < 110; ++i) {
-            const uint32_t h = hash2(i, 5);
-            const int layer = i % 3 + 1;
-            const int x = wrap(static_cast<int>(h % 250) - static_cast<int>(cam * static_cast<float>(layer) * .3f), 250) - 5, y = static_cast<int>((h >> 9) % 288);
-            s.pset(x, y, layer == 3 ? ((t / 14 + i) % 9 ? kWhite : kGold) : layer == 2 ? hex(0xA0A8E0) : hex(0x6068A8));
-        }
+        if (in.pressed(kA)) { play(c, SCheck); const int n = nodeOf(world_, pick_); if (p_.at != world_ && !(p_.seen >> world_ & 1)) { const int w = world_; travel(c, w, [this, &c, w] { openMap(c, w); }); } else travel(c, world_, [this, &c, n] { launch(c, n); }); }
     }
     static void medalDots(Screen& s, int x, int y, int bits) {
         for (int i = 0; i < 3; ++i) {
@@ -331,7 +318,7 @@ private:
         }
         const float a = static_cast<float>(t_) * .022f;  // まわる きたい
         const int sx = 120 + static_cast<int>(std::cos(a) * 74), sy = 92 + static_cast<int>(std::sin(a) * 20);
-        if (std::sin(a) > -.2f) s.blit(spr("ship", (t_ / 3) % 2), sx - 24, sy - 15, {.flipX = std::sin(a) > 0});
+        if (world_ == p_.at && std::sin(a) > -.2f) s.blit(spr("ship", (t_ / 3) % 2), sx - 24, sy - 15, {.flipX = std::sin(a) > 0});
         centered(s, 10, kWorldNote[world_], kSky);
         bigCentered(s, 22, world_ == 5 && !p_.isCleared(16) ? "？？？" : world_ == 5 ? "エコー" : kWorldName[world_], kWhite, kInk, 2);
         if (t_ / 20 % 2) {
@@ -352,7 +339,7 @@ private:
         s.text(hx + 44, 240, "HP" + num(p_.maxHp()), kWhite, kInk);
         s.blit(spr("items", 0), 104, 233); s.text(120, 240, num(p_.seeds), kWhite, kInk);
         s.blit(spr("items", 3), 172, 234); s.text(192, 240, num(p_.medalCount()), kWhite, kInk);
-        s.text(12, 258, "A しゅっぱつ     SELECT はなす", kSky, kInk);
+        s.text(12, 258, world_ == p_.at ? "A しゅっぱつ     SELECT はなす" : "A この ほしへ とぶ", world_ == p_.at ? kSky : kGold, kInk);
         s.text(12, 272, p_.sp ? "B メニュー (スキルが おぼえられる!)" : "B メニュー (スキル・おみせ)", p_.sp ? kGold : kSky, kInk);
     }
 
@@ -457,6 +444,36 @@ private:
     // ------------------------------------------------------------ そらの たび
     Flight fly_;
     int flyWorld_ = 0;
+    Voyage trip_;
+    std::function<void()> tripEnd_;
+    // from から りりくして to へ とうちゃくする (-1 なら その ぶんは なし)
+    void startTrip(Console& c, int from, int to, bool echo, std::function<void()> end) {
+        trip_ = Voyage{from, to, echo}; tripEnd_ = std::move(end); mode_ = Mode::Trip;
+        if (!echo) c.audio().playMusic(&sound::flight);
+    }
+    // ちずから ほかの ほしへ。はじめての ほしなら いんせきの なかを とぶ
+    void travel(Console& c, int to, std::function<void()> end) {
+        const int from = p_.at;
+        if (from == to) { go(std::move(end)); return; }
+        if (to == from + 1 && !(p_.seen >> to & 1)) { go([this, &c, from] { startTrip(c, from, -1, false, [this, &c, from] { startFlight(c, from); }); }); return; }
+        go([this, &c, from, to, end] { startTrip(c, from, to, false, [this, &c, to, end] { p_.at = to; save(c); end(); }); });
+    }
+    void updateTrip(Console& c) {
+        if (!tripEnd_) return;
+        trip_.step();
+        if (trip_.sound >= 0) play(c, trip_.sound);
+        if (trip_.done() || c.input().pressed(kStart) || (trip_.t > 20 && c.input().pressed(kA))) { auto f = std::move(tripEnd_); tripEnd_ = nullptr; go(std::move(f)); }
+    }
+    void drawTripNote(Screen& s) {
+        if (trip_.t > 20 && trip_.t < 110) s.text(176, 276, "A スキップ", kWhite, kInk);
+        const int l = trip_.landing();
+        if (l > Voyage::kOut) {
+            const int w = trip_.to;
+            s.blendRect(0, 44, kScreenW, 46, hex(0x101030), 9);
+            centered(s, 50, kWorldNote[w], kSky);
+            bigCentered(s, 64, w == 5 && p_.isCleared(16) ? "エコー" : kWorldName[w], kWhite, kInk, 2);
+        }
+    }
     void startFlight(Console& c, int from) {
         fly_ = {}; fly_.rng = static_cast<uint32_t>(from * 77 + 13); flyWorld_ = from; mode_ = Mode::Fly;
         c.audio().playMusic(&sound::flight);
@@ -475,7 +492,7 @@ private:
             p_.seeds += std::max(0, fly_.seeds - fly_.hits * 2);
             fly_.seeds = fly_.hits = 0;
             save(c);
-            go([this, &c, to] { openMap(c, to); });
+            go([this, &c, to] { startTrip(c, -1, to, false, [this, &c, to] { p_.at = to; save(c); openMap(c, to); }); });
         }
     }
     void drawFly(Screen& s) {
@@ -541,7 +558,7 @@ private:
             save(c);
             go([this, &c, w] {
                 stage_.reset(); world_ = w;
-                talk(c, kAfter[w], [this, &c, w] { if (w < 5) startFlight(c, w); else { p_.ended = 1; save(c); startCredits(c); } });
+                talk(c, kAfter[w], [this, &c, w] { if (w < 5) startTrip(c, w, -1, false, [this, &c, w] { startFlight(c, w); }); else { p_.at = 0; p_.ended = 1; save(c); startCredits(c); } });
             });
             return;
         }
@@ -891,7 +908,7 @@ private:
 
 class Cart final : public Cartridge {
     std::string_view title() const override { return kTitle; }
-    std::string_view description() const override { return "ほしめぐりの レイ\nアクションRPG  A:きどう"; }
+    std::string_view description() const override { return "STAR LEAF ほしめぐりの レイ\nアクションRPG  A:きどう"; }
     const Sprite& label() const override {
         static const Sprite art = [] {
             Sprite img{26, 13, std::vector<Color>(26 * 13)};

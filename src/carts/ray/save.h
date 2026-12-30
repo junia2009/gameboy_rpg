@@ -55,6 +55,7 @@ struct Profile {
     int beaten = 0;      // たおした てき
     int frames = 0;      // あそんだ じかん
     int ended = 0;
+    int at = 0;          // レイが いる ほし
 
     int maxHp() const { return 20 + (level - 1) * 4 + skill[HpUp] * 8; }
     int atk() const { return 5 + (level - 1) * 8 / 5 + (gear == 3 ? 4 : 0); }
@@ -86,6 +87,7 @@ struct Profile {
           << leaves << ' ' << leaf << ' ' << cleared << ' ' << seen << ' ' << kos << ' ' << beaten << ' ' << frames << ' ' << ended;
         for (int v : skill) o << ' ' << v;
         for (int v : medals) o << ' ' << v;
+        o << ' ' << at;
         return o.str();
     }
     bool decode(const std::string& text) {
@@ -97,6 +99,8 @@ struct Profile {
         for (int& v : p.skill) in >> v;
         for (int& v : p.medals) in >> v;
         if (!in) return false;
+        if (!(in >> p.at) || p.at < 0 || p.at >= kWorlds || !p.worldOpen(p.at))  // まえの セーブには ない: いちばん さきの ほしに いる
+            for (int w = 0; w < kWorlds; ++w) if (p.worldOpen(w)) p.at = w;
         p.level = std::clamp(p.level, 1, kMaxLevel);
         p.xp = std::max(0, p.xp); p.sp = std::max(0, p.sp);
         p.seeds = std::clamp(p.seeds, 0, 99999);

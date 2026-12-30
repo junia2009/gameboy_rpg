@@ -329,4 +329,32 @@ inline void drawTiles(Screen& s, const Stage& g, int cx, int cy, int t) {
     }
 }
 
+// うちゅうから みた ほし・ほしぞら
+inline void planet(Screen& s, int world, int cx, int cy, int r, int t) {
+    static constexpr Color pal[kWorlds][4] = {
+        {hex(0x3080E0), hex(0x58C868), hex(0x98E878), hex(0xF8F8FF)}, {hex(0x1870C8), hex(0x38B8E8), hex(0xF8E098), hex(0xFFFFFF)}, {hex(0x6888D0), hex(0xA8C8F8), hex(0xF0F8FF), hex(0xFFFFFF)},
+        {hex(0x502838), hex(0x984038), hex(0xFF7830), hex(0xFFD060)}, {hex(0x181038), hex(0x382870), hex(0x6850B8), hex(0xC8B8FF)}, {hex(0xA8AEC4), hex(0xC8CCDC), hex(0xE4E8F4), hex(0xFFFFFF)}};
+    ring(s, static_cast<float>(cx), static_cast<float>(cy), static_cast<float>(r + 3), mix(pal[world][2], hex(0x101030), 8), 2);
+    for (int y = -r; y <= r; ++y) for (int x = -r; x <= r; ++x) {
+        if (x * x + y * y > r * r) continue;
+        const float fx = static_cast<float>(x) / static_cast<float>(r), fy = static_cast<float>(y) / static_cast<float>(r), fz = std::sqrt(std::max(0.f, 1 - fx * fx - fy * fy));
+        const float u = std::atan2(fx, fz + .001f) + static_cast<float>(t) * .005f, v = std::asin(std::clamp(fy, -1.f, 1.f));
+        const float n = std::sin(u * 3 + std::sin(v * 4) * 1.4f) + std::sin(v * 5 + std::sin(u * 2 + 1) * 1.7f) * .8f + std::sin(u * 7 + v * 6) * .35f;
+        Color c = n > 1.25f ? pal[world][2] : n > .35f ? pal[world][1] : pal[world][0];
+        if (std::fabs(v) > 1.15f || (world != 3 && world != 4 && std::sin(u * 2 - v * 6 + static_cast<float>(t) * .008f) + std::sin(u * 5 + v * 3) * .6f > 1.25f)) c = pal[world][3];
+        const float lit = -fx * .5f - fy * .55f + fz * .65f;
+        if (lit < .12f) c = mix(c, hex(0x101030), 8); else if (lit < .38f) c = mix(c, hex(0x101030), 4); else if (lit > .93f) c = mix(c, kWhite, 5);
+        s.pset(cx + x, cy + y, c);
+    }
+}
+inline void starfield(Screen& s, float cam, int t) {
+    s.gradientV(0, 0, kScreenW, kScreenH, hex(0x0C0C2C), hex(0x2C2468));
+    for (int i = 0; i < 110; ++i) {
+        const uint32_t h = hash2(i, 5);
+        const int layer = i % 3 + 1;
+        const int x = wrap(static_cast<int>(h % 250) - static_cast<int>(cam * static_cast<float>(layer) * .3f), 250) - 5, y = static_cast<int>((h >> 9) % 288);
+        s.pset(x, y, layer == 3 ? ((t / 14 + i) % 9 ? kWhite : hex(0xFFD860)) : layer == 2 ? hex(0xA0A8E0) : hex(0x6068A8));
+    }
+}
+
 }  // namespace uri::ray

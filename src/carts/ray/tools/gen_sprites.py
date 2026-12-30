@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""STAR LEAF の ドット絵を 3D モデル (HOVER DODGE の models/*.glb) から つくる。
+"""HOVER DODGE 2 の ドット絵を 3D モデル (HOVER DODGE の models/*.glb) から つくる。
 
     git clone https://github.com/junia2009/hover-dodge /どこか
     python3 src/carts/ray/tools/gen_sprites.py /どこか/models [みほん.png]
@@ -106,6 +106,7 @@ for n in ('mimosa', 'sol', 'hades', 'lethebird', 'nyxbird'): sheet.append((n, bi
 sheet.append(('paulo', [craft('paulo', 20, 20, R('x', 6) @ R('y', 40), pose={'armL': R('z', a), 'armR': R('z', -a)}, bias={'paulo_eye': 1.6, 'eye_highlight': 1.4, 'paulo_rec': 1.5}) for a in (0, 25)]))
 sheet.append(('pallas', [craft('pallas', 28, 28, R('x', 6) @ R('y', 20))]))
 sheet.append(('ship', [craft('ship', 48, 30, R('x', 12) @ R('y', 18) @ side, hide=h) for h in ((), ('flame',))]))
+sheet.append(('shipBig', [craft('ship', 104, 60, R('x', 12) @ R('y', 18) @ side, hide=h) for h in (('flame',),)]))  # りりく・とうちゃく
 
 tilt3 = R('x', 16) @ R('y', -22) @ side
 sheet.append(('styx', [craft('styx', 92, 58, tilt3)]))
