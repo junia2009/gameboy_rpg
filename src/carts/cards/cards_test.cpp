@@ -196,6 +196,37 @@ void run(test::Context& ctx) {
     check(reloaded.known==7,"lesson flags survive reboot");
     reloaded.book(Poker,examples[6].cards,5,"",0);
     check(reloaded.rolePage()==10 && reloaded.pages()==13,"full house shortcut");
+    Screen actual,expected;
+    auto sameCards=[&](int y) {
+        for(int row=y;row<y+56;row++) for(int x=17;x<224;x++)
+            if(actual.get(x,row)!=expected.get(x,row)) return false;
+        return true;
+    };
+    Hand live={1,39,20,3,22};
+    reloaded.book(Poker,live,5,"",0);
+    reloaded.index=reloaded.rolePage();
+    reloaded.draw(actual);
+    felt(expected,0);
+    fan(expected,live,5,72);
+    check(sameCards(72),"role shortcut shows the actual cards");
+    ++reloaded.index;
+    reloaded.draw(actual);
+    felt(expected,0);
+    fan(expected,examples[1].cards,5,72);
+    check(sameCards(72),"other roles still use examples");
+    reloaded.invite(High);
+    reloaded.practice();
+    for(int step:{0,1}) for(bool wrong:{false,true}) {
+        reloaded.step=step;
+        reloaded.wrong=wrong;
+        reloaded.draw(actual);
+        felt(expected,0);
+        card(expected,154,71,wrong?(step?31:24):-1);
+        bool matches=true;
+        for(int y=71;y<127;y++) for(int x=154;x<193;x++)
+            matches &= actual.get(x,y)==expected.get(x,y);
+        check(matches,"high-low reveals the answer only after a mistake");
+    }
     reloaded.invite(Black);
     reloaded.known=0;
     ctx.console.input().latch(0);
