@@ -5,6 +5,7 @@
 #include "solver.h"
 #include "sound.h"
 #include "story.h"
+#include "wrap.h"
 
 namespace {
 using namespace uri;
@@ -41,6 +42,25 @@ void music(Context& ctx) {
             if (lo < low || hi > high) ctx.fail(std::string("song ") + name + " track " + std::to_string(i) + " range " + std::to_string(lo) + ".." + std::to_string(hi));
         }
     }
+}
+
+// ぜんぶの セリフが わくに おさまるか
+void texts(Context& ctx) {
+    const auto fit = [&](std::string_view text, Frame f) {
+        const auto lines = wrapText(text, f.cols);
+        bool ok = static_cast<int>(lines.size()) <= f.lines;
+        for (const auto& l : lines) ok = ok && Screen::textWidth(l) <= f.cols * 8;
+        if (!ok) ctx.fail("text overflow (" + std::to_string(lines.size()) + " lines): " + std::string(text));
+    };
+    const auto script = [&](const Script& s) { for (const char* l : s) if (l[1] == ':') fit(l + 2, l[0] == '-' ? kNarrFrame : kTalkFrame); };
+    script(kOpening);
+    for (int w = 0; w < kWorlds; ++w) { script(kArrive[w]); script(kBefore[w]); script(kAfter[w]); for (const auto& s : kChat[w]) script(s); }
+    for (const auto& list : kFlightTalk) for (const char* l : list) fit(l + 2, kFlightFrame);
+    for (int n = 0; n < kNodes; ++n) for (const char* l : levelAt(n).radio) fit(l, kRadioFrame);
+    for (const auto& k : kSkillInfo) fit(k.desc, kDescFrame);
+    for (const auto& k : kGearInfo) fit(k.desc, kDescFrame);
+    for (int g = 0; g < kGuns; ++g) fit(kGunInfo[g].desc, kGunFrame);
+    for (const char* l : kCredits) if (Screen::textWidth(l) > 232) ctx.fail(std::string("credit too wide: ") + l);
 }
 
 // セーブの うしろから n こ けずる (まえの バージョンの セーブを つくる)
@@ -240,7 +260,7 @@ void flow(Context& ctx) {
         }
         if (!won) { ctx.fail("boss flow: node " + std::to_string(node)); continue; }
         ctx.play({{0, 0, 90, nullptr}});
-        for (int i = 0; i < 3; ++i) ctx.play({{kA, 2, 6, nullptr}, {kA, 2, 40, nullptr}});
+        for (int i = 0; i < 3; ++i) ctx.play({{kA, 2, 6, nullptr}, {kA, 2, 120, ("after" + n + "_" + std::to_string(i)).c_str()}});
         ctx.shot(("after" + n).c_str());
         ctx.play({{kStart, 2, 60, nullptr}});
         if (w < 5) {
@@ -273,7 +293,7 @@ void flow(Context& ctx) {
     }
 }
 
-void run(Context& ctx) { saving(ctx); guns(ctx); music(ctx); reachable(ctx); screens(ctx); }
+void run(Context& ctx) { texts(ctx); saving(ctx); guns(ctx); music(ctx); reachable(ctx); screens(ctx); }
 void runGuns(Context& ctx) { gunShots(ctx); }
 void runCampaign(Context& ctx) { oldSave(ctx); campaign(ctx, false); campaign(ctx, true); flow(ctx); }
 }  // namespace

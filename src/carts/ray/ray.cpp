@@ -12,6 +12,7 @@
 #include "stage.h"
 #include "story.h"
 #include "voyage.h"
+#include "wrap.h"
 
 namespace uri::ray {
 namespace {
@@ -23,21 +24,6 @@ const Color kGunColor[kGuns] = {hex(0x8888A8), hex(0xFFD65A), hex(0x96F0F0), hex
 constexpr const char* kLeafName[5] = {"ひだまりのは", "しおさいのは", "こなゆきのは", "ほむらのは", "よあけのは"};
 const Color kGold = hex(0xFFD860), kSky = hex(0x90D8FF), kPanel = hex(0x20204C), kPink = hex(0xFF90A8), kGray = hex(0x8888A8);
 
-std::vector<std::string> wrapText(std::string_view text, int cols) {
-    std::vector<std::string> out{""};
-    size_t i = 0;
-    while (i < text.size()) {
-        size_t e = text.find(' ', i);
-        if (e == std::string_view::npos) e = text.size();
-        const std::string word(text.substr(i, e - i));
-        std::string& line = out.back();
-        const int w = Screen::textWidth(word) / 8, have = Screen::textWidth(line) / 8;
-        if (have && have + 1 + w > cols) out.push_back(word);
-        else line += (have ? " " : "") + word;
-        i = e + 1;
-    }
-    return out;
-}
 std::string num(int v) { return std::to_string(v); }
 
 class Game final : public Scene {
@@ -189,7 +175,7 @@ private:
         const char* l = script_[line_];
         const char who = l[0];
         if (who != '-' && who != 'R' && who != 'U') guest_ = who;
-        words_ = wrapText(l + 2, who == '-' ? 26 : 22);
+        words_ = wrapText(l + 2, (who == '-' ? kNarrFrame : kTalkFrame).cols);
         chars_ = 0;
     }
     void finishTalk() { auto f = std::move(talkEnd_); talkEnd_ = nullptr; if (f) go(std::move(f)); }
@@ -466,14 +452,14 @@ private:
                 for (int k = 0; k < 5; ++k) s.fillRect(142 + k * 16, 206 + i * 11, 14, 5, k < stats[i].second ? kGunColor[gun] : hex(0x303064));
             }
             int y = 242;
-            for (const auto& l : wrapText(noteT_ > 0 ? note_ : std::string(desc), 26)) { s.text(14, y, l, noteT_ > 0 ? kGold : kWhite, kInk); y += 14; }
+            for (const auto& l : wrapText(noteT_ > 0 ? note_ : std::string(desc), kGunFrame.cols)) { s.text(14, y, l, noteT_ > 0 ? kGold : kWhite, kInk); y += 14; }
             s.text(8, 276, p_.guns >> gun & 1 ? "←→ ページ  A もつ  B もどる" : "←→ ページ  A かう  B もどる", kSky, kInk);
             return;
         }
         panel(s, 4, 212, 232, 58, hex(0xFFA848));
         s.blit(spr("paulo", t_ / 16 % 2), 10, 230 + static_cast<int>(std::sin(static_cast<float>(t_) * .08f) * 2));
         int y = 222;
-        for (const auto& l : wrapText(noteT_ > 0 ? note_ : std::string(desc), 24)) { s.text(36, y, l, noteT_ > 0 ? kGold : kWhite, kInk); y += 14; }
+        for (const auto& l : wrapText(noteT_ > 0 ? note_ : std::string(desc), kDescFrame.cols)) { s.text(36, y, l, noteT_ > 0 ? kGold : kWhite, kInk); y += 14; }
         s.text(8, 276, "←→ ページ  A けってい  B もどる", kSky, kInk);
     }
 
@@ -552,7 +538,7 @@ private:
             const char who = lines[i][0];
             if (who == 'U') s.blit(spr("paulo", t_ / 10 % 2), 4, 262); else s.text(5, 268, "レイ", kSky);
             int y = 262;
-            for (const auto& l : wrapText(lines[i] + 2, 25)) { s.text(40, y, l, kWhite, kInk); y += 12; }
+            for (const auto& l : wrapText(lines[i] + 2, kFlightFrame.cols)) { s.text(40, y, l, kWhite, kInk); y += 12; }
         }
         s.blit(spr("items", 0), 4, 2); s.text(22, 8, num(std::max(0, fly_.seeds - fly_.hits * 2)), kWhite, kInk);
         s.fillRect(80, 10, 120, 3, hex(0x303064)); s.fillRect(80, 10, std::min(120, fly_.t * 120 / Flight::kLength), 3, kGold);
@@ -883,7 +869,7 @@ private:
         if (g.radioT > 0 && !g.boss.on && !result_) {
             const auto& list = levelAt(g.node).radio;
             if (g.radio >= 0 && g.radio < static_cast<int>(list.size())) {
-                const auto lines = wrapText(list[static_cast<size_t>(g.radio)], 25);
+                const auto lines = wrapText(list[static_cast<size_t>(g.radio)], kRadioFrame.cols);
                 const int hh = 10 + static_cast<int>(lines.size()) * 11, off = std::max(0, g.radioT - 262) * 6;
                 s.blendRect(3, 3 - off, 234, hh, hex(0x181840), 12); s.rect(3, 3 - off, 234, hh, hex(0xFFA848));
                 s.blit(spr("paulo", g.time / 8 % 2), 6, 4 - off);
