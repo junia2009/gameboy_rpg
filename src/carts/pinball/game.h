@@ -1,0 +1,208 @@
+#pragma once
+#include "island.h"
+#include "../../core/console.h"
+
+namespace uri::pin {
+constexpr auto title="うりぼうピンボール";
+enum Page {Home,Build,Book,Ready,Live,Pause,Intro,Trial,Prize,Over,Help};
+struct Game final:Scene {
+    Save save;
+    Table table;
+    Page page=Home,back=Home;
+    int t=0,area=0,menu=0,choice=0,balls=3,points=0,charge=0,guard=0,nudge=0;
+    int meter=0,target=0,kind=0,progress=0,timer=0,elapsed=0,limit=0,notice=0;
+    int chain=0,combo=0,earned=0,launches=0,player=120,delay=0,attempt=0;
+    bool protectedLaunch=true,held=false,rescue=false,won=false,newFriend=false,unlocked=false;
+    string note;
+    void enter(Console& c) override {save.read(c.loadData(key));}
+    void write(Console& c){save.best=std::max(points,save.best);c.saveData(key,save.pack());}
+    void say(string a){note=a;notice=95;}
+    void gain(int n){save.stars=std::min(99999,save.stars+n);earned+=n;}
+    void score(int n){points=std::min(9999999,points+n*(5+save.skill(1))/5);}
+    int goal() const {return attempt?10:5;}
+    int required() const {return kind==3?5:kind==5?6:kind==6?8:3;}
+    static int challenge(int id){
+        constexpr int games[]={0,1,2,4,5,6,2,0,5};
+        return games[id];
+    }
+    int sequence(int n) const {return (attempt*7+target+area+n*(1+attempt%2))%3;}
+    int danger(int wave) const {return (wave*2+attempt+area+wave/3)%3;}
+    int drift() const {return 48+72*danger(elapsed/76);}
+    void ready(bool protect=true){
+        protectedLaunch=protect;
+        table={};page=Ready;held=false;charge=combo=chain=nudge=0;
+    }
+    void start(){
+        points=earned=meter=launches=attempt=0;balls=3;
+        rescue=save.site(area)&1;ready();
+    }
+    void mission(){
+        int base=area*3;
+        int next=0;
+        for(int i=1;i<3;i++)if(save.level[base+i]<save.level[base+next])next=i;
+        target=base+next;
+        kind=challenge(target);
+        if(save.level[target] && (!(save.cleared&(1<<area)) || attempt%4==3))kind=3;
+        page=Intro;meter=0;delay=12;attempt++;
+    }
+    void beginTrial(){
+        page=Trial;player=120;progress=elapsed=delay=0;
+        timer=limit=60*((kind==3?16:12)+save.skill(2)+((save.site(area)&4)?3:0));
+    }
+    void finish(Console& c,bool ok){
+        page=Prize;won=ok;delay=22;newFriend=unlocked=false;
+        if(ok){
+            gain(kind==3?8:4);score(kind==3?5000:1500);
+            if(kind==3){
+                unlocked=!(save.cleared&(1<<area));
+                save.cleared|=1<<area;
+            }else{
+                int& level=save.level[target];newFriend=!level;
+                level=std::min(3,level+1);
+                if(save.pal<0)save.pal=target;
+            }
+        }else gain(1);
+        write(c);c.audio().play(ok?sfx::loadDone():sfx::cancel());
+    }
+    int cursor() const {return 28+std::abs((elapsed*(3+area))%368-184);}
+    int spot() const {return 70+(progress*47+area*17)%100;}
+    int fallingX() const {return 35+((elapsed/82)*67+area*41)%170;}
+    int fallingY() const {return 54+elapsed%82*2;}
+    int hole() const {return (elapsed/65*2+area)%3;}
+    int bossX() const {return 120+int(75*std::sin(elapsed*(.032f+area*.009f)));}
+    void trial(Console& c) {
+        auto& in=c.input();
+        bool a=in.pressed(kA);
+        int dir=int(in.held(kRight))-int(in.held(kLeft));
+        bool hit=false;
+        if(kind==0){
+            if(a && !delay){hit=std::abs(cursor()-spot())<=23;delay=13;}
+        }else if(kind==1){
+            player=std::clamp(player+dir*4,22,218);
+            hit=elapsed%82==71 && std::abs(player-fallingX())<=23;
+        }else if(kind==2){
+            int k=in.pressed(kLeft)?0:in.pressed(kRight)?2:a?1:-1;
+            if(k>=0 && !delay){hit=k==hole();delay=hit?65-elapsed%65:16;}
+        }else if(kind==4){
+            int button=in.pressed(kLeft)?0:in.pressed(kRight)?2:a?1:-1;
+            if(elapsed>=144 && button>=0){
+                hit=button==sequence(progress);
+                if(!hit){progress=0;elapsed=-1;c.audio().play(sfx::buzz());}
+            }
+        }else if(kind==5){
+            if(a && !delay){
+                hit=std::abs(elapsed%60-46)<=10;
+                delay=hit?60-elapsed%60:14;
+                if(!hit)c.audio().play(sfx::buzz());
+            }
+        }else if(kind==6){
+            if(in.pressed(kLeft))player=std::max(48,player-72);
+            if(in.pressed(kRight))player=std::min(192,player+72);
+            if(elapsed%76==65){
+                hit=player!=drift();
+                if(!hit)c.audio().play(sfx::buzz());
+            }
+        }else{
+            player=std::clamp(player+dir*3,18,222);
+            if(a && !delay){hit=std::abs(player-bossX())<=25;delay=19;}
+        }
+        if(hit){++progress;c.audio().play(sfx::confirm());}
+        if(progress>=required())return finish(c,true);
+        ++elapsed;if(--timer<=0)finish(c,false);
+    }
+    void update(Console& c) override {
+        auto& in=c.input();t=(t+1)%36000;
+        if(notice)--notice;
+        if(delay)--delay;
+        bool a=in.pressed(kA),b=in.pressed(kB),st=in.pressed(kStart);
+        int lr=int(in.repeat(kRight))-int(in.repeat(kLeft));
+        int ud=int(in.repeat(kDown))-int(in.repeat(kUp));
+        if(page==Home){
+            if(lr){
+                int i=(area+3+lr)%3;
+                if(save.open(i)){area=i;notice=0;}
+                else say("3にん あつめて ボスに かとう");
+            }
+            if(ud){menu=(menu+ud+4)%4;c.audio().play(sfx::cursor());notice=0;}
+            if(b){
+                int index=0;
+                for(auto& cart:c.cartridges()){if(cart->title()==title)break;++index;}
+                c.goToMenu(index);return;
+            }
+            if(a||st){
+                notice=0;choice=0;c.audio().play(sfx::confirm());
+                if(menu==0)start();
+                else page=menu==1?Build:menu==2?Book:Help;
+            }
+            return;
+        }
+        if(page==Build || page==Book || page==Help){
+            if(b || st){page=Home;notice=0;return;}
+            if(page==Help){if(a)page=Home;return;}
+            int n=page==Build?3:9;
+            int move=lr?lr:ud;
+            if(move){choice=(choice+move+n)%n;notice=0;c.audio().play(sfx::cursor());}
+            if(a){
+                if(page==Build){
+                    if(save.build(area,choice)){write(c);say("かんせい！");c.audio().play(sfx::loadDone());}
+                    else say(save.site(area)&(1<<choice)?"もう たっているよ":"ほしの みが たりないよ");
+                }else if(save.level[choice]){save.pal=choice;write(c);say("あいぼうに なった！");}
+            }
+            return;
+        }
+        if(page==Pause){
+            if(b){write(c);page=Home;notice=0;}
+            else if(a||st){page=back;held=false;charge=0;}
+            return;
+        }
+        if(page==Over){
+            if(b || a){page=Home;notice=0;if(a)menu=1;}
+            return;
+        }
+        if(st){back=page;page=Pause;return;}
+        if(page==Intro){
+            if(!delay && a)beginTrial();
+            else if(!delay && b)ready(false);
+            return;
+        }
+        if(page==Trial){trial(c);return;}
+        if(page==Prize){if(a && !delay)ready(false);return;}
+        if(page==Ready){
+            if(b){write(c);page=Home;return;}
+            if(in.held(kA)){held=true;charge=std::min(48,charge+1);}
+            else if(held){
+                table.v={(launches++%2?-1.f:1.f)*(1.1f+charge*.037f),-6.4f-charge*.046f};
+                page=Live;guard=protectedLaunch?240+save.skill(0)*120:0;c.audio().play(sfx::confirm());
+            }
+            return;
+        }
+        if(guard)--guard;
+        if(nudge)--nudge;
+        if(chain && !--chain)combo=0;
+        if(in.pressed(kUp) && !nudge){
+            table.v.y-=2.8f;table.v.x+=table.ball.x<120?1.4f:-1.4f;nudge=100;
+        }
+        bool l=in.held(kLeft|kL|kB),r=in.held(kRight|kR|kA);
+        table.tick(area,l,r);
+        if(table.sound)c.audio().play(sfx::step());
+        if(table.hits){
+            for(int i=0;i<4;i++)if(table.hits&(1<<i)){
+                chain=110;combo=std::min(combo+1,8);
+                score(100*combo);gain((save.site(area)&2)?2:1);meter++;
+            }
+            c.audio().play(sfx::cursor());write(c);
+            if(meter>=goal())mission();
+        }
+        if(table.ball.y>264){
+            bool safe=guard || rescue;
+            if(!guard && rescue)rescue=false;
+            if(!safe)--balls;
+            if(!balls){page=Over;write(c);c.audio().play(sfx::cancel());return;}
+            ready(!safe);
+            if(safe)say(guard?"セーブ！ もういちど":"とうだいが たすけた！");
+            else say("のこり "+to_string(balls)+" きゅう");
+        }
+    }
+    void draw(Console&,Screen&) override;
+};
+}
