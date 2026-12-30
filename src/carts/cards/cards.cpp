@@ -663,8 +663,8 @@ struct Club final:Scene {
             else if(headStart && !over()) center(s,122,"おうえん +"+to_string(headStart)+" PT",mint);
 
         }
-        s.roundRect(12,221,216,53,ink,jade);
-        switch(page) {
+        if(!pause) s.roundRect(12,221,216,53,ink,jade);
+        if(!pause) switch(page) {
         case Hit:
             center(s,231,split.phase?(split.phase==1?"1つめの て":"2つめの て"):
                 n>2?"21 に ちかづけよう":canSplit()?"↑ ダブル    ↓ スプリット":"↑ ダブル",mint);
@@ -701,9 +701,8 @@ struct Club final:Scene {
         }
         if(pause) {
             s.blendRect(0,0,240,288,ink,10);
-            center(s,242,"SELECT  ルールを みる",gold);
             if(story) {
-                s.roundRect(6,50,228,182,ink,gold);
+                s.roundRect(6,50,228,204,ink,gold);
                 center(s,62,"PAUSE",gold,2);
                 int y=93;
                 for(int g=0;g<Count;g++) if(voyage.bag&(1<<g)) {
@@ -711,15 +710,17 @@ struct Club final:Scene {
                     center(s,y,effects[g],off?film::sea:paper);y+=20;
                 }
                 if(rivalBell) center(s,188,"あいて：おうごんの ベル",pink);
-                center(s,206,"A つづける   B タイトル",mint);
+                center(s,209,"A つづける   B タイトル",mint);
+                center(s,230,"SELECT  ルールを みる",gold);
                 return;
             }
-            s.roundRect(10,73,220,132,ink,gold);
+            s.roundRect(10,73,220,145,ink,gold);
             if(safety) center(s,84,"3れんぞく しってんを 1かい ガード",mint);
-            if(headStart) center(s,182,"れんぱい おうえん +"+to_string(headStart)+" PT",mint);
-            center(s,116,"PAUSE",gold,2);
-            if(purse.held) center(s,139,"やめると -"+to_string(purse.held)+" C",pink);
-            center(s,157,"A つづける   B ロビー");
+            if(headStart) center(s,193,"れんぱい おうえん +"+to_string(headStart)+" PT",mint);
+            center(s,105,"PAUSE",gold,2);
+            if(purse.held) center(s,131,"やめると -"+to_string(purse.held)+" C",pink);
+            center(s,151,"A つづける   B ロビー");
+            center(s,169,"SELECT  ルールを みる",gold);
         }
     }
 };
