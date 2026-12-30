@@ -86,7 +86,7 @@ void testIsland(test::Context& ctx){
             Table wave;wave.layout=variant;wave.ball={side?210.f:30.f,122};wave.v={0,-3};
             wave.tick(0,false,false);
             check(wave.ride==1,"wave ramp entry");
-            for(int k=0;k<54;k++)wave.tick(0,false,false);
+            for(int k=0;k<splitFrame+27;k++)wave.tick(0,false,false);
             check(wave.bonus && !wave.ride && std::abs(wave.ball.x-(side?30:210))<1,
                   "wave crosses to opposite lane");
             wave.tick(0,false,false);
@@ -164,7 +164,7 @@ void testIsland(test::Context& ctx){
     check(!reload.protectedLaunch && reload.balls==2,"early save cannot loop");
     Game port;
     port.start();port.page=Live;port.meter=port.goal()-2;
-    port.table.ride=54;port.update(c);
+    port.table.ride=splitFrame+27;port.update(c);
     check(port.table.harbor && port.page==Live && port.meter==port.goal(),"wave opens harbor without forcing cutaway");
     port.ready();
     check(port.table.harbor,"open harbor survives relaunch");
@@ -173,6 +173,47 @@ void testIsland(test::Context& ctx){
     check(port.page==Intro && !port.meter && port.target==0,"dock starts rescue");
     port.ready();
     check(!port.table.harbor,"dock closes after encounter");
+    for(int side=0;side<2;side++){
+        Table route;
+        route.side=side;route.ride=1;
+        for(int k=0;k<splitFrame;k++)route.tick(0,k==40,false);
+        check(route.bonus && route.bridge==1 && !route.ride,"late input diverts wave to bridge");
+        for(int k=0;k<42;k++)route.tick(0,false,false);
+        check(route.mouth && route.side!=side,"bridge crosses to opposite whale");
+        for(int k=0;k<36;k++)route.tick(0,false,false);
+        route.tick(0,false,true);
+        check(route.aim==1 && route.spout,"fire toward highlighted target");
+        for(int k=0;k<24;k++)route.tick(0,false,false);
+        check(route.hits==32 && route.lights==2,"shot lights selected target");
+        Table wind;
+        wind.ball={side?201.f:39.f,-149};
+        wind.tick(0,false,false);
+        check(wind.spin[side] && wind.pearlsOn==1,"windmill lights one lamp");
+        wind.tick(0,false,false);
+        check(wind.pearlsOn==1,"windmill cannot repeat on contact");
+    }
+    Table idle;
+    idle.swallow(1);
+    for(int k=0;k<144;k++)idle.tick(0,false,false);
+    check(idle.spout && !idle.mouth,"whale releases automatically");
+    Table shells;
+    for(auto p:pearls){shells.ball=p;shells.v={};shells.tick(0,false,false);}
+    check(shells.crab && !shells.pearlsOn,"shell collection arms rescue");
+    shells.ball={120,255};shells.v={0,3};shells.tick(0,false,false);
+    check(shells.caughtBall && !shells.crab && shells.v.y<0,"crab returns live ball once");
+    Game chest;
+    chest.start();chest.page=Live;
+    chest.table.lights=5;chest.table.spout=24;chest.table.aim=1;
+    chest.update(c);
+    check(chest.table.treasure && chest.points==3100,"third light unlocks treasure");
+    chest.table.ball={120,-73};chest.table.v={0,-3};chest.update(c);
+    check(chest.table.slide && chest.table.crab && chest.points==8100,"treasure opens slide");
+    for(int k=0;k<110 && chest.table.slide;k++)chest.update(c);
+    check(!chest.table.slide && chest.table.ball.y==165 && chest.points==8100,"slide returns to lower lane once");
+    chest.ready();
+    check(chest.table.crab,"rescue persists on relaunch");
+    chest.start();
+    check(!chest.table.crab,"new game resets rescue");
     Table peg;
     peg.ball=peg.fieldData(0).posts[0]+V{0,10};peg.v={0,-3};
     peg.tick(0,false,false);
