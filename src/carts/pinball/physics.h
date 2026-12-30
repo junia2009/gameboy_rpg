@@ -46,6 +46,17 @@ struct Table {
         v=v+n*(boost-(1+bounce)*speed);
         return true;
     }
+    void sling(Edge e) {
+        // The switch runs along the upper, playfield-facing side, not the round caps.
+        V axis=e.b-e.a, offset=ball-e.a;
+        float along=offset.dot(axis);
+        V inward=axis.x>0 ? V{axis.y,-axis.x} : V{-axis.y,axis.x};
+        if(along>0 && along<axis.dot(axis) && offset.dot(inward)>0){
+            if(contact(e,8,.81f,{},1.3f)) sound=2;
+        } else {
+            contact(e,8,.32f);
+        }
+    }
     void tick(int island,bool left,bool right) {
         hits=sound=0;
         for(int& f:flash) if(f) --f;
@@ -59,10 +70,8 @@ struct Table {
                 Edge now=bat(i,lift[i]);
                 if(contact(now,10,.48f,(now.b-old.b)*steps)) sound=1;
             }
-            for(int i=0;i<11;i++){
-                bool sling=i>=9;
-                if(contact(rails[i],sling?8:7,.81f,{},sling?1.3f:0) && sling) sound=2;
-            }
+            for(int i=0;i<9;i++)contact(rails[i],7,.81f);
+            for(int i=9;i<11;i++)sling(rails[i]);
             for(int i=0;i<4;i++){
                 V p=reefs[island][i];
                 if(contact({p,p},i==3?16:20,.91f,{},flash[i]?0:2.6f) && !flash[i]){
