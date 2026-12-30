@@ -130,6 +130,10 @@ void testIsland(test::Context& ctx){
     reload.ready();reload.page=Live;
     reload.table.ball.y=268;reload.guard=2;step(0);reload.update(c);
     check(!reload.protectedLaunch && reload.balls==2,"early save cannot loop");
+    Table peg;
+    peg.ball={68,153};peg.v={0,-3};
+    peg.tick(0,false,false);
+    check(peg.v.y>0 && peg.v.y<.7f,"fixed peg gives no power");
     for(int side=0;side<2;side++){
         Edge e=rails[9+side];
         V axis=e.b-e.a, mid=(e.a+e.b)*.5f;
@@ -140,7 +144,7 @@ void testIsland(test::Context& ctx){
             t.ball=point+normal*7.8f;
             t.v=normal*(-2.f);
             t.sling(e);
-            float expected=powered?2.92f:.64f;
+            float expected=powered?2.92f:.24f;
             check(std::abs(t.v.dot(normal)-expected)<.001f,"sling return speed");
             check(t.sound==(powered?2:0),"only powered face clicks");
         };
@@ -150,14 +154,26 @@ void testIsland(test::Context& ctx){
         strike(e.b,tangent,false);
         strike(e.a,(front-tangent)*.70710678f,false);
         strike(e.b,(front+tangent)*.70710678f,false);
-        for(int island=0;island<3;island++){
+        Table slide;
+        slide.ball={side?220.9f:19.1f,155};
+        slide.v={side?.6f:-.6f,3};
+        slide.tick(0,false,false);
+        check(std::abs(slide.v.x)<.001f && slide.v.y>3,"glancing impact preserves downward roll");
+        Table hard;
+        hard.ball={side?220.9f:19.1f,155};
+        hard.v={side?5.f:-5.f,0};
+        hard.tick(0,false,false);
+        check(std::abs(std::abs(hard.v.x)-.6f)<.01f,"wall retains only 12 percent of normal speed");
+        for(int island=0;island<3;island++)for(int layout=0;layout<3;layout++)
+        for(int x=20;x<=28;x++)for(int speed=1;speed<=8;speed++){
             Table lane;
-            lane.ball={side?214.f:26.f,166};
-            lane.v={0,2};
+            lane.layout=layout;
+            lane.ball={float(side?240-x:x),166};
+            lane.v={0,speed*.5f};
             bool kicked=false;
             for(int k=0;k<120 && lane.ball.y<231;k++){
                 lane.tick(island,false,false);
-                kicked|=lane.sound==2;
+                kicked|=lane.sound==2 || lane.v.y<-.1f;
             }
             check(!kicked && lane.ball.y>=231,"return lane feeds flipper without kick");
         }
