@@ -102,6 +102,34 @@ void run(test::Context& ctx) {
         }
     } while(!fitting.advance());
     check(checks==2,"both sides of the cut");
+    // Check both sides of the cut from the invitation to the piano.
+    film::Movie invitation{5};
+    int conversation=0,seating=0;
+    do {
+        auto shot=invitation.beat().shot;
+        if(shot==film::Concert) break;
+        if(shot!=film::Passage && shot!=film::Keys) continue;
+        if(invitation.shotTime<(shot==film::Passage?240:24)) continue;
+        invitation.draw(frame);
+        auto pixels=[&](int x,int y,int w,int h,Color color) {
+            int count=0;
+            for(int j=y;j<y+h;j++) for(int i=x;i<x+w;i++) count+=frame.get(i,j)==color;
+            return count;
+        };
+        if(shot==film::Passage) {
+            ++conversation;
+            check(pixels(130,80,100,40,hex(0x4851a3))>200,"Rin at adult height");
+            check(pixels(130,110,100,55,hex(0xdb5930))>950,"Rin visible beside Uri");
+            check(pixels(30,202,64,9,film::night)>300 &&
+                  pixels(146,202,64,9,film::night)>300,"same floor");
+        } else {
+            ++seating;
+            check(pixels(0,155,120,33,hex(0xa73e53))>300 &&
+                  pixels(120,155,120,33,hex(0x4851a3))>300,"Mio and Rin seated together");
+            check(!pixels(0,150,240,40,hex(0x288589)),"Uri stays off the piano bench");
+        }
+    } while(!invitation.advance());
+    check(conversation==600 && seating==576,"both conversations covered");
     // Check contact through the whole concert, including subtitle changes.
     film::Movie concert{5};
     int contacts[4]={};
