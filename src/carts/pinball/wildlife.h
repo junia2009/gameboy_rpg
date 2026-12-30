@@ -5,7 +5,7 @@
 #include <cmath>
 namespace uri::pin {
 // A 29-dot local canvas keeps the same silhouette at table and portrait scale.
-inline void wildlife(Screen& s,int x,int y,int id,int z,int t){
+inline void wildlife(Screen& s,int x,int y,int id,int z,int t,int reveal=29){
     const auto& spec=species(id);
     using B=Body;using M=Mark;
     auto b=spec.body;auto m=spec.mark;
@@ -183,9 +183,10 @@ inline void wildlife(Screen& s,int x,int y,int id,int z,int t){
         Color c=p[j][i];
         if(!c){
             if(!((j && p[j-1][i])||(i && p[j][i-1])||(j<28 && p[j+1][i])||(i<28 && p[j][i+1])))continue;
+            if(!reveal && z==2){s.fillRect(x+(i-14)*z,y+(j-14)*z,z,z,yellow);continue;}
             c=ink;
         }
-        s.fillRect(x+(i-14)*z,y+(j-14)*z,z,z,c);
+        s.fillRect(x+(i-14)*z,y+(j-14)*z,z,z,j<reveal?c:ink);
     }
 }
 }
