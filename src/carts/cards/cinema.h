@@ -25,11 +25,11 @@ inline void beam(Screen& s,int x,int y,int xx,int yy,int width,Color c) {
 inline void spark(Screen& s,int x,int y,int r) {
     s.hline(x-r,y,2*r+1,gold); s.vline(x,y-r,2*r+1,paper);
 }
+inline constexpr int coats[]={0,0x288589,0xa73e53,0x387771,0x4851a3,0x944135,0x333950,0x288589};
+inline constexpr int fur[]={0,0xc47142,0xd99158,0x98735a,0xdb5930,0x8d4830,0xc5a170,0xdd8a47};
 // Actors are drawn around the foot pivot; ears, scarf, eyes and paws move independently.
 inline void actor(Screen& s,Cast id,int x,int y,int z,int face,int t,bool talk=false,bool walk=false,int hand=0,bool playing=false) {
     if(id==None) return;
-    constexpr int coats[]={0,0x288589,0xa73e53,0x387771,0x4851a3,0x944135,0x333950,0x288589};
-    constexpr int fur[]={0,0xc47142,0xd99158,0x98735a,0xdb5930,0x8d4830,0xc5a170,0xdd8a47};
     Color skin=hex(fur[id]), light=mix(skin,paper,6), coat=hex(coats[id]);
     auto box=[&](int a,int b,int w,int h,Color c) {
         s.fillRect(x+z*(face>0?a:-a-w+1),y+z*b,z*w,z*h,c);
@@ -205,13 +205,13 @@ inline Stroke stroke(int t,int arm) {
     int lift=clock<48?0:std::min(8,std::min(clock-48,150-clock)/3);
     return {key,ease(clock-60,75,10*(to-from)),lift,depth};
 }
-inline void playPiano(Screen& s,int t,int left,int right) {
+inline void playPiano(Screen& s,const Stroke (&hands)[4],int left,int right) {
     for(int arm=0;arm<4;arm++) {
-        auto p=stroke(t,arm);
+        auto p=hands[arm];
         int x=p.key*10+4+p.slide,y=192+p.depth-p.height;
         int shoulder=(arm<2?left:right)+(arm%2?21:-21);
-        Color coat=hex(arm<2?0xa73e53:0x4851a3);
-        Color fur=hex(arm<2?0xd99158:0xdb5930);
+        Cast player=arm<2?Mio:Rin;
+        Color coat=hex(coats[player]),skin=hex(fur[player]);
         for(int r:{9,7}) {
             Color color=r==9?night:coat;
             for(int i=0;i<=24;i++)
@@ -219,28 +219,30 @@ inline void playPiano(Screen& s,int t,int left,int right) {
         }
         s.fillRect(x-7,y-12,15,3,arm<2?mint:gold);
         oval(s,x,y,10,9,night);
-        oval(s,x,y,8,7,fur);
-        oval(s,x-2,y-3,4,2,mix(fur,paper,5));
+        oval(s,x,y,8,7,skin);
+        oval(s,x-2,y-3,4,2,mix(skin,paper,5));
         for(int k:{-3,3}) s.vline(x+k,y+4,3,wine);
     }
 }
-inline void piano(Screen& s,int t,int knocks,bool duet) {
+inline void piano(Screen& s,int t,int knocks,int chapter) {
     s.gradientV(0,0,240,239,plum,brass);
     s.fillRect(0,52,240,77,night);s.hline(0,114,240,brass);
     for(int i=0;i<16;i++) {
         int x=i*16-7;
-        int push=(i==5 && knocks>0)||(duet && (i==3+t/12%4 || i==10+t/8%4));
+        int push=(i==5 && knocks>0);
         s.fillRect(x,122,15,67,brass);
         s.fillRect(x,122,15,60+push*5,paper);
         if(i%7!=2 && i%7!=6) s.fillRect(x+10,120,9,37,night);
     }
     s.fillRect(0,190,240,42,night);
     for(int i=0;i<2;i++) {
-        int x=76+i*111+wave(t*.035f+i,duet?26:6);
-        int y=148+(i==0?knocks:0)+wave(t*(duet?.24f:.038f)+i,6);
-        s.roundRect(x-15,32,31,y-44,i?wine:jade,night);
-        s.fillRect(x-16,y-26,33,7,gold);
-        oval(s,x,y-9,20,17,night);oval(s,x,y-10,18,15,i?brass:hex(0xd99051));
+        // Rin demonstrates the tune alone. The other flashbacks show the siblings.
+        Cast player=chapter==2?Rin:i?Mio:chapter==0?Kid:Uri;
+        int x=76+i*111+wave(t*.035f+i,6);
+        int y=148+(i==0?knocks:0)+wave(t*.038f+i,6);
+        s.roundRect(x-15,32,31,y-44,hex(coats[player]),night);
+        s.fillRect(x-16,y-26,33,7,player==Mio?mint:gold);
+        oval(s,x,y-9,20,17,night);oval(s,x,y-10,18,15,hex(fur[player]));
         for(int k=-1;k<2;k++) oval(s,x+k*11,y+2,5,7,plum);
     }
 }
@@ -314,7 +316,8 @@ inline void scene(Screen& s,int chapter,const Beat& b,int elapsed,int t,int knoc
         return;
     }
     if(shot==Ticket) {paperShot(s,chapter,t);return;}
-    if(shot==Keys) {piano(s,t,knock,chapter==5);return;}
+    bool seating=shot==Keys && chapter==5;
+    if(shot==Keys && !seating) {piano(s,t,knock,chapter);return;}
     bool talking=elapsed<210 && b.actor!=None && b.a[0];
     if(shot==Pier || shot==Dawn) {
         bool morning=shot==Dawn, past=chapter==2 || chapter==3;
@@ -366,14 +369,22 @@ inline void scene(Screen& s,int chapter,const Beat& b,int elapsed,int t,int knoc
     }
     if(shot==TryOn || shot==RunOut) return fitting(s,t,shot==RunOut,talking);
     bool walking=shot==Passage;
+    if(walking && chapter==5) {
+        // Stop the tracking shot before the conversation; posts stay behind both faces.
+        int travel=ease(t,230,114);
+        interior(s,shot,t,travel);
+        for(int i=0;i<3;i++) s.fillRect(350-i*180-travel,0,15,221,night);
+        actor(s,Uri,32+ease(t,230,30),211,3,1,t,talking && b.actor==Uri,t<230);
+        actor(s,Rin,306-ease(t-94,136,128),211,3,-1,t+38,talking && b.actor==Rin,t<230);
+        return;
+    }
     interior(s,shot,t,walking?t/2:pan);
     if(walking) {
         actor(s,Uri,45+ease(t,420,105),211,3,1,t,talking && b.actor==Uri,true);
-        if(chapter==5) actor(s,Rin,300-ease(t-170,180,106),201,2,-1,t,talking && b.actor==Rin,true);
         for(int i=0;i<3;i++) s.fillRect(350-i*180-(t/2)%180,0,15,221,night);
         return;
     }
-    bool memory=shot==Memory,concert=shot==Concert;
+    bool memory=shot==Memory,concert=shot==Concert || seating;
     Cast right=shot==Engine?Gou:shot==Cabin?Pon:shot==Bridge?Hou:
         concert || (shot==Salon && chapter<=2)?Rin:Mio;
     Cast left=concert?Mio:memory?Kid:Uri;
@@ -381,22 +392,35 @@ inline void scene(Screen& s,int chapter,const Beat& b,int elapsed,int t,int knoc
     int z=close?4:3;
     int focus=close?(t/820%2?-36:36):wave(t*.012f,5);
     int a=60+focus, d=181+focus;
+    if(seating) {
+        // Mio asks for room; Rin moves over, then Mio makes room in return.
+        a=69-ease(t-323,48,9);
+        d=170+ease(t-96,48,11);
+    }
     actor(s,left,a,207,left==Kid?2:z,1,t,talking && b.actor==left,false,knock,concert);
     actor(s,right,d,205,z,-1,t+38,
           talking && b.actor==right,false,talking?4:0,concert);
     s.fillRect(0,188,240,45,night);s.hline(0,189,240,brass);
     if(concert || memory) {
         int depth[24]={};
+        Stroke hands[4]={};
         if(concert) for(int arm=0;arm<4;arm++) {
-            auto p=stroke(t,arm);
+            auto& p=hands[arm];
+            p=stroke(seating?0:t,arm);
+            if(seating) {
+                p.slide=arm<2?a-60:d-181;
+                p.depth=arm==2?knock/2:0;
+                p.height=p.depth?0:4+wave(t*.045f+arm,2);
+                if(p.depth) p.slide=0;
+            }
             depth[p.key]=p.depth;
         }
         for(int i=0;i<24;i++)
             s.fillRect(i*10,190,9,17+depth[i],paper);
         for(int i=0;i<24;i++)
             if(i%7!=2 && i%7!=6) s.fillRect(i*10+7,189,5,10,ink);
-        if(concert) playPiano(s,t,a,d);
-        if(concert) for(int j=0;j<10;j++) {
+        if(concert) playPiano(s,hands,a,d);
+        if(shot==Concert) for(int j=0;j<10;j++) {
             int k=(t+j*36)%290;
             int x=20+j*21+wave(k*.04f,8);
             if(x<16 || (x>108 && x<132) || x>224 || k>244)
