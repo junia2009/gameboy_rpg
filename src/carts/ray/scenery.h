@@ -29,7 +29,7 @@ inline void cloud(Screen& s, int x, int y, Color hi, Color lo) {
     disc(s, x, y, 7, hi); disc(s, x + 10, y - 4, 9, hi); disc(s, x + 21, y, 7, hi);
     s.fillRect(x - 6, y + 2, 34, 5, hi); s.fillRect(x - 4, y + 5, 30, 2, lo);
 }
-inline void treeOfShield(Screen& s, int x, int y, Color trunk, Color a, Color b, Color c) {  // たての じゅ
+inline void treeOfShield(Screen& s, int x, int y, Color trunk, Color a, Color b, Color c) {  // たての き
     for (int i = 0; i < 110; ++i) { const int hw = 5 + std::max(0, i - 40) / 6; s.hline(x - hw, y - 46 + i, hw * 2 + 1, trunk); }
     static constexpr int leaf[][3] = {{-26, -58, 17}, {26, -56, 17}, {0, -52, 20}, {-16, -78, 18}, {17, -78, 18}, {0, -92, 17}};
     for (auto& l : leaf) disc(s, x + l[0], y + l[1] + 2, l[2], c);
