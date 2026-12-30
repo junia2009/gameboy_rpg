@@ -2,6 +2,27 @@
 #include "../../platform/native/cart_test.h"
 namespace uri::pin {
 namespace {
+int playLegend(const Game& g){
+    switch(g.kind){
+    case 7:return g.elapsed%86==44?kA:0;
+    case 8:return std::abs(g.player-g.moon())<3?0:g.player<g.moon()?kRight:kLeft;
+    case 9:{
+        if(g.delay || g.elapsed%8)return 0;
+        for(int mask=1;mask<32;mask++){
+            int state=g.buds,first=-1;
+            for(int j=4;j>=0;j--)if(mask&(1<<j)){
+                state^=Game::bloom(j);first=j;
+            }
+            if(state==31)return g.player==first?kA:g.player<first?kRight:kLeft;
+        }
+        return 0;
+    }
+    case 10:return g.player/10>g.skyGate()+12 && g.velocity>0?kA:0;
+    case 11:return g.player<g.heat()?kA:0;
+    case 12:return !g.delay && std::abs(g.stone()-g.slabs[g.progress])<=5?kA:0;
+    }
+    return 0;
+}
 void testIsland(test::Context& ctx){
     auto check=[&](bool ok,const char* msg){if(!ok)ctx.fail(msg);};
     if(!ctx.bootCart(title))return;
@@ -258,7 +279,7 @@ void testIsland(test::Context& ctx){
     int tiers[4]{};
     for(int pos=0;pos<speciesCount;pos++){
         int id=idAt(pos);
-        check(numberOf(id)==pos && Game::challenge(id)!=3 && Game::challenge(id)<7,"album mapping");
+        check(numberOf(id)==pos && Game::challenge(id)!=3 && (rarity(id)==3?Game::challenge(id)==7+tiers[3]:Game::challenge(id)<7),"album mapping");
         ++tiers[rarity(id)];
         check(Screen::textWidth(species(id).name)*2<=224 && Screen::textWidth(species(id).note)<=216,"entry fits");
         for(int j=0;j<pos;j++)check(string(guide[j].name)!=guide[pos].name,"distinct species name");
@@ -302,6 +323,28 @@ void testIsland(test::Context& ctx){
     rolling.table.lights=5;rolling.table.spout=24;rolling.table.aim=1;rolling.update(c);
     check(rolling.nextFriend()==preview && rolling.save.visit[0].lucky,"late jackpot keeps preview");
     rolling.mission();check(rolling.target==preview && rolling.save.visit[0].lucky,"boost carries over");
+    for(int i=0;i<6;i++){
+        Game legend;legend.area=i/2;legend.save.cleared=7;
+        int id=idAt(legend.area*36+34+i%2);
+        legend.revealed=id;legend.table.harbor=true;
+        check(legend.omen(),"legend sign");
+        legend.mission();
+        check(legend.page==Legend && legend.target==id,"legend entrance");
+        auto frame=[&](int key){c.input().latch(key);legend.update(c);};
+        frame(kStart);frame(0);frame(kA);frame(0);
+        check(legend.page==Legend && legend.sceneFrame==1,"pause preserves entrance");
+        for(int j=1;j<Game::sceneEnd && legend.page==Legend;j++)frame(i%2?kA*(j==24):0);
+        check(legend.page==Intro && !legend.timer && legend.sceneFrame==(i%2?25:Game::sceneEnd),"legend playback and skip");
+        for(int j=0;j<15;j++)frame(kA);
+        check(legend.page==Intro,"held button does not start trial");
+        frame(0);frame(kA);frame(0);
+        check(legend.page==Trial && legend.timer==legend.limit-1,"full trial time");
+        for(int j=0;j<1300 && legend.page==Trial;j++)frame(playLegend(legend));
+        check(legend.page==Prize && legend.won && legend.save.level[id]==1,"dedicated trial winnable");
+        Game idle;idle.kind=legend.kind;idle.target=id;idle.beginTrial();
+        for(int j=0;j<1900 && idle.page==Trial;j++){c.input().latch(0);idle.update(c);}
+        check(idle.page==Prize && !idle.won && !idle.save.level[id],"legend needs player action");
+    }
     Game book;book.save=full;book.menu=2;
     auto keyStep=[&](int key){c.input().latch(key);book.update(c);c.input().latch(0);book.update(c);};
     keyStep(kA);keyStep(kL);
