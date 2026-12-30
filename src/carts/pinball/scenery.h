@@ -96,11 +96,63 @@ inline void crater(Screen& s,int t,bool erupt){
     }
 
 }
+inline void approach(Screen& s,int area,int t,const Table& tab){
+    for(int d:{-1,1}){
+        int x=120+d*82;
+        if(area==1){
+            for(int j=0;j<128;j++){
+                int a=120+d*(40+int(55*std::sin((j+24)*.019f)));
+                s.hline(a-4,j+24,9,navy);s.hline(a-3,j+24,6,brown);
+                s.hline(a,j+24,2,leaf);
+                if(j%13==0){
+                    disk(s,a+d*3,j+24,4,leaf);
+                    s.hline(a+d*3-2,j+22,4,mint);
+                }
+            }
+            for(int j=0;j<23;j++){
+                int y=40+(22-j)*j/16,a=120+d*(j*4);
+                s.fillRect(a,y,5,8,brown);s.hline(a,y,4,gold);
+                if(j%5==0)s.vline(a,y-9,9,navy);
+                s.hline(a,y-10,5,navy);
+            }
+            for(int j=0;j<4;j++){
+                int a=120+d*(12+j*12);
+                int b=154+int(std::sin(t*.08f+j)*2);
+                disk(s,a,b,3,leaf);s.hline(a-2,b,4,mint);
+            }
+        }else if(area==2){
+            for(int j=0;j<18;j++){
+                int y=24+j*8;
+                s.fillRect(x-9,y,19,4,navy);
+                s.hline(x-7,y,15,brown);
+            }
+            for(int j:{-1,1}){
+                s.fillRect(x+j*5-2,24,5,141,navy);
+                s.vline(x+j*5,24,141,violet);
+            }
+            for(int j=0;j<3;j++){
+                int b=36+(j*46+t/2)%122;
+                for(int k=0;k<5;k++)s.hline(x-k,b+k,2*k+1,tab.cool?brown:gold);
+            }
+        }else{
+            for(int j=0;j<3;j++){
+                int a=120+d*(25+((t/4+j*17)%60)),b=35+j*8;
+                for(int k=-4;k<=4;k++)s.hline(a+k,b-std::abs(k)*(1+(t/11+j)%2)/3,1,white);
+            }
+        }
+        for(int j=0;j<4;j++){
+            int a=120+d*(47+j*10),b=215-j*5;
+            s.hline(a-3,b,7,deep[area]);
+            s.hline(a-2,b-1,5,(j+t/10)%4?sea[area]:gold);
+        }
+    }
+}
 inline void field(Screen& s,int area,int t,const Table& tab,bool change){
     s.clear(navy);
     if(area==0)surf(s,t,change,tab.harbor);
     if(area==1)grove(s,t,change);
     if(area==2)crater(s,t,change || tab.openVent());
+    approach(s,area,t,tab);
     if(area==2 && tab.openVent()){
         for(int j=0;j<10;j++){
             int y=127-(t+j*8)%52;
@@ -117,6 +169,11 @@ inline void field(Screen& s,int area,int t,const Table& tab,bool change){
         if(tab.rock(area,i)){
             s.roundRect(x-11,y-6,23,13,navy,brown);
             s.roundRect(x-9,y-5,19,9,hex(0x554574),violet);
+            if(tab.cartRock(i) && !tab.cool && !tab.harbor){
+                s.roundRect(x-10,y-6,21,12,brown,gold);
+                mid(s,y-4,"↑",white,1,x);
+                continue;
+            }
             s.hline(x-7,y-3,9,white);s.vline(x+2,y,5,navy);s.vline(x+4,y-5,6,navy);
         }else{
             Color lit=tab.sparks[i]?white:gold;
@@ -137,7 +194,15 @@ inline void field(Screen& s,int area,int t,const Table& tab,bool change){
 inline void targetArt(Screen& s,int area,int i,int x,int y,int t,bool lit){
     int r=i==3?11:15;
     Color face=lit?white:area==0?gold:area==1?rose:hex(0xff843a);
-    disk(s,x,y+2,r+2,navy);
+    disk(s,x+1,y+4,r+2,navy);
+    disk(s,x,y+2,r+2,brown);
+    if(area==1 && i==2){
+        for(int j=-16;j<=16;j++){
+            int h=int(std::sqrt(256-j*j));
+            s.vline(x+j,y-5-h,6,rose);
+            if(j%6==0)s.vline(x+j,y-5-h+1,3,white);
+        }
+    }
     if(area==0){
         for(int j=0;j<8;j++){
             float a=j*.7854f;
@@ -154,7 +219,7 @@ inline void targetArt(Screen& s,int area,int i,int x,int y,int t,bool lit){
     }
     disk(s,x,y,r,face);disk(s,x,y,r-3,navy);
     if(i==3)star(s,x,y,7,gold);
-    else pet(s,x,y-1,area*3+i,1,t+i*47);
+    else pet(s,x,y-1-(lit?3:0),area*3+i,1,t+i*47);
     if(lit)for(int k:{-1,1})star(s,x+k*16,y-10,5,white);
 }
 }

@@ -85,6 +85,32 @@ inline V skyway(int side,int frame){
     return {120+(side?-1:1)*(54*u+53*std::sin(3.141593f*u)),44-104*u};
 }
 struct Table {
+    int waiting=0,travel=0,cool=0,signal=0,successFx=0;
+    bool perfect=false;
+    V startPos{};
+    static V switchPos(int island,int i){
+        if(island==1)return {i?155.f:85.f,-53};
+        return {i?202.f:38.f,-135};
+    }
+    static int gateIndex(int island){return island==1?2:3;}
+    int pressure() const {return std::abs((waiting%64)-32);}
+    V route(int island,int lane,float u) const {
+        V finish=island==1?blossom(lane):switchPos(2,lane);
+        float d=lane?1.f:-1.f;
+        if(island==1)return startPos+(finish-startPos)*u+
+            V{d*(31*std::sin(u*3.141593f)+13*std::sin(u*6.283185f)),0};
+        float lift=std::min(1.f,u*3);
+        return {startPos.x+(finish.x-startPos.x)*lift,startPos.y+(finish.y-startPos.y)*u};
+    }
+    void boardRide(int island){
+        startPos=ball;v={};waiting=1;sound=2;
+        signal=(lights&1)?1:(lights&4)?0:(clock/47)%2;
+        side=island==1?signal:ball.x>120;
+    }
+    void cashOut(){
+        treasure=0;loot=true;crab=true;pearlsOn=0;saveFx=chestFx=90;
+        slide=1;slideFrom=ball;side=ball.x>120;v={};
+    }
     bool fork=false;
     int spin[2]{},chestFx=0,slide=0;
     V slideFrom{};
@@ -122,10 +148,11 @@ struct Table {
     void follow(){
         // Hold steady around each pair of flippers. Look ahead on the way down.
         float target=std::clamp(135-ball.y-std::clamp(v.y*5,-18.f,30.f),0.f,float(rise));
-        if(slide)target=rise*std::max(0.f,1-slide/54.f);
+        if(travel)target=rise*travel/66.f;
+        else if(slide)target=rise*std::max(0.f,1-slide/54.f);
         else if(mouth || spout)target=rise;
         else if(bridge>0)target=rise*bridge/42.f;
-        else if(ride)target=0;
+        else if(ride || waiting)target=0;
         else if(!launcher && !ascent)
             target*=std::clamp((88-ball.y-std::min(v.y,0.f)*4)/72,0.f,1.f);
         camera+=std::clamp((target-camera)*.19f,-11.f,11.f);
@@ -154,6 +181,7 @@ struct Table {
         if(island==1 && i==2)p.x+=20*std::sin(clock*.029f);
         return p;
     }
+    bool cartRock(int i) const {return i==2+layout%2 || i==5;}
     bool rock(int island,int i) const {return island==2 && i>=2;}
     bool openVent() const {return (broken&0x3c)==0x3c;}
     bool visible(int i) const {return !(broken&(1<<i));}
@@ -200,6 +228,14 @@ struct Table {
     }
     void upper(int island){
         for(Edge e:highWalls)contact(e,7,.12f);
+        if(island)for(int i=0;i<2;i++){
+            V p=switchPos(island,i);
+            V d=ball-p;
+            bool trigger=island==1 ? d.dot(d)<14*14 : contact({p,p},14,.32f,{},spin[i]?0.f:2.7f);
+            if(trigger && !spin[i]){
+                spin[i]=55;sound=2;lightPearl(i?2:0);
+            }
+        }
         if(island==0){
             for(int i=0;i<2;i++){
                 contact(chutes[i],8,.12f);
@@ -217,17 +253,16 @@ struct Table {
             if(contact({p,p},22,.3f,{},jet?0.f:2.f) && !jet){
                 v.x+=clock%120<60?3.f:-3.f;
                 jet=22;sound=2;
-                if(treasure){
-                    treasure=0;loot=true;crab=true;pearlsOn=0;saveFx=chestFx=90;
-                    slide=1;slideFrom=ball;side=ball.x>120;v={};return;
-                }
+                if(treasure){cashOut();return;}
             }
         }else if(island==1 && !warp){
             for(int i=0;i<2;i++){
                 V d=ball-blossom(i);
                 if(d.dot(d)<14*14){
+                    if(treasure){cashOut();return;}
+                    lightPearl(1);
                     ball=blossom(1-i);
-                    v={i?2.7f:-2.7f,-4.8f};warp=36;sound=2;
+                    v=harbor?V{i?3.8f:-3.8f,2.5f}:V{i?2.7f:-2.7f,-4.8f};warp=36;sound=2;
                     for(auto& p:trail)p=ball;
                     break;
                 }
@@ -235,7 +270,7 @@ struct Table {
         }else if(island==2){
             for(int i=0;i<2;i++){
                 V p=ember(clock,i);
-                if(contact({p,p},13,.32f,{},jet?0.f:3.f) && !jet){jet=15;sound=2;}
+                if(contact({p,p},13,.32f,{},jet?0.f:3.f) && !jet){if(treasure){cashOut();return;}lightPearl(1);jet=15;sound=2;}
             }
         }
         for(int i=0;i<3;i++){
@@ -251,6 +286,7 @@ struct Table {
     }
     void advance(int island,bool left,bool right) {
         hits=sound=0;bonus=jackpot=landed=caughtBall=loot=false;
+        bool prevHeldR=prevR;
         bool press=(left && !prevL)||(right && !prevR);
         prevL=left;prevR=right;
         if(rest)--rest;
@@ -268,6 +304,39 @@ struct Table {
         if(lock)--lock;
         for(int& f:sparks)if(f)--f;
         for(int& f:flash) if(f) --f;
+        if(cool)--cool;
+        if(successFx)--successFx;
+        if(waiting){
+            if(press || waiting>=125){
+                if(island==1 && press)side=right && !prevHeldR;
+                perfect=press && (island==1 ? side==signal : pressure()<=8);
+                waiting=0;travel=1;sound=2;
+            }else ++waiting;
+            return;
+        }
+        if(travel){
+            ball=route(island,side,travel/66.f);
+            if(++travel>66){
+                travel=0;cool=210;sound=2;
+                if(perfect){
+                    successFx=75;strike(side?2:0);
+                    if(island==2)for(int i=2;i<6;i++)if(visible(i)){
+                        broken|=1<<i;sparks[i]=10;
+                        if(openVent())event();
+                        break;
+                    }
+                }
+                if(island==1){
+                    lightPearl(1);warp=36;ball=blossom(1-side);
+                    for(auto& p:trail)p=ball;
+                    v={side?2.7f:-2.7f,-4.8f};
+                }else{
+                    lightPearl(side?2:0);spin[side]=56;
+                    v={side?-4.3f:4.3f,perfect?-2.f:2.f};
+                }
+            }
+            return;
+        }
         if(slide){
             if(chestFx>62)return;
             ball=waterfall(slide/62.f);
@@ -349,18 +418,19 @@ struct Table {
             if(mouth || slide)return;
             if(ball.y>15)for(int i=0;i<4;i++)contact(rails[i],7,.12f);
             for(int i=4;i<6;i++)sling(rails[i]);
-            if(island==0){
+            {
                 if(crab && ball.y>=256 && v.y>0){
                     crab=false;caughtBall=true;saveFx=65;sound=2;
                     ball={120,243};v={side?-1.4f:1.4f,-7.4f};return;
                 }
                 if(!crab && !saveFx)for(int i=0;i<3;i++){
+                    if(island && i==1)continue;
                     V d=ball-pearls[i];
                     if(d.dot(d)<15*15)lightPearl(i);
                 }
-                for(auto pier:piers)contact(pier,8,.12f);
+                if(!island)for(auto pier:piers)contact(pier,8,.12f);
                 if(harbor){
-                    V d=ball-bumper(0,3);
+                    V d=ball-bumper(island,gateIndex(island));
                     if(d.dot(d)<=23*23){landed=true;return;}
                 }
             }
@@ -381,17 +451,18 @@ struct Table {
                     if(block){
                         broken|=1<<i;
                         if(openVent())event();
+                        if(!cool && !harbor && cartRock(i)){boardRide(2);return;}
                     }
                 }
             }
             for(int i=0;i<4;i++){
-                if(!island && harbor && i==3)continue;
+                if(harbor && i==gateIndex(island))continue;
                 V p=bumper(island,i);
                 // Allow an ejected ball to travel through the open vent.
                 if(island==2 && i==3 && openVent() && flash[i])continue;
                 if(contact({p,p},i==3?16:20,flash[i]?.12f:.91f,{},flash[i]?0:2.6f) && !flash[i]){
                     hits|=1<<i; flash[i]=10;
-                    if(island==1 && i==2)event();
+                    if(island==1 && i==2){event();if(!cool){boardRide(1);return;}}
                     if(island==2 && i==3 && openVent()){
                         v={ball.x<120?-2.f:2.f,-7.f};event();
                     }
