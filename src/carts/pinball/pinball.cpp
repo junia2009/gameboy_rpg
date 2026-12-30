@@ -13,7 +13,9 @@ void water(Screen& s,int area,int t){
         if(i%5==0)star(s,x,y,2+t/20%2,shine[area]);
     }
 }
+void townMap(Screen&,int,int,const Save&,int);
 void landscape(Screen& s,int area,int t,const Save& save){
+    if(save.restored(area)>3){townMap(s,area,t,save,-1);return;}
     s.gradientV(0,0,240,94,area==2?navy:deep[area],area==2?rose:shine[area]);
     disk(s,183,55,24,gold);disk(s,183,54,21,white);
     for(int i=0;i<5;i++){
@@ -49,6 +51,231 @@ void landscape(Screen& s,int area,int t,const Save& save){
 }
 void strip(Screen& s,int y,string msg,Color color=white){
     s.roundRect(7,y-6,226,21,navy,deep[0]);mid(s,y,msg,color);
+}
+string effect(int j,int r){
+    string n=to_string(r);
+    switch(j){
+    case 0:return r==1?"おちても 1かい たすける":"きゅうさい + はじめの セーブ +"+to_string(r-1)+"びょう";
+    case 1:return r==1?"バンパーの みが 2ばい":"み 2ばい  ヒット +"+to_string((r-1)*25)+"てん";
+    case 2:return "ミニゲーム +"+to_string(r+2)+"びょう";
+    case 3:return "のりものに のると ★ +"+n;
+    case 4:return "ゆらせる までの じかん -"+n+"0%";
+    case 5:return "しょうりで ★ +"+n;
+    case 6:return "コンボ うけつけ +"+n+" / 3びょう";
+    case 7:return "ジャックポットで ★ +"+to_string(2*r);
+    case 8:return r==3?"さいしょから おたすけ！":"ランプ "+n+"こ てんとうで スタート";
+    case 9:return "うえの ヒット +"+to_string(50*r)+"てん";
+    case 10:return "ボスせん +"+n+"びょう";
+    default:return "ヒットと しょうりの てん +"+n+"0%";
+    }
+}
+void landmark(Screen& s,int x,int y,int a,int j,int r,int t){
+    Color wall=a==0?white:a==1?hex(0xffcd88):hex(0xc2aedb);
+    Color roof=a==0?rose:a==1?leaf:hex(0x81476f);
+    Color trim=r==3?gold:r==2?sky:wall;
+    int h=10+2*r;
+    auto plank=[&](int u,int v,int w,int height,Color c){
+        s.fillRect(u-1,v-1,w+2,height+2,navy);s.fillRect(u,v,w,height,c);
+    };
+    s.roundRect(x-17,y-3,35,7,deep[a],deep[a]);
+    if(!r){
+        for(int k=0;k<5;k++){
+            int u=x-12+(k*7+j*5)%24,v=y-((k+2*j)%3+1)*4;
+            s.roundRect(u-3,v-2,8,5,deep[a],navy);
+        }
+        if(j==0 || j==6 || j==10){
+            plank(x-5,y-17,10,13,deep[a]);
+            s.fillRect(x-5,y-21,5,5,deep[a]);s.vline(x+1,y-15,7,navy);
+        }else if(j==1){
+            for(int d:{-1,1})bar(s,{{float(x),float(y-13)},{float(x+9*d),float(y-13+7*d)}},2,brown);
+        }else if(j==7||j==8){
+            disk(s,x,y-9,7,navy);disk(s,x,y-9,5,violet);
+            s.vline(x-1,y-14,6,navy);
+        }else if(j%2){
+            bar(s,{{float(x-12),float(y-10)},{float(x-2),float(y-19)}},1,brown);
+            bar(s,{{float(x),float(y-18)},{float(x+8),float(y-14)}},1,brown);
+        }
+        plank(x-10,y-6,4,7,brown);plank(x+6,y-6,4,7,brown);
+        plank(x-12,y-10,24,6,hex(0x916055));
+        for(int i=-8;i<11;i+=6)s.hline(x+i,y-8,3,wall);
+        if(a==2){star(s,x-11,y-2,4,rose);star(s,x-7,y-1,3,gold);}
+        else{disk(s,x-13,y,3,leaf);disk(s,x-10,y-2,2,mint);}
+        return;
+    }
+    if(j<3){
+        house(s,x,y,j,t);
+        if(r>=2){
+            for(int d:{-1,1}){
+                plank(x+d*10-2,y-8,5,8,wall);
+                disk(s,x+d*10,y-9,3,roof);
+            }
+            if(j==0)for(int k=7;k<=21;k++)s.vline(x+(t%120<60?k:-k),y-21-k/6,2+k/3,gold);
+        }
+    }else if(j==3){
+        for(int k=-15;k<=15;k++){
+            int b=y-6+(a==1?(225-k*k)/53:0);
+            s.vline(x+k,b,5,k%4?brown:navy);
+            s.pset(x+k,b-6,trim);
+            if(k%7==0)s.vline(x+k,b-6,6,navy);
+        }
+        for(int d:{-1,1})plank(x+13*d-1,y-15,3,17,brown);
+        if(a!=1){
+            int u=x+int(6*std::sin(t*.05f));
+            s.roundRect(u-7,y-12,15,6,roof,navy);
+            if(!a){
+                s.vline(u,y-24,13,navy);
+                for(int k=1;k<10;k++)s.hline(u+1,y-23+k,k,white);
+            }else for(int d:{-1,1})disk(s,u+d*4,y-6,2,navy);
+        }
+    }else if(j==8){
+        for(int k=-2;k<=2;k++){
+            int u=x+k*6,b=y-5-(2-std::abs(k))*4;
+            s.vline(u,b,14-std::abs(k)*4,leaf);
+            if(a==1){
+                for(int d:{-1,1}){disk(s,u+d*2,b,2,rose);disk(s,u,b+d*2,2,white);}
+                disk(s,u,b,2,gold);
+            }else if(a==2)star(s,u,b,4+r,k%2?violet:sky);
+            else{disk(s,u,b,5,violet);disk(s,u,b-2,3,white);s.hline(u-4,b+1,9,rose);}
+        }
+    }else if(j==10 && a==1){
+        plank(x-5,y-h,10,h,brown);
+        for(int k=-1;k<=1;k++){
+            disk(s,x+8*k,y-h-5+std::abs(k)*5,9,navy);
+            disk(s,x+8*k,y-h-6+std::abs(k)*5,8,leaf);
+            disk(s,x+8*k,y-h-9+std::abs(k)*5,5,mint);
+            star(s,x+8*k,y-h+2,3,gold);
+        }
+    }else{
+        int w=j==6?6:11;
+        plank(x-w,y-h,2*w+1,h,wall);
+        plank(x-2,y-7,5,7,brown);
+        if(j==10)for(int d:{-1,1}){
+            plank(x+d*13-3,y-h-5,7,h+5,trim);
+            for(int q=0;q<7;q++)s.hline(x+d*13-q,y-h-11+q,1+2*q,roof);
+        }
+        if(j==7){
+            disk(s,x,y-h,10,navy);disk(s,x,y-h,9,a==2?rose:sky);
+            star(s,x,y-h,6,gold);
+            bar(s,{{float(x+4),float(y-h-3)},{float(x+12),float(y-h-10)}},2,navy);
+            disk(s,x+12,y-h-10,3,trim);
+        }else{
+            for(int k=0;k<9;k++){
+                int v=(w+3)*(k+1)/9;
+                s.hline(x-v-1,y-h-8+k,2*v+3,navy);
+                s.hline(x-v,y-h-8+k,2*v+1,k%4==2?trim:roof);
+            }
+        }
+        if(j==4){
+            plank(x+6,y-h-11,4,10,brown);
+            for(int k=0;k<3;k++)disk(s,x+9+k,y-h-13-(k*4+t/6)%10,2,white);
+        }
+        if(j==5||j==11){
+            for(int k=-3;k<=3;k++)s.fillRect(x+4*k-1,y-h,4,5,k%2?white:rose);
+            for(int k=-2;k<=2;k++)disk(s,x+k*5,y-3,2,k%2?gold:mint);
+        }
+        if(j==6){
+            disk(s,x,y-h+2,6,navy);disk(s,x,y-h+2,5,white);
+            s.vline(x,y-h-2,5,navy);s.hline(x,y-h+2,4,navy);
+        }
+        if(j==9)pet(s,x,y-10,a*3+1,1,t);
+        if(r>1)for(int d:{-1,1})s.fillRect(x+d*7-1,y-6,3,4,gold);
+    }
+    if(r>=2){
+        for(int d:{-1,1}){
+            s.vline(x+d*15,y-7,8,navy);
+            disk(s,x+d*15,y-7,3,navy);disk(s,x+d*15,y-7,2,(t/18+j)%2?gold:white);
+        }
+    }
+    if(r==3){s.vline(x+14,y-24,20,navy);s.fillRect(x+15,y-24,6,4,rose);star(s,x+14,y-25,3,gold);}
+}
+void townMap(Screen& s,int area,int t,const Save& save,int focus=-1){
+    bool festival=save.stage(area,11)>0;
+    int done=save.restored(area);
+    s.gradientV(0,0,240,164,festival?navy:deep[area],festival?violet:shine[area]);
+    disk(s,197,47,16,festival?white:gold);
+    if(festival)disk(s,191,42,14,deep[area]);
+    for(int j=0;j<7;j++){
+        int x=j*39+4,b=46+(j*31)%25;
+        for(int k=0;k<45;k++)s.hline(x-k,b+k,2*k+1,k<9?white:deep[area]);
+    }
+    if(!festival)for(int i=0;i<4;i++){
+        int x=(i*74+t/7)%270-15,b=44+7*(i%3);
+        if(area==0){
+            s.hline(x-10,b,21,white);disk(s,x,b-2,4,white);
+            disk(s,x-5,b-1,3,white);
+        }else if(area==1){
+            disk(s,i*72,b+6,14,leaf);disk(s,i*72-2,b,10,mint);
+        }else{
+            for(int k=0;k<4;k++)star(s,x+k*11,b+14-(t/5+k*7)%24,2,k%2?gold:rose);
+        }
+    }
+    if(festival)for(int k=0;k<3;k++)for(int j=0;j<12;j++){
+        int age=(t+29*k)%84;
+        if(age<50){
+            float theta=j*.5236f;
+            disk(s,44+65*k+int(age*.57f*std::cos(theta)),46+int(age*.47f*std::sin(theta))+age/6,age<32?2:1,k==0?gold:k==1?mint:rose);
+        }
+    }
+    s.gradientV(0,95,240,70,sea[area],deep[area]);
+    for(int k=0;k<65;k++)s.hline((k*43+t/4)%242-4,97+k*13%67,6,shine[area]);
+    for(int row=0;row<3;row++){
+        int b=76+row*35;
+        for(int j=-15;j<=16;j++){
+            int w=105+row*4-j*j/17;
+            s.hline(120-w,b+j+7,2*w,brown);s.hline(120-w,b+j+4,2*w,gold);
+            s.hline(120-w,b+j,2*w,area==2?hex(0x99556a):area?hex(0x52ad6f):hex(0x68d1b8));
+        }
+        if(done>=3){
+            s.hline(30,b+6,180,white);
+            for(int i=0;i<3;i++){
+                int x=66+i*54;
+                if(row)s.vline(x,b-28,34,gold);
+                for(int d:{-1,1})disk(s,x+d*4,b+3,2,leaf);
+                if(festival){
+                    s.vline(x,b-20,26,brown);
+                    for(int k=0;k<3;k++)disk(s,x,b-19+k*6,2,k%2?rose:gold);
+                }
+            }
+        }
+        for(int col=0;col<4;col++){
+            int i=4*row+col,x=39+54*col,r=save.stage(area,i);
+            if(i==focus)s.roundRect(x-23,b-32,47,39,deep[area],gold);
+            landmark(s,x,b,area,i,r,t);
+            if(i==focus){
+                for(int d:{-1,1})mid(s,b-18,d>0?"←":"→",gold,1,x+d*19);
+            }
+            if(focus>=0 && r<3 && save.missing(area,i).empty() && save.cost(area,i)<=save.stars)
+                star(s,x-16,b-26,4+t/10%2,gold);
+            if(focus>=0)for(int z=0;z<3;z++)s.fillRect(x-8+z*6,b+3,5,2,z<r?gold:navy);
+        }
+    }
+    if(focus<0){
+        int n=save.local(area);
+        for(int j=0;j<std::min(3,n);j++)
+            pet(s,64+54*j,83+35*j,save.resident(area,(t/180+j)%n),1,t+13*j);
+    }
+}
+void rebuild(Screen& s,const Game& g){
+    int a=g.area,j=g.choice,r=g.rank(j);
+    auto& v=g.save;
+    townMap(s,a,g.t,v,j);
+    s.fillRect(0,0,240,24,navy);
+    mid(s,7,islands[a],white,1,59);
+    mid(s,7,to_string(v.restored(a))+"/36",mint,1,139);
+    mid(s,7,"★ "+to_string(v.stars),gold,1,202);
+    s.roundRect(7,24,226,17,navy,deep[a]);
+    mid(s,29,g.notice?g.note:v.restored(a)==works?"かんせい！ たま +1":"しまを なおす   "+to_string(v.totalBuilt())+"/108",gold);
+    s.fillRect(0,163,240,125,navy);
+    s.hline(0,163,240,shine[a]);
+    mid(s,172,projects[a][j],white,2);
+    mid(s,195,r==3?"Lv.3   MAX":"Lv."+to_string(r)+" → "+to_string(r+1)+"    ★ "+to_string(v.cost(a,j)),gold);
+    mid(s,213,effect(j,std::min(3,r+1)),mint);
+    auto msg=v.missing(a,j);
+    if(r==3)msg="ふっこう かんりょう！";
+    else if(msg.empty())msg=v.cost(a,j)>v.stars?"あと ★ "+to_string(v.cost(a,j)-v.stars):"A で "+string(r?"レベルアップ":"なおす");
+    strip(s,237,msg,gold);
+    mid(s,258,"↑↓←→ えらぶ   L R なおせる ばしょ",white);
+    mid(s,274,"A けってい    B もどる",sky);
 }
 constexpr Color badge[]={sky,mint,violet,gold};
 string numberLabel(int n){
@@ -214,7 +441,7 @@ void board(Game& g,Screen& s){
     if((g.guard && g.page==Live) || g.rescue){
         s.hline(97,260,46,mint);if(g.page==Live)mid(s,245,"+",mint);
     }
-    if(g.guard && g.page==Live)s.fillRect(99,263,42*g.guard/(240+120*g.save.skill(0)),2,gold);
+    if(g.guard && g.page==Live)s.fillRect(99,263,42*g.guard/(g.protection()),2,gold);
     if(g.page==Ready){
         mid(s,191,to_string(area+1)+"-"+to_string(tab.layout+1),white,1,(g.save.site(area)&4)?87:120);
         s.roundRect(84,226,72,8,navy,white);
@@ -283,7 +510,7 @@ void board(Game& g,Screen& s){
     else if(tab.saveFx && tab.crab)strip(s,272,tab.chestFx?"たからばこ！ +5000":"シオガニが まもってくれるよ！",gold);
     else if(!area && (tab.spin[0]>25 || tab.spin[1]>25))strip(s,272,"かざぐるま！ かいの ランプを ともそう",mint);
     else if(tab.harbor && offset<65)strip(s,272,g.bossNext()?"みなとに ボス！ まんなかを ねらえ":"みなとが ひらいた！ まんなかを ねらえ",gold);
-    else if(tab.prize && tab.prize>65)strip(s,272,"+3000  ★ +8  レアの チャンス！",gold);
+    else if(tab.prize && tab.prize>65)strip(s,272,"+3000  ★ +"+to_string(8+2*g.rank(7))+"  レアの チャンス！",gold);
     else if(offset>65){
         const char* labels[]={"かいぞくせん","ワープのはな","ほのおのくるま"};
         if(tab.treasure)strip(s,272,area==1?"はなに とびこもう！":area==2?"ひのたまを ねらえ！":"まんなかの たからばこを ねらえ！",gold);
@@ -370,7 +597,7 @@ void Game::draw(Console&,Screen& s){
         landscape(s,area,t,save);
         s.roundRect(24,5,192,30,navy,gold);mid(s,12,title,gold,2);mid(s,37,save.visit[area].lucky?"★ レアの チャンス！":"ふしぎな しまの だいぼうけん",white);
         strip(s,164,string("←  ")+islands[area]+(save.cleared&(1<<area)?" ★":"")+"  →",mint);
-        const char* entries[]={"ピンボール","しまを なおす","なかま ずかん","あそびかた"};
+        string entries[]={"ピンボール","しまを なおす  "+to_string(save.restored(area))+"/36","なかま ずかん","あそびかた"};
         for(int i=0;i<4;i++){
             bool sel=i==menu;int y=184+i*19;
             s.roundRect(37,y,166,18,sel?gold:navy,sel?white:sea[area]);
@@ -387,10 +614,7 @@ void Game::draw(Console&,Screen& s){
         for(int i=0;i<11;i++)mid(s,46+i*18,lines[i],i==4||i==9?gold:white);
         strip(s,267,"A / B もどる");
     }else if(page==Build){
-        landscape(s,area,t,save);mid(s,12,"しまを なおす",white,2);strip(s,154,string(islands[area])+"   "+stock,gold);
-        for(int i=0;i<3;i++)mid(s,177+i*19,string(i==choice?"> ":"  ")+buildings[i]+
-            ((save.site(area)&(1<<i))?"   OK":"   ★ "+to_string(save.cost(i))),i==choice?gold:white);
-        strip(s,239,notice?note:perks[choice],mint);mid(s,268,"↑↓ えらぶ  A たてる  B もどる");
+        rebuild(s,*this);
     }else if(page==Book){
         album(s,*this);
     }else if(page==Ready || page==Live)board(*this,s);
@@ -421,8 +645,8 @@ void Game::draw(Console&,Screen& s){
         }else{
             mid(s,216,!won?"また チャレンジしよう":boss?unlocked?(area==2?"ぜんぶの しまを すくった！":"つぎの しまが ひらいた！"):"ボスに かった！":
                 newFriend?"なかまに なった！":"なかよし Lv."+to_string(save.level[target]),mint);
-            mid(s,235,welcome && !(save.site(0)&1)?"★ +4  しまを なおす → とうだい":
-                won?(boss?(unlocked?"★ +8   でんせつ かいきん！":"★ +8"):"★ +4"):"★ +1",gold);
+            mid(s,235,welcome && !(save.site(0)&1)?"★ +"+to_string(victoryFruit())+"  しまを なおす → とうだい":
+                won?"★ +"+to_string(victoryFruit())+(boss && unlocked?"   でんせつ かいきん！":""):"★ +1",gold);
         }
         strip(s,265,intro?"A スタート   B スキップ":"A ピンボールへ",gold);
     }
