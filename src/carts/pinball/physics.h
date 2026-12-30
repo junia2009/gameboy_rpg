@@ -112,6 +112,7 @@ struct Table {
         slide=1;slideFrom=ball;side=ball.x>120;v={};
     }
     bool fork=false;
+    int lastPad=-1,padRun=0;
     int spin[2]{},chestFx=0,slide=0;
     V slideFrom{};
     V waterfall(float u) const {
@@ -462,6 +463,13 @@ struct Table {
                 if(island==2 && i==3 && openVent() && flash[i])continue;
                 if(contact({p,p},i==3?16:20,flash[i]?.12f:.91f,{},flash[i]?0:2.6f) && !flash[i]){
                     hits|=1<<i; flash[i]=10;
+                    // A glancing orbit between the ceiling and one volcano pad can repeat indefinitely.
+                    if(island==2){
+                        padRun=lastPad==i?padRun+1:1;lastPad=i;
+                        if(padRun>=4 && i<2 && v.y<0){
+                            v={i?-2.3f:2.3f,-4.5f};padRun=0;
+                        }
+                    }
                     if(island==1 && i==2){event();if(!cool){boardRide(1);return;}}
                     if(island==2 && i==3 && openVent()){
                         v={ball.x<120?-2.f:2.f,-7.f};event();
