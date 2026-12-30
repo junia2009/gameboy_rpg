@@ -1,4 +1,5 @@
 #include "game.h"
+#include "summit.h"
 #include "scenery.h"
 #include "../../core/cart_registry.h"
 
@@ -63,9 +64,9 @@ void board(Game& g,Screen& s){
             s.fillRect(x-2,y+11,5,4,(t/10+i)%6==0?gold:sea[area]);
         }
     }
-    for(int j=0;j<11;j++){
-        Edge e=wall(area,j);bar(s,e,j<9?5:6,navy);bar(s,e,j<9?3:4,j<9?sea[area]:rose);
-        bar(s,e,1,j<9?shine[area]:white);
+    for(int j=0;j<6;j++){
+        Edge e=rails[j];bar(s,e,j<4?5:6,navy);bar(s,e,j<4?3:4,j<4?sea[area]:rose);
+        bar(s,e,1,j<4?shine[area]:white);
     }
     for(int i=0;i<3;i++){
         int x=i==2?120:i?207:33,y=i==2?201:154;
@@ -81,8 +82,7 @@ void board(Game& g,Screen& s){
     if(g.combo>1)mid(s,188,"x"+to_string(g.combo),gold,1,(g.save.site(area)&4)?86:120);
     for(int i=0;i<2;i++){
         Edge e=Table::bat(i,tab.lift[i]);
-        bar(s,e,7,navy);bar(s,e,5,i?gold:rose);bar(s,e,2,white);
-        disk(s,e.a.x,e.a.y,3,navy);
+        drawPaddle(s,e,i,0);
         mid(s,246,i?"A":"B",white,1,e.a.x);
     }
     if((g.guard && g.page==Live) || g.rescue){
@@ -92,7 +92,9 @@ void board(Game& g,Screen& s){
     if(g.page==Ready){
         mid(s,191,to_string(area+1)+"-"+to_string(tab.layout+1),white,1,(g.save.site(area)&4)?87:120);
         s.roundRect(84,226,72,8,navy,white);
-        s.fillRect(86,228,g.charge*68/48,4,gold);
+        s.fillRect(86,228,g.charge*68/48,4,g.charge==48?mint:gold);
+        if(g.charge==48)mid(s,245,"MAX",mint);
+
     }
     if(tab.burst>110){
         for(int i=0;i<18;i++){
@@ -100,22 +102,36 @@ void board(Game& g,Screen& s){
             star(s,x,y,2+(i%3),i%2?white:gold);
         }
     }
+    int offset=int(tab.camera+.5f);
+    if(offset)upperField(s,tab,area,offset);
+    if(tab.launcher || (g.page==Ready && g.charge==48)){
+        for(int i=1;i<=52;i+=2){
+            V p=express(i);disk(s,p.x,p.y+offset,2,gold);
+        }
+    }
     if(!tab.ride && g.page==Live){
         for(int i=4;i>=0;i--){
             V p=tab.trail[i];
-            if(p.y>24)disk(s,p.x,p.y,3-i/2,i<2?sky:deep[0]);
+            if(p.y+offset>24 && p.x>0)disk(s,p.x,p.y+offset,3-i/2,i<2?sky:deep[0]);
         }
     }
     if(tab.ride)for(int i=2;i<=8;i+=2){
-        V p=wavePath(tab.side,std::max(0,tab.ride-i));disk(s,p.x,p.y,5-i/2,gold);
+        V p=wavePath(tab.side,std::max(0,tab.ride-i));disk(s,p.x,p.y+offset,5-i/2,gold);
     }
-    disk(s,tab.ball.x,tab.ball.y,7,navy);
-    ball(s,tab.ball.x,tab.ball.y);
+    disk(s,tab.ball.x,tab.ball.y+offset,7,navy);
+    ball(s,tab.ball.x,tab.ball.y+offset);
     s.fillRect(0,0,240,23,navy);
     for(int i=0;i<g.balls;i++)ball(s,11+i*13,11);
     mid(s,6,to_string(g.points),white,1,109);
     star(s,179,11,6,gold);mid(s,6,to_string(g.save.stars),gold,1,210);
-    if(g.page==Ready)strip(s,272,g.notice?g.note:"A ながおし → はなす   B しまへ",gold);
+    s.fillRect(0,264,240,24,navy);
+    s.vline(4,31,222,deep[0]);s.fillRect(2,246-offset*215/rise,5,7,gold);
+    if(g.page==Ready)strip(s,272,g.notice?g.note:g.charge==48?"はなすと うえの だいへ！":"A ためて はなす   MAXで うえへ  B しま",gold);
+    else if(tab.prize)strip(s,272,"ジャックポット！ +3000   ★ +8",gold);
+    else if(offset>65){
+        const char* labels[]={"かいぞくせん","ワープのはな","ほのおのくるま"};
+        strip(s,272,string(labels[area])+"   1 2 3 を ともそう",mint);
+    }
     else if(tab.burst>85)strip(s,272,area==0?"ビッグウェーブ！ +500":area==1?"きのこジャンプ！ +500":"ふんか！ +500",gold);
     else if(tab.clock<95)strip(s,272,area==0?"りょうはしの ↑ から なみに のろう":area==1?"うごく きのこを ねらおう":"いわを こわして ふんかさせよう",gold);
     else strip(s,272,g.meter==g.goal()-1?"あと 1かいで なかまに チャンス！":
@@ -204,9 +220,10 @@ void Game::draw(Console&,Screen& s){
         strip(s,270,notice?note:stock+" "+to_string(save.count())+"/9 SELECT おはなし B でる",gold);
     }else if(page==Help){
         mid(s,18,"あそびかた",gold,2);
-        const char* lines[]={"A を ためて はなすと スタート","B か ← で ひだりを はじく","A か → で みぎを はじく","↑ ゆらす   START ひとやすみ",
+        const char* lines[]={"A はなすと はっしゃ  MAXで うえへ","B か ← で ひだりを はじく","A か → で みぎを はじく","↑ ゆらす   START ひとやすみ",
+            "きんの ★ で うえへ。1 2 3 を ねらえ",
             "バンパーで ★ を いっぱいに","ミニゲームで なかまを ふやそう","3にん そろえたら ボスせんへ","ボスに かつと つぎの しまへ","★ を あつめて しまを なおそう","なかまも ★ も のこるよ"};
-        for(int i=0;i<10;i++)mid(s,54+i*19,lines[i],i==4||i==8?gold:white);
+        for(int i=0;i<11;i++)mid(s,46+i*18,lines[i],i==4||i==9?gold:white);
         strip(s,267,"A / B もどる");
     }else if(page==Build){
         landscape(s,area,t,save);mid(s,12,"しまを なおす",white,2);strip(s,154,string(islands[area])+"   "+stock,gold);

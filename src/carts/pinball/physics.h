@@ -11,23 +11,34 @@ struct V {
     float dot(V b) const {return x*b.x+y*b.y;}
 };
 struct Edge {V a,b;};
+// World coordinates retain the original lower flipper pivots. The seam is y=23.
+constexpr int rise=224;
 constexpr Edge rails[]={
-    {{12,198},{12,78}},{{12,78},{33,47}},{{33,47},{73,33}},
-    {{73,33},{167,33}},{{167,33},{207,47}},{{207,47},{228,78}},
-    {{228,78},{228,198}},
-    // End the rail tangent to the pivot (10 px contact radius vs 7 on the rail).
+    {{12,198},{12,23}},{{228,23},{228,198}},
     {{12,198},{60.65f,229.49f}},{{228,198},{179.35f,229.49f}},
     {{37,171},{65,207}},{{203,171},{175,207}}
 };
-// The lower return lanes match across tables. Each island has its own upper rail.
-constexpr V crest[3][6]={
-    {{12,78},{33,47},{73,33},{167,33},{207,47},{228,78}},
-    {{12,78},{12,36},{71,36},{120,52},{228,32},{228,78}},
-    {{12,78},{61,78},{89,33},{151,33},{179,78},{228,78}}
+constexpr Edge highWalls[]={
+    {{12,23},{12,-149}},{{12,-149},{42,-181}},{{42,-181},{80,-191}},
+    {{80,-191},{160,-191}},{{160,-191},{198,-181}},{{198,-181},{228,-149}},
+    {{228,-149},{228,23}},{{12,-48},{58.42f,-22.64f}},{{228,-48},{181.58f,-22.64f}}
 };
-inline Edge wall(int island,int i){
-    if(i>=1 && i<=5)return {crest[island][i-1],crest[island][i]};
-    return rails[i];
+constexpr V jewels[3][3]={
+    {{54,-107},{120,-155},{186,-107}},
+    {{65,-137},{120,-91},{175,-137}},
+    {{60,-89},{120,-160},{180,-89}}
+};
+inline V blossom(int i){return {i?197.f:43.f,-83};}
+inline V ember(int clock,int i){
+    float a=clock*.035f+3.14159265f*i;
+    return {120+31*std::cos(a),-105+31*std::sin(a)};
+}
+inline V express(int frame){
+    if(frame<=16){
+        float a=frame*(1.57079633f/16);
+        return {120+98*std::sin(a),216-56*(1-std::cos(a))};
+    }
+    return {218.f,160.f-8*(frame-16)};
 }
 struct Layout {
     V targets[4];
@@ -65,6 +76,30 @@ inline V wavePath(int side,int frame){
 }
 struct Table {
     int layout=0;
+    V rampStart{};
+    int ascent=0;
+    int launcher=0,warp=0,lights=0,prize=0,jet=0;
+    int gleam[3]{};
+    bool jackpot=false;
+    float camera=0;
+    void follow(){
+        // Hold steady around each pair of flippers. Look ahead on the way down.
+        float target=std::clamp(135-ball.y-std::clamp(v.y*5,-18.f,30.f),0.f,float(rise));
+        camera+=std::clamp((target-camera)*.19f,-11.f,11.f);
+        camera=std::clamp(camera, std::clamp(36-ball.y,0.f,float(rise)),
+                          std::clamp(215-ball.y,0.f,float(rise)));
+        if(camera<.5f)camera=0;
+    }
+    static Edge upperBat(int side,float lift){
+        Edge e=bat(side,lift);
+        V offset={side?2.f:-2.f,-252};
+        return {e.a+offset,e.b+offset};
+    }
+    V target(int area,int i) const {
+        V p=jewels[area][i];
+        if(area==0)p.x+=12*std::sin(clock*.031f);
+        return p;
+    }
     int clock=0,ride=0,side=0,lock=0,broken=0,burst=0;
     int sparks[9]{};
     V trail[5]{};
@@ -120,8 +155,49 @@ struct Table {
             contact(e,8,.12f);
         }
     }
-    void tick(int island,bool left,bool right) {
-        hits=sound=0;bonus=false;
+    void upper(int island){
+        for(Edge e:highWalls)contact(e,7,.12f);
+        if(island==0){
+            // Paddle wheel redirects the ball on alternating sides.
+            V p{120,-96};
+            if(contact({p,p},22,.3f,{},jet?0.f:2.f) && !jet){
+                v.x+=clock%120<60?3.f:-3.f;
+                jet=22;sound=2;
+            }
+        }else if(island==1 && !warp){
+            for(int i=0;i<2;i++){
+                V d=ball-blossom(i);
+                if(d.dot(d)<14*14){
+                    ball=blossom(1-i);
+                    v={i?2.7f:-2.7f,-4.8f};warp=36;sound=2;
+                    for(auto& p:trail)p=ball;
+                    break;
+                }
+            }
+        }else if(island==2){
+            for(int i=0;i<2;i++){
+                V p=ember(clock,i);
+                if(contact({p,p},13,.32f,{},jet?0.f:3.f) && !jet){jet=15;sound=2;}
+            }
+        }
+        for(int i=0;i<3;i++){
+            V p=target(island,i);
+            if(contact({p,p},18,gleam[i]?.12f:.55f,{},gleam[i]?0.f:3.6f) && !gleam[i]){
+                gleam[i]=14;hits|=1<<(4+i);lights|=1<<i;
+                if(lights==7){jackpot=true;prize=110;lights=0;}
+            }
+        }
+    }
+    void tick(int island,bool left,bool right){
+        advance(island,left,right);
+        follow();
+    }
+    void advance(int island,bool left,bool right) {
+        hits=sound=0;bonus=jackpot=false;
+        for(int& f:gleam)if(f)--f;
+        if(prize)--prize;
+        if(jet)--jet;
+        if(warp)--warp;
         for(int i=4;i>0;i--)trail[i]=trail[i-1];
         trail[0]=ball;
         clock=(clock+1)%36000;
@@ -129,6 +205,21 @@ struct Table {
         if(lock)--lock;
         for(int& f:sparks)if(f)--f;
         for(int& f:flash) if(f) --f;
+        if(ascent){
+            float u=ascent/36.f;
+            ball={rampStart.x+(120-rampStart.x)*u+42*std::sin(3.141593f*u),
+                  rampStart.y-(rampStart.y+62)*u};
+            if(++ascent>36){ascent=0;v={-3.5f,-6.f};}
+            return;
+        }
+        if(launcher){
+            ball=express(launcher);
+            if(++launcher>52){
+                launcher=0;
+                v={island==0?-2.4f:-4.7f,-4.1f};
+            }
+            return;
+        }
         if(ride){
             ball=wavePath(side,ride);
             if(++ride>54){
@@ -141,19 +232,26 @@ struct Table {
         constexpr int steps=6;
         for(int k=0;k<steps;k++){
             v.y+=.105f/steps;
+            float oldY=ball.y;
             ball=ball+v*(1.f/steps);
+            if(oldY>=23 && ball.y<23 && v.y<0){
+                v.y=std::min(v.y,-6.6f);
+                sound=2;
+            }
             for(int i=0;i<2;i++){
-                Edge old=bat(i,lift[i]);
+                auto paddle=ball.y<35?upperBat:bat;
+                Edge old=paddle(i,lift[i]);
                 lift[i]=std::clamp(lift[i]+((i?right:left)?.23f:-.14f)/steps,0.f,1.f);
-                Edge now=bat(i,lift[i]);
+                Edge now=paddle(i,lift[i]);
                 bool rising=now.b.y<old.b.y;
                 // Fade the motor in away from the pivot so early taps do not
                 // keep pushing a returning ball back into the lane.
                 float drive=std::clamp((std::abs(ball.x-now.a.x)-7.f)/12.f,0.f,1.f);
                 if(contact(now,10,rising?.48f*drive:.15f,(now.b-old.b)*(steps*drive)) && rising)sound=1;
             }
-            for(int i=0;i<9;i++)contact(wall(island,i),7,.12f);
-            for(int i=9;i<11;i++)sling(rails[i]);
+            if(ball.y<31)upper(island);
+            if(ball.y>15)for(int i=0;i<4;i++)contact(rails[i],7,.12f);
+            for(int i=4;i<6;i++)sling(rails[i]);
             if(island==0 && !lock && v.y<0 && ball.y<=121 && ball.y>=107 &&
                (ball.x<43 || ball.x>197)){
                 // Retain some variation in entry speed to prevent repeating orbits.
@@ -188,6 +286,9 @@ struct Table {
             }
             float speed=v.dot(v);
             if(speed>81) v=v*(9/std::sqrt(speed));
+        }
+        if((hits&8) && !(island==2 && openVent())){
+            rampStart=ball;ascent=1;
         }
         v=v*.999f;
         if(v.dot(v)<.18f && ball.y<233 && (ball.y<201 || ball.x<66 || ball.x>174)){

@@ -61,15 +61,16 @@ struct Game final:Scene {
         int friends=0;
         for(int i=0;i<3;i++)friends+=save.level[area*3+i]>0;
         int layout=friends<3?friends:attempt%3;
+        int lights=table.lights;
         int rubble=area==2 && table.layout==layout ? table.broken : 0;
         table={};
-        table.layout=layout;
+        table.layout=layout;table.lights=lights;
         table.broken=rubble;
         page=Ready;held=releaseA=false;charge=combo=chain=nudge=0;
     }
     void start(){
         points=earned=meter=launches=attempt=0;balls=3;
-        table.broken=0;
+        table.broken=table.lights=0;
         rescue=save.site(area)&1;ready();
     }
     void mission(){
@@ -211,6 +212,7 @@ struct Game final:Scene {
             if(in.held(kA)){held=true;charge=std::min(48,charge+1);}
             else if(held){
                 table.v={(launches++%2?-1.f:1.f)*(1.1f+charge*.037f),-6.4f-charge*.046f};
+                if(charge==48){table.launcher=1;table.v={};}
                 page=Live;guard=protectedLaunch?240+save.skill(0)*120:0;c.audio().play(sfx::confirm());
             }
             return;
@@ -218,7 +220,7 @@ struct Game final:Scene {
         if(guard)--guard;
         if(nudge)--nudge;
         if(chain && !--chain)combo=0;
-        if(in.pressed(kUp) && !nudge && !table.ride){
+        if(in.pressed(kUp) && !nudge && !table.ride && !table.launcher && !table.ascent){
             table.v.y-=2.8f;table.v.x+=table.ball.x<120?1.4f:-1.4f;nudge=100;
         }
         bool l=in.held(kLeft|kL|kB),r=in.held(kRight|kR|kA);
@@ -228,8 +230,12 @@ struct Game final:Scene {
             points=std::min(9999999,points+500);gain(2);c.audio().play(sfx::confirm());
             if(!table.hits)write(c);
         }
+        if(table.jackpot){
+            points=std::min(9999999,points+3000);gain(8);
+            c.audio().play(sfx::loadDone());
+        }
         if(table.hits){
-            for(int i=0;i<4;i++)if(table.hits&(1<<i)){
+            for(int i=0;i<7;i++)if(table.hits&(1<<i)){
                 chain=110;combo=std::min(combo+1,8);
                 score(100*combo);gain((save.site(area)&2)?2:1);meter++;
             }
