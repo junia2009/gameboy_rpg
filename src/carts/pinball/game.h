@@ -65,7 +65,7 @@ struct Game final:Scene {
         bool crab=table.crab;
         int rubble=area==2 && table.layout==layout ? table.broken : 0;
         table={};
-        table.layout=layout;table.lights=lights;table.harbor=!area && meter>=goal();
+        table.layout=layout;table.lights=lights;table.harbor=meter>=goal();
         table.broken=rubble;
         table.pearlsOn=pearlsOn;table.crab=crab;table.treasure=treasure;
         page=Ready;held=releaseA=false;charge=combo=chain=nudge=0;
@@ -228,7 +228,7 @@ struct Game final:Scene {
         if(guard)--guard;
         if(nudge)--nudge;
         if(chain && !--chain)combo=0;
-        if(in.pressed(kUp) && !nudge && !table.slide && !table.mouth && !table.spout && !table.bridge && !table.ride && !table.launcher && !table.ascent){
+        if(in.pressed(kUp) && !nudge && !table.travel && !table.waiting && !table.slide && !table.mouth && !table.spout && !table.bridge && !table.ride && !table.launcher && !table.ascent){
             table.v.y-=2.8f;table.v.x+=table.ball.x<120?1.4f:-1.4f;nudge=100;
         }
         bool l=in.held(kLeft|kL|kB),r=in.held(kRight|kR|kA);
@@ -245,7 +245,7 @@ struct Game final:Scene {
             c.audio().play(sfx::loadDone());
         }
         if(table.jackpot){
-            if(!area)table.treasure=1;
+            table.treasure=1;
             points=std::min(9999999,points+3000);gain(8);
             c.audio().play(sfx::loadDone());
         }
@@ -255,9 +255,9 @@ struct Game final:Scene {
                 score(100*combo);gain((save.site(area)&2)?2:1);meter++;
             }
             c.audio().play(sfx::cursor());write(c);
-            if(area && meter>=goal())mission();
+
         }
-        if(!area && meter>=goal()){
+        if(meter>=goal()){
             meter=goal();
             if(!table.harbor)c.audio().play(sfx::confirm());
             table.harbor=true;
