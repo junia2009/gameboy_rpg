@@ -1,4 +1,5 @@
 #include "game.h"
+#include "scenery.h"
 #include "../../core/cart_registry.h"
 
 namespace uri::pin {
@@ -53,14 +54,17 @@ void ball(Screen& s,int x,int y){
 void board(Game& g,Screen& s){
     int area=g.area,t=g.t;
     auto& tab=g.table;
-    s.gradientV(0,0,240,288,navy,deep[area]);
-    for(int i=0;i<6;i++)disk(s,120,125,103-i*3,i%2?deep[area]:mix(sea[area],deep[area],10));
-    for(int i=0;i<44;i++){
-        int x=23+i*53%194,y=58+i*i*13%135;
-        star(s,x,y,1+(t/16+i)%3,mix(deep[area],shine[area],6));
+    field(s,area,t,tab,g.meter*2>=g.goal() || tab.burst);
+    // Recessed apron below the playfield, with lit lane markers.
+    for(int side:{-1,1}){
+        for(int i=0;i<6;i++){
+            int x=120+side*(64+i*9),y=228-6*i;
+            s.vline(x,y+11,258-y,deep[area]);
+            s.fillRect(x-2,y+11,5,4,(t/10+i)%6==0?gold:sea[area]);
+        }
     }
     for(int j=0;j<11;j++){
-        Edge e=rails[j];bar(s,e,j<9?5:6,navy);bar(s,e,j<9?3:4,j<9?sea[area]:rose);
+        Edge e=wall(area,j);bar(s,e,j<9?5:6,navy);bar(s,e,j<9?3:4,j<9?sea[area]:rose);
         bar(s,e,1,j<9?shine[area]:white);
     }
     for(int i=0;i<3;i++){
@@ -69,14 +73,11 @@ void board(Game& g,Screen& s){
         else if(i<2)star(s,x,y-7,7,shine[area]);
     }
     for(int i=0;i<4;i++){
-        int x=reefs[area][i].x,y=reefs[area][i].y,r=i==3?11:15;
-        bool lit=tab.flash[i];
-        disk(s,x,y+3,r+2,navy);disk(s,x,y,r,lit?white:gold);disk(s,x,y,r-2,lit?rose:brown);
-        disk(s,x,y-2,r-4,lit?gold:deep[area]);
-        if(i==3)star(s,x,y-2,7,white);
-        else pet(s,x,y-2,area*3+i,1,t+i*47);
+        V p=tab.bumper(area,i);
+        targetArt(s,area,i,p.x,p.y,t,tab.flash[i]);
     }
-    for(int i=0;i<g.goal();i++)star(s,120+(2*i+1-g.goal())*6,175,5,i<g.meter?gold:navy);
+    s.roundRect(56,168,128,15,navy,deep[area]);
+    for(int i=0;i<g.goal();i++)star(s,120+(2*i+1-g.goal())*6,175,5,i<g.meter?gold:deep[0]);
     if(g.combo>1)mid(s,188,"x"+to_string(g.combo),gold,1,(g.save.site(area)&4)?86:120);
     for(int i=0;i<2;i++){
         Edge e=Table::bat(i,tab.lift[i]);
@@ -85,19 +86,38 @@ void board(Game& g,Screen& s){
         mid(s,246,i?"A":"B",white,1,e.a.x);
     }
     if((g.guard && g.page==Live) || g.rescue){
-        s.hline(97,260,46,mint);mid(s,245,"+",mint);
+        s.hline(97,260,46,mint);if(g.page==Live)mid(s,245,"+",mint);
     }
     if(g.guard && g.page==Live)s.fillRect(99,263,42*g.guard/(240+120*g.save.skill(0)),2,gold);
     if(g.page==Ready){
+        mid(s,191,to_string(area+1)+"-"+to_string(tab.layout+1),white,1,(g.save.site(area)&4)?87:120);
         s.roundRect(84,226,72,8,navy,white);
         s.fillRect(86,228,g.charge*68/48,4,gold);
     }
+    if(tab.burst>110){
+        for(int i=0;i<18;i++){
+            int x=16+(i*37)%208,y=163-(150-tab.burst)*(1+i%3);
+            star(s,x,y,2+(i%3),i%2?white:gold);
+        }
+    }
+    if(!tab.ride && g.page==Live){
+        for(int i=4;i>=0;i--){
+            V p=tab.trail[i];
+            if(p.y>24)disk(s,p.x,p.y,3-i/2,i<2?sky:deep[0]);
+        }
+    }
+    if(tab.ride)for(int i=2;i<=8;i+=2){
+        V p=wavePath(tab.side,std::max(0,tab.ride-i));disk(s,p.x,p.y,5-i/2,gold);
+    }
+    disk(s,tab.ball.x,tab.ball.y,7,navy);
     ball(s,tab.ball.x,tab.ball.y);
     s.fillRect(0,0,240,23,navy);
     for(int i=0;i<g.balls;i++)ball(s,11+i*13,11);
     mid(s,6,to_string(g.points),white,1,109);
     star(s,179,11,6,gold);mid(s,6,to_string(g.save.stars),gold,1,210);
     if(g.page==Ready)strip(s,272,g.notice?g.note:"A ながおし → はなす   B しまへ",gold);
+    else if(tab.burst>85)strip(s,272,area==0?"ビッグウェーブ！ +500":area==1?"きのこジャンプ！ +500":"ふんか！ +500",gold);
+    else if(tab.clock<95)strip(s,272,area==0?"りょうはしの ↑ から なみに のろう":area==1?"うごく きのこを ねらおう":"いわを こわして ふんかさせよう",gold);
     else strip(s,272,g.meter==g.goal()-1?"あと 1かいで なかまに チャンス！":
         g.nudge?"B ひだり   A みぎ   START ポーズ":"B ひだり   A みぎ   ↑ ゆらす",mint);
 }
