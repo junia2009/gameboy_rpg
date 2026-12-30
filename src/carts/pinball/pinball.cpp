@@ -113,6 +113,21 @@ void board(Game& g,Screen& s){
             if(tab.harbor)continue;
         }
         V p=tab.bumper(area,i);
+        if(area && tab.harbor && i==Table::gateIndex(area)){
+            disk(s,p.x,p.y+2,21,navy);disk(s,p.x,p.y,19,t/8%2?mint:gold);
+            disk(s,p.x,p.y,16,deep[area]);
+            if(g.bossNext()){
+                disk(s,p.x,p.y,14,violet);
+                for(int d:{-1,1}){
+                    disk(s,p.x+d*6,p.y,4,white);disk(s,p.x+d*6,p.y,2,navy);
+                    bar(s,{{p.x+d*10,p.y-7},{p.x+d*2,p.y-3}},1,navy);
+                }
+                s.hline(p.x-3,p.y+7,7,navy);
+            }
+            else pet(s,p.x,p.y+t/14%2,g.nextFriend(),2,t);
+            for(int d:{-1,1})mid(s,p.y-5,d==1?"←":"→",white,1,p.x+d*27);
+            continue;
+        }
         targetArt(s,area,i,p.x,p.y,t,tab.flash[i]);
     }
     s.roundRect(56,168,128,15,navy,deep[area]);
@@ -134,8 +149,8 @@ void board(Game& g,Screen& s){
         if(g.charge==48)mid(s,245,"MAX",mint);
 
     }
-    if(!area)rescueLamps(s,tab);
-    if(tab.burst>110){
+    rescueLamps(s,tab,area);
+    if(tab.burst>110 && !tab.waiting){
         for(int i=0;i<18;i++){
             int x=16+(i*37)%208,y=163-(150-tab.burst)*(1+i%3);
             star(s,x,y,2+(i%3),i%2?white:gold);
@@ -146,17 +161,17 @@ void board(Game& g,Screen& s){
     if(!area){
         tideRails(s,tab,offset);
         if(offset>30)deck(s,tab,offset);
-        if(tab.slide && tab.chestFx<=62){
+    }else transit(s,area,tab,offset);
+    if(tab.slide && tab.chestFx<=62){
             for(int r:{7,5,3})for(int i=0;i<=62;i++){
                 V p=tab.waterfall(i/62.f);
-                disk(s,p.x,p.y+offset,r,r==7?deep[0]:r==5?sky:sea[0]);
+                disk(s,p.x,p.y+offset,r,r==7?deep[area]:r==5?shine[area]:sea[area]);
             }
             for(int i=tab.clock%6;i<=62;i+=6){
                 V p=tab.waterfall(i/62.f);
                 disk(s,p.x,p.y+offset,2,white);
             }
         }
-    }
     if(tab.launcher || (g.page==Ready && g.charge==48)){
         for(int i=1;i<=52;i+=2){
             V p=express(i);disk(s,p.x,p.y+offset,2,gold);
@@ -179,25 +194,31 @@ void board(Game& g,Screen& s){
     star(s,179,11,6,gold);mid(s,6,to_string(g.save.stars),gold,1,210);
     s.fillRect(0,264,240,24,navy);
     s.vline(4,31,222,deep[0]);s.fillRect(2,246-offset*215/rise,5,7,gold);
-    if(g.page==Ready)strip(s,272,g.notice?g.note:tab.harbor && !g.charge?"Aで はっしゃ！ みなとを ねらえ":g.charge==48?"はなすと うえの だいへ！":"A ためて はなす   MAXで うえへ  B しま",gold);
+    if(g.page==Ready)strip(s,272,g.notice?g.note:tab.harbor && !g.charge?"Aで はっしゃ！ ひかる まとへ":g.charge==48?"はなすと うえの だいへ！":"A ためて はなす   MAXで うえへ  B しま",gold);
+    else if(tab.waiting)strip(s,272,area==1?"ひかる はなへ！ B ひだり  A みぎ":"きいろで A か B！ いわを こわせ",gold);
+    else if(tab.travel)strip(s,272,area==1?"つたに のって はなの もとへ！":"トロッコ はっしゃ！",mint);
     else if(tab.mouth)strip(s,272,"まとを えらんで A か B で ふんしゃ！",mint);
     else if(tab.bridge || tab.fork)strip(s,272,"そらの レール！ クジラの もとへ",gold);
     else if(tab.ride && tab.ride<=splitFrame)strip(s,272,"A か B で うえの レールへ！",mint);
+    else if(area && tab.chestFx)strip(s,272,area==1?"はなの しずく！ +5000":"ほのおの ほうせき！ +5000",gold);
+    else if(area && tab.saveFx)strip(s,272,tab.crab?"なかまが まもってくれるよ！":"なかまが たすけた！",mint);
+    else if(area && tab.successFx)strip(s,272,area==1?"せいかい！ まとが てんとう":"だいせいこう！ まとが てんとう",gold);
+    else if(area && tab.harbor && offset<65)strip(s,272,"ひかる まとに あてよう！",gold);
     else if(tab.saveFx && !tab.crab)strip(s,272,"シオガニが たすけた！",gold);
     else if(tab.saveFx && tab.crab)strip(s,272,tab.chestFx?"たからばこ！ +5000":"シオガニが まもってくれるよ！",gold);
-    else if(tab.spin[0]>25 || tab.spin[1]>25)strip(s,272,"かざぐるま！ かいの ランプを ともそう",mint);
+    else if(!area && (tab.spin[0]>25 || tab.spin[1]>25))strip(s,272,"かざぐるま！ かいの ランプを ともそう",mint);
     else if(tab.harbor && offset<65)strip(s,272,g.bossNext()?"みなとに ボス！ まんなかを ねらえ":"みなとが ひらいた！ まんなかを ねらえ",gold);
-    else if(tab.prize)strip(s,272,"ジャックポット！ +3000   ★ +8",gold);
+    else if(tab.prize && tab.prize>65)strip(s,272,"ジャックポット！ +3000   ★ +8",gold);
     else if(offset>65){
         const char* labels[]={"かいぞくせん","ワープのはな","ほのおのくるま"};
-        if(tab.treasure)strip(s,272,"まんなかの たからばこを ねらえ！",gold);
-        else if(tab.harbor)strip(s,272,"↓ したの みなとに もどろう！",gold);
+        if(tab.treasure)strip(s,272,area==1?"はなに とびこもう！":area==2?"ひのたまを ねらえ！":"まんなかの たからばこを ねらえ！",gold);
+        else if(tab.harbor)strip(s,272,"↓ したの ひかる まとを ねらえ！",gold);
         else strip(s,272,string(labels[area])+"   1 2 3 を ともそう",mint);
     }
     else if(tab.burst>85)strip(s,272,area==0?"ビッグウェーブ！ +500":area==1?"きのこジャンプ！ +500":"ふんか！ +500",gold);
     else if(!area && !tab.crab && tab.clock/150%2)strip(s,272,"かいを 3つ ともすと シオガニが おたすけ",mint);
     else if(!area)strip(s,272,"さゆうの なみで ★ +2   まんなかで うえへ",mint);
-    else if(tab.clock<95)strip(s,272,area==1?"うごく きのこを ねらおう":"いわを こわして ふんかさせよう",gold);
+    else if(area && tab.clock%300<155)strip(s,272,area==1?"うごく きのこを ねらおう！":tab.openVent()?"まんなかの ふんかこうを ねらえ！":"↑ の いわで トロッコに のろう",gold);
     else strip(s,272,g.meter==g.goal()-1?"あと 1かいで なかまに チャンス！":
         g.nudge?"B ひだり   A みぎ   START ポーズ":"B ひだり   A みぎ   ↑ ゆらす",mint);
 }
@@ -286,7 +307,7 @@ void Game::draw(Console&,Screen& s){
         mid(s,18,"あそびかた",gold,2);
         const char* lines[]={"A はなすと はっしゃ  MAXで うえへ","B か ← で ひだりを はじく","A か → で みぎを はじく","↑ ゆらす   START ひとやすみ",
             "きんの ★ で うえへ。1 2 3 を ねらえ",
-            area==0?"なみの とちゅうで A か B で そらへ":"★ まんたんで なかまに あえる","ミニゲームで なかまを ふやそう","3にん そろえたら ボスせんへ","ボスに かつと つぎの しまへ","★ を あつめて しまを なおそう","なかまも ★ も のこるよ"};
+            area==0?"なみの とちゅうで A か B で そらへ":"★ まんたんで ひかる まとへ","ミニゲームで なかまを ふやそう","3にん そろえたら ボスせんへ","ボスに かつと つぎの しまへ","★ を あつめて しまを なおそう","なかまも ★ も のこるよ"};
         for(int i=0;i<11;i++)mid(s,46+i*18,lines[i],i==4||i==9?gold:white);
         strip(s,267,"A / B もどる");
     }else if(page==Build){
