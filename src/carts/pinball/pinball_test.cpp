@@ -312,6 +312,43 @@ void testIsland(test::Context& ctx){
     check(book.bookDetail && book.save.pal==3,"choose partner via album");
     keyStep(kB);keyStep(kB);
     check(book.page==Home,"album back");
+    Save oldTown;
+    auto oldData=full.pack();
+    oldTown.read(oldData.substr(0,oldData.find(" T1")));
+    check(oldTown.built==full.built && oldTown.totalBuilt()==std::popcount(unsigned(full.built)) &&
+          oldTown.count()==108 && oldTown.pal==full.pal,"pre-town V2 migration");
+    Game towns;towns.save.stars=99999;
+    check(!towns.save.build(1,0) && !towns.save.build(0,11) && towns.save.stars==99999,
+          "stars cannot skip island gates or restoration");
+    towns.save.cleared=7;
+    for(int a=0;a<3;a++){
+        towns.area=a;
+        for(int j=0;j<3;j++)check(towns.save.build(a,j),"first district");
+        check(!towns.save.build(a,3),"local route required");
+        for(int i=0;i<18;i++)towns.save.level[idAt(a*36+i)]=1;
+        for(auto& n:towns.save.town[a].events)n=999;
+        for(int k=3;k<works;k++){
+            int j=towns.nextWork(),cost=towns.save.cost(a,j),stock=towns.save.stars;
+            check(towns.save.build(a,j) && towns.save.stars==stock-cost,"upgrade is reachable and charged once");
+            Save round;round.read(towns.save.pack());
+            check(round.pack()==towns.save.pack() && round.restored(a)==k+1,"upgrade persists");
+        }
+        check(!towns.save.build(a,11) && towns.save.stars==99999-3623*(a+1),"maximum project cost");
+        towns.start();
+        check(towns.balls==4 && towns.table.crab && towns.rescue && towns.protection()==360,"restoration play perks");
+        towns.kind=3;towns.beginTrial();check(towns.limit==24*60 && towns.victoryFruit()==11,"late trial perks");
+    }
+    check(towns.save.totalBuilt()==108,"all restoration stages");
+    Game economy;economy.start();economy.page=Live;
+    economy.table.ball={30,122};economy.table.v={0,-3};
+    economy.update(c);economy.update(c);
+    check(economy.save.town[0].events[Routes]==1 && !economy.save.town[1].events[Routes],"route credit once per entry");
+    Game map;map.page=Build;map.save.stars=24;
+    auto tapMap=[&](int key){c.input().latch(key);map.update(c);c.input().latch(0);map.update(c);};
+    tapMap(kA);tapMap(kR);tapMap(kA);tapMap(kR);tapMap(kA);
+    check(map.save.stars==0 && map.save.restored(0)==3,"starter map navigation and price");
+    tapMap(kDown);check(map.choice==6,"map moves one row");
+    tapMap(kB);check(map.page==Home,"map exit");
     Table peg;
     peg.ball=peg.fieldData(0).posts[0]+V{0,10};peg.v={0,-3};
     peg.tick(0,false,false);
