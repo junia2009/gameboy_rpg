@@ -14,8 +14,25 @@ constexpr Color deep[]={hex(0x164478),hex(0x174958),hex(0x472552)};
 constexpr Color sea[]={hex(0x188ec0),hex(0x22886a),hex(0xa23c54)};
 constexpr Color shine[]={sky,mint,hex(0xff9656)};
 constexpr const char* islands[]={"しおかぜビーチ","こもれびのもり","ほしふるかざん"};
-constexpr const char* buildings[]={"とうだい","ふうしゃ","おんせん"};
-constexpr const char* perks[]={"おちても 1かい たすける","ほしの みの かずが 2ばい","ミニゲームが 3びょう のびる"};
+constexpr int sites=12,works=sites*3;
+constexpr const char* projects[3][sites]={
+    {"とうだい","ふうしゃ","おんせん","さんばし","ふなだいく","さかなや","とけいとう","ほしみだい","しんじゅがい","くじらのいえ","さんごのしろ","みなとまつり"},
+    {"とうだい","ふうしゃ","おんせん","つりばし","きこりごや","きのみいちば","はとどけい","ほしのき","はなばたけ","ふくろうのす","せかいじゅ","ほたるまつり"},
+    {"とうだい","ふうしゃ","おんせん","えき","かじや","こうせきいちば","からくりどけい","ほしのかま","ほうせきどう","りゅうのす","ようがんじょう","ひまつり"}
+};
+constexpr int prices[sites][3]={
+    {4,30,84},{8,36,90},{12,40,96},{24,55,120},{28,65,130},{32,70,140},
+    {44,80,160},{50,95,180},{55,110,200},{65,130,230},{80,160,260},{100,200,360}
+};
+enum Activity { Hits,Upper,Routes,Meet,Win,Jackpot,Loot,Combo,ActivityCount,Friends,Guardian };
+struct Task {Activity key;int need[3];};
+constexpr Task tasks[sites]={
+    {Hits,{0,25,180}},{Combo,{0,12,95}},{Friends,{0,2,7}},
+    {Routes,{1,6,20}},{Upper,{5,30,125}},{Win,{1,6,20}},
+    {Meet,{4,12,30}},{Jackpot,{1,4,12}},{Loot,{1,3,8}},
+    {Hits,{80,240,550}},{Guardian,{1,1,1}},{Friends,{6,12,18}}
+};
+constexpr const char* taskNames[]={"まと","うえの まと","のりもの","であい","しょうり","ジャックポット","ごほうび","れんぞくヒット","","なかま","ボスに しょうり"};
 constexpr const char* talents[]={"セーブ +2びょう","スコア +20%","ミニゲーム +1びょう"};
 constexpr Color fur[]={sky,rose,white,mint,gold,violet,hex(0xff9955),violet,rose};
 constexpr auto key="pinball.island.v1";
@@ -81,15 +98,55 @@ struct Save {
     }
 
     int count() const {int n=0;for(int a:level)n+=a>0;return n;}
-    int totalBuilt() const {return std::popcount(unsigned(built));}
+    struct Town {
+        int rank[sites]{},events[ActivityCount]{};
+    } town[3];
+    void logEvent(int area,Activity e){
+        int& n=town[area].events[e];n=std::min(n+1,99999);
+    }
+    int stage(int area,int j) const {
+        if(j<3 && !(site(area)&(1<<j)))return 0;
+        return std::max(j<3?1:0,town[area].rank[j]);
+    }
+    int restored(int a) const {
+        int n=0;for(int j=0;j<sites;j++)n+=stage(a,j);
+        return n;
+    }
+    int totalBuilt() const {return restored(0)+restored(1)+restored(2);}
+    int metric(int a,int j) const {
+        auto e=tasks[j].key;
+        if(e==Friends)return local(a);
+        if(e==Guardian)return (cleared>>a)&1;
+        return town[a].events[e];
+    }
+    int requiredWorks(int j,int rank) const {
+        constexpr int phases[]={0,3,9,18};
+        return std::max(phases[j/3],rank==0?0:rank==1?3:12);
+    }
+    string missing(int a,int j) const {
+        int r=stage(a,j);
+        if(r==3)return "";
+        int need=requiredWorks(j,r);
+        if(restored(a)<need)return "しまの ふっこう "+to_string(restored(a))+"/"+to_string(need);
+        int goal=tasks[j].need[r];
+        if(a==0 && tasks[j].key==Routes)goal=r==2?10:r?4:1;
+        if(metric(a,j)<goal){
+            auto label=tasks[j].key==Routes?(a==0?"なみの レール":a==1?"つた":"トロッコ"):taskNames[tasks[j].key];
+            return string(label)+" "+to_string(metric(a,j))+"/"+to_string(goal);
+        }
+        return "";
+    }
+    int cost(int a,int j) const {int r=stage(a,j);return r==3?0:prices[j][r];}
+    bool build(int a,int j){
+        if(!open(a) || stage(a,j)==3 || !missing(a,j).empty() || stars<cost(a,j))return false;
+        stars-=cost(a,j);town[a].rank[j]=stage(a,j)+1;
+        if(j<3)built|=1<<(3*a+j);
+        return true;
+    }
+
     bool open(int i) const {return !i || (cleared&(1<<(i-1)));}
     int skill(int i) const {return pal>=0 && pal%3==i?level[pal]:0;}
     int site(int i) const {return (built>>(3*i))&7;}
-    int cost(int j) const {return 4+j*4;}
-    bool build(int i,int j){
-        if(!open(i) || (site(i)&(1<<j)) || stars<cost(j)) return false;
-        stars-=cost(j);built|=1<<(3*i+j);return true;
-    }
     string pack() const {
         std::ostringstream out;out<<stars<<' '<<built<<' '<<cleared<<' '<<best<<' '<<pal;
         for(int i=0;i<9;i++)out<<' '<<level[i];
@@ -98,6 +155,12 @@ struct Save {
         for(auto& h:visit){
             for(int id:h.recent)out<<' '<<id;
             out<<' '<<h.seed<<' '<<h.normal<<' '<<h.low<<' '<<h.drought<<' '<<h.afterBoss<<' '<<h.lucky;
+        }
+        out<<" T1";
+        for(int i=0;i<3;i++){
+            out<<' ';
+            for(int j=0;j<sites;j++)out<<stage(i,j);
+            for(int n:town[i].events)out<<' '<<n;
         }
         return out.str();
     }
@@ -125,6 +188,19 @@ struct Save {
                     if(!(in>>id) || id< -1 || id>=speciesCount || (id>=0 && numberOf(id)/perIsland!=j))return;
                 if(!(in>>h.seed>>h.normal>>h.low>>h.drought>>h.afterBoss>>h.lucky) || h.normal<0 || h.normal>4 ||
                    h.low<0 || h.low>11 || h.drought<0 || h.drought>24)return;
+            }
+        }
+        string tag;
+        if(in>>tag){
+            if(tag!="T1")return;
+            for(int i=0;i<3;i++){
+                if(!(in>>state) || state.size()!=sites)return;
+                for(int j=0;j<sites;j++){
+                    int v=state[j]-'0';
+                    if(v<0 || v>3 || (j<3 && bool(a.site(i)&(1<<j))!=(v!=0)))return;
+                    a.town[i].rank[j]=v;
+                }
+                for(int& n:a.town[i].events)if(!(in>>n)||n<0||n>99999)return;
             }
         }
         if(a.pal<0 || a.level[a.pal]) *this=a;
