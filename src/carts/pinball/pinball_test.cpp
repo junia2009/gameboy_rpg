@@ -81,6 +81,45 @@ void testIsland(test::Context& ctx){
         }
         g.write(c);
     }
+    for(int variant=0;variant<3;variant++){
+        for(int side:{0,1}){
+            Table wave;wave.layout=variant;wave.ball={side?210.f:30.f,122};wave.v={0,-3};
+            wave.tick(0,false,false);
+            check(wave.ride==1,"wave ramp entry");
+            for(int k=0;k<54;k++)wave.tick(0,false,false);
+            check(wave.bonus && !wave.ride && std::abs(wave.ball.x-(side?30:210))<1,
+                  "wave crosses to opposite lane");
+            wave.tick(0,false,false);
+            check(!wave.bonus,"award once");
+        }
+        Table forest;forest.layout=variant;
+        forest.ball={120,169};forest.v={0,-3};
+        forest.tick(1,false,false);
+        check(forest.bonus && (forest.hits&4),"moving mushroom bonus");
+        for(int k=0;k<50;k++)forest.tick(1,false,false);
+        check(forest.bumper(1,2).x>139,"mushroom travels along track");
+        Table lava;lava.layout=variant;
+        for(int i=2;i<6;i++){
+            lava.ball=lava.fieldData(2).posts[i]+V{0,11};lava.v={0,-3};
+            lava.tick(2,false,false);
+            check(!lava.visible(i),"rock breaks on hit");
+        }
+        check(lava.bonus && lava.openVent(),"four rocks open the vent");
+        lava.ball=lava.bumper(2,3)+V{0,17};lava.v={0,-3};
+        lava.tick(2,false,false);
+        check(lava.bonus && lava.v.y< -6,"open vent propels ball");
+        for(int k=0;k<6;k++)lava.tick(2,false,false);
+        check(lava.ball.y<lava.bumper(2,3).y-16,"ball clears the vent");
+    }
+    Game stages;stages.area=2;
+    for(int i=0;i<3;i++){
+        stages.ready();
+        check(stages.table.layout==i,"rescue changes next layout");
+        stages.save.level[6+i]=1;
+    }
+    stages.attempt=2;stages.table.broken=4;stages.ready();
+    check(stages.table.broken==4,"rubble persists across balls");
+    stages.start();check(!stages.table.broken,"fresh match resets rocks");
     Game reload;reload.enter(c);
     check(reload.save.count()==9 && reload.save.totalBuilt()==9 && reload.save.cleared==7,"persistence");
     reload.start();check(reload.rescue,"lighthouse");
