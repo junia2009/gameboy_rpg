@@ -14,7 +14,9 @@ struct Edge {V a,b;};
 constexpr Edge rails[]={
     {{12,198},{12,78}},{{12,78},{33,47}},{{33,47},{73,33}},
     {{73,33},{167,33}},{{167,33},{207,47}},{{207,47},{228,78}},
-    {{228,78},{228,198}},{{12,198},{59,232}},{{228,198},{181,232}},
+    {{228,78},{228,198}},
+    // End the rail tangent to the pivot (10 px contact radius vs 7 on the rail).
+    {{12,198},{60.65f,229.49f}},{{228,198},{179.35f,229.49f}},
     {{37,171},{65,207}},{{203,171},{175,207}}
 };
 // The lower return lanes match across tables. Each island has its own upper rail.
@@ -67,6 +69,7 @@ struct Table {
     int sparks[9]{};
     V trail[5]{};
     bool bonus=false;
+    float exitSpeed=4.2f;
     const Layout& fieldData(int island) const {return layouts[island][layout];}
     V bumper(int island,int i) const {
         V p=fieldData(island).targets[i];
@@ -100,6 +103,9 @@ struct Table {
         ball=ball+n*(radius-d+.01f);
         float speed=(v-tipVelocity*u).dot(n);
         if(speed>=0) return false;
+        // At glancing angles keep only the along-surface motion. Powered
+        // switches and rising flippers supply their own impulse.
+        if(boost==0 && tipVelocity.dot(tipVelocity)==0 && speed> -1.2f)bounce=0;
         v=v+n*(boost-(1+bounce)*speed);
         return true;
     }
@@ -111,7 +117,7 @@ struct Table {
         if(along>0 && along<axis.dot(axis) && offset.dot(inward)>0){
             if(contact(e,8,.81f,{},1.3f)) sound=2;
         } else {
-            contact(e,8,.32f);
+            contact(e,8,.12f);
         }
     }
     void tick(int island,bool left,bool right) {
@@ -127,7 +133,7 @@ struct Table {
             ball=wavePath(side,ride);
             if(++ride>54){
                 ride=0;lock=42;
-                v={side?4.2f:-4.2f,2.1f};
+                v={side?exitSpeed:-exitSpeed,2.1f};
                 event();
             }
             return;
@@ -140,12 +146,18 @@ struct Table {
                 Edge old=bat(i,lift[i]);
                 lift[i]=std::clamp(lift[i]+((i?right:left)?.23f:-.14f)/steps,0.f,1.f);
                 Edge now=bat(i,lift[i]);
-                if(contact(now,10,.48f,(now.b-old.b)*steps)) sound=1;
+                bool rising=now.b.y<old.b.y;
+                // Fade the motor in away from the pivot so early taps do not
+                // keep pushing a returning ball back into the lane.
+                float drive=std::clamp((std::abs(ball.x-now.a.x)-7.f)/12.f,0.f,1.f);
+                if(contact(now,10,rising?.48f*drive:.15f,(now.b-old.b)*(steps*drive)) && rising)sound=1;
             }
-            for(int i=0;i<9;i++)contact(wall(island,i),7,.81f);
+            for(int i=0;i<9;i++)contact(wall(island,i),7,.12f);
             for(int i=9;i<11;i++)sling(rails[i]);
             if(island==0 && !lock && v.y<0 && ball.y<=121 && ball.y>=107 &&
                (ball.x<43 || ball.x>197)){
+                // Retain some variation in entry speed to prevent repeating orbits.
+                exitSpeed=3.2f-.11f*v.y;
                 side=ball.x>120;ride=1;ball=wavePath(side,0);v={};return;
             }
             for(int i=0;i<fieldData(island).count;i++){
@@ -154,7 +166,7 @@ struct Table {
                 bool block=rock(island,i);
                 Edge e={p,p};
                 if(block){e.a.x-=6;e.b.x+=6;}
-                if(contact(e,block?10:9,.83f,{},block?0.f:sparks[i]?0.f:1.25f)){
+                if(contact(e,block?10:9,.18f) && !sparks[i]){
                     sparks[i]=10;sound=1;
                     if(block){
                         broken|=1<<i;
@@ -166,7 +178,7 @@ struct Table {
                 V p=bumper(island,i);
                 // Allow an ejected ball to travel through the open vent.
                 if(island==2 && i==3 && openVent() && flash[i])continue;
-                if(contact({p,p},i==3?16:20,.91f,{},flash[i]?0:2.6f) && !flash[i]){
+                if(contact({p,p},i==3?16:20,flash[i]?.12f:.91f,{},flash[i]?0:2.6f) && !flash[i]){
                     hits|=1<<i; flash[i]=10;
                     if(island==1 && i==2)event();
                     if(island==2 && i==3 && openVent()){
