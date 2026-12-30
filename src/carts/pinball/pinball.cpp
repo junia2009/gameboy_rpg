@@ -167,6 +167,7 @@ void trialDraw(Game& g,Screen& s){
 }
 }
 void Game::draw(Console&,Screen& s){
+    if(page==Story)return opening.draw(s);
     water(s,area,t);
     string stock="★ "+to_string(save.stars);
     if(page==Home){
@@ -180,7 +181,7 @@ void Game::draw(Console&,Screen& s){
             s.text(120-Screen::textWidth(entries[i])/2,y+5,entries[i],sel?navy:white);
             if(sel)s.text(48,y+5,">",navy);
         }
-        strip(s,270,notice?note:stock+"   なかま "+to_string(save.count())+"/9   B ほんたい",gold);
+        strip(s,270,notice?note:stock+" "+to_string(save.count())+"/9 SELECT おはなし B でる",gold);
     }else if(page==Help){
         mid(s,18,"あそびかた",gold,2);
         const char* lines[]={"A を ためて はなすと スタート","B か ← で ひだりを はじく","A か → で みぎを はじく","↑ ゆらす   START ひとやすみ",
@@ -217,17 +218,20 @@ void Game::draw(Console&,Screen& s){
         strip(s,263,"A しまを なおす    B もどる",gold);
     }else{
         bool intro=page==Intro,boss=kind==3;
-        mid(s,26,intro?games[kind]:won?"やったね！":"おしい！",gold,2);
+        bool firstRescue=!boss && target==0 && !save.level[0];
+        bool welcome=!intro && won && newFriend && target==0;
+        mid(s,26,intro?games[kind]:welcome?"ただいま！":won?"やったね！":"おしい！",gold,2);
         disk(s,120,117,59,deep[area]);disk(s,120,117,55,sea[area]);
         if(!boss)pet(s,120,119,target,4,t);
         else drawBoss(s,120,117,area);
         mid(s,188,boss?"あらしの ばんにん":names[target],white,2);
         if(intro){
-            mid(s,218,tips[kind]);mid(s,236,boss?"5かい あてよう":to_string(required())+"かい せいこうで なかまに！",mint);
+            mid(s,218,tips[kind]);mid(s,236,firstRescue?"3かい とめて ぼくを みつけて！":boss?"5かい あてよう":to_string(required())+"かい せいこうで なかまに！",mint);
         }else{
             mid(s,216,!won?"また チャレンジしよう":boss?unlocked?(area==2?"ぜんぶの しまを すくった！":"つぎの しまが ひらいた！"):"ボスに かった！":
                 newFriend?"なかまに なった！":"なかよし Lv."+to_string(save.level[target]),mint);
-            mid(s,235,won?(boss?"★ +8":"★ +4"):"★ +1",gold);
+            mid(s,235,welcome && !(save.site(0)&1)?"★ +4  しまを なおす → とうだい":
+                won?(boss?"★ +8":"★ +4"):"★ +1",gold);
         }
         strip(s,265,intro?"A スタート   B スキップ":"A ピンボールへ",gold);
     }
