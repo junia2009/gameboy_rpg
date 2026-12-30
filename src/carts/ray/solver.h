@@ -93,6 +93,7 @@ inline Played playthrough(int node, const Profile& p, uint32_t seed, int limit =
             if ((danger || top > q.y - 140) && s.time % 34 < 14 && (r >> 9) % 5) h |= kA;
             if (std::fabs(dx) < s.boss.hw + 30 && s.time % 24 == 0) h |= kB;
             for (const auto& b : s.bullets) if (b.kind < SunShot && std::fabs(b.x - q.x) < 32 && std::fabs(b.y - q.y + 10) < 32 && s.time % 24 == 0) h |= kB;
+            if (s.p.gun && s.time % 24 == 12 && dx * static_cast<float>(q.dir) > 0 && std::fabs(s.boss.y - s.boss.hh - q.y + 9) < s.boss.hh + 12) h |= kB;
             if (s.p.leaves && s.time % 40 == 7) h |= kR;
         } else {
             const bool tall = s.h > s.w;
@@ -104,6 +105,7 @@ inline Played playthrough(int node, const Profile& p, uint32_t seed, int limit =
             if (hold == 0 && (wall || pit || foe || tall || (s.at(tx, ty) == '~' && q.y > 150)) && (r >> 11) % 6 == 0) hold = 14 + static_cast<int>((r >> 15) % 12);
             if (hold > 0) { --hold; if (hold > 1) h |= kA; }
             if (foe && s.time % 24 == 0) h |= kB;
+            if (s.p.gun && s.time % 24 == 12) for (const auto& e : s.ents) if (!e.dead && e.kind < kEnemies && (e.x - q.x) * static_cast<float>(q.dir) > 0 && std::fabs(e.x - q.x) < 120 && std::fabs(e.y - q.y) < 22) h |= kB;
             if (s.p.leaves && foe && s.time % 50 == 7) h |= kR;
             if (std::fabs(q.x - mark) > 20) { mark = q.x; stuck = 0; } else if (++stuck > 150) { back = 50; stuck = 0; }
             if (back > 0) { --back; h = static_cast<uint16_t>((h & ~kRight) | kLeft | (back % 20 > 8 ? kA : 0)); }

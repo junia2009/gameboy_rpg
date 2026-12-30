@@ -110,6 +110,13 @@ inline const Sfx& of(int id) {
         v[SSwitch] = {{0, n(1, 700, 1000, .06f, .2f)}};
         v[SNo] = {{0, n(1, 160, 0, .08f, .24f)}};
         v[SWarn] = {{0, n(1, 880, 0, .06f, .28f)}, {8, n(1, 880, 0, .06f, .28f)}};
+        v[SGun] = {{0, n(1, 1320, 420, .06f, .22f, Wave::Pulse25)}, {0, n(2, 4200, 1600, .04f, .16f, Wave::Noise)}};
+        v[SShotgun] = {{0, n(2, 2600, 300, .16f, .34f, Wave::Noise)}, {0, n(1, 300, 110, .1f, .26f)}};
+        v[SRifle] = {{0, n(1, 2100, 260, .12f, .26f, Wave::Pulse12)}, {0, n(2, 6000, 900, .1f, .24f, Wave::Noise)}};
+        v[SLaunch] = {{0, n(1, 180, 420, .1f, .32f)}, {0, n(2, 900, 400, .08f, .22f, Wave::Noise)}};
+        v[SBlast] = {{0, n(2, 1100, 110, .36f, .42f, Wave::Noise)}, {0, n(1, 170, 45, .26f, .34f)}};
+        v[SMissile] = {{0, n(2, 900, 3000, .2f, .2f, Wave::Noise)}, {0, n(1, 520, 880, .08f, .18f, Wave::Pulse25)}, {4, n(1, 620, 980, .08f, .18f, Wave::Pulse25)}};
+        v[SRail] = {{0, n(1, 2600, 90, .34f, .32f, Wave::Pulse12)}, {0, n(2, 7000, 500, .3f, .3f, Wave::Noise)}};
         return v;
     }();
     return all[static_cast<size_t>(id)];

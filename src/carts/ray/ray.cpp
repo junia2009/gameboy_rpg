@@ -19,6 +19,7 @@ namespace {
 constexpr auto kTitle = "HOVER DODGE 2";
 constexpr const char* kWorldName[kWorlds] = {"アイギス", "ネレイス", "ユメユキ", "ヘファイス", "ノクス", "？？？"};
 constexpr const char* kWorldNote[kWorlds] = {"みどりの ほし", "うみの ほし", "ゆきの ほし", "ほのおの ほし", "よるの ほし", "こだまの ほし"};
+const Color kGunColor[kGuns] = {hex(0x8888A8), hex(0xFFD65A), hex(0x96F0F0), hex(0xFFCE6E), hex(0xE8BE6E), hex(0x78E08C), hex(0xBEFAFF)};
 constexpr const char* kLeafName[5] = {"ひだまりのは", "しおさいのは", "こなゆきのは", "ほむらのは", "よあけのは"};
 const Color kGold = hex(0xFFD860), kSky = hex(0x90D8FF), kPanel = hex(0x20204C), kPink = hex(0xFF90A8), kGray = hex(0x8888A8);
 
@@ -341,7 +342,7 @@ private:
         s.blit(spr("items", 0), 104, 233); s.text(120, 240, num(p_.seeds), kWhite, kInk);
         s.blit(spr("items", 3), 172, 234); s.text(192, 240, num(p_.medalCount()), kWhite, kInk);
         s.text(12, 258, world_ == p_.at ? "A しゅっぱつ     SELECT はなす" : "A この ほしへ とぶ", world_ == p_.at ? kSky : kGold, kInk);
-        s.text(12, 272, p_.sp ? "B メニュー (スキルが おぼえられる!)" : "B メニュー (スキル・おみせ)", p_.sp ? kGold : kSky, kInk);
+        s.text(12, 272, p_.sp ? "B メニュー (スキルが おぼえられる!)" : "B メニュー (スキル・おみせ・じゅう)", p_.sp ? kGold : kSky, kInk);
     }
 
     // ------------------------------------------------------------ メニュー
@@ -349,22 +350,22 @@ private:
     std::string note_;
     int noteT_ = 0;
     void say(const char* text) { note_ = text; noteT_ = 150; }
-    int rows() const { return tab_ == 0 ? kSkills : tab_ == 1 ? 1 + kGears : tab_ == 2 ? kGears : 1; }
+    int rows() const { return tab_ == 0 ? kSkills : tab_ == 1 ? 1 + kGears : tab_ == 2 ? kGuns : tab_ == 3 ? kGears : 1; }
     void updateMenu(Console& c) {
         auto& in = c.input();
         if (noteT_ > 0) --noteT_;
         if (in.pressed(kB | kStart)) { play(c, SSwitch); save(c); mode_ = Mode::Map; return; }
-        if (in.pressed(kLeft | kRight | kL | kR)) { tab_ = (tab_ + (in.pressed(kRight | kR) ? 1 : 3)) % 4; row_ = 0; noteT_ = 0; c.audio().play(sfx::cursor()); }
+        if (in.pressed(kLeft | kRight | kL | kR)) { tab_ = (tab_ + (in.pressed(kRight | kR) ? 1 : 4)) % 5; row_ = 0; noteT_ = 0; c.audio().play(sfx::cursor()); }
         if (in.repeat(kUp)) { row_ = (row_ + rows() - 1) % rows(); c.audio().play(sfx::cursor()); }
         if (in.repeat(kDown)) { row_ = (row_ + 1) % rows(); c.audio().play(sfx::cursor()); }
         if (!in.pressed(kA)) return;
+        auto buy = [&](int cost) { if (p_.seeds < cost) { say("たねが たりないっす……"); play(c, SNo); return false; } p_.seeds -= cost; play(c, SMedal); say("まいどありっす!"); return true; };
         if (tab_ == 0) {
             int& r = p_.skill[static_cast<size_t>(row_)];
             if (r >= kSkillInfo[row_].max) { say("もう さいだいっす!"); play(c, SNo); }
             else if (!p_.sp) { say("SPが たりないっす。 レベルを あげるっす!"); play(c, SNo); }
             else { ++r; --p_.sp; play(c, SLevel); say("つよく なったっす!"); save(c); }
         } else if (tab_ == 1) {
-            auto buy = [&](int cost) { if (p_.seeds < cost) { say("たねが たりないっす……"); play(c, SNo); return false; } p_.seeds -= cost; play(c, SMedal); say("まいどありっす!"); return true; };
             if (row_ == 0) { if (p_.bento >= 5) { say("おべんとうは 5こまでっす!"); play(c, SNo); } else if (buy(20)) ++p_.bento; }
             else if (row_ == 1) { if (p_.charm >= 3) { say("おまもりは 3まいまでっす!"); play(c, SNo); } else if (buy(60)) ++p_.charm; }
             else {
@@ -374,20 +375,26 @@ private:
                 else if (buy(kGearInfo[g].cost)) { p_.gears |= 1 << g; p_.gear = g; say("さっそく そうびしたっす!"); }
             }
             save(c);
-        } else if (tab_ == 2) {
+        } else if (tab_ == 2) {  // 銃火器: かう・もちかえる
+            if (p_.guns >> row_ & 1) { p_.gun = row_; play(c, SCheck); say(row_ ? "もちかえたっす! B で まえに うてるっす!" : "パルスだけで いくっすね!"); }
+            else if (!p_.worldOpen(kGunInfo[row_].world)) { say("まだ しいれちゅうっす!"); play(c, SNo); }
+            else if (buy(kGunInfo[row_].cost)) { p_.guns |= 1 << row_; p_.gun = row_; say("さっそく もったっす! B で まえに うてるっす!"); }
+            save(c);
+        } else if (tab_ == 3) {
             if (p_.gears >> row_ & 1) { p_.gear = row_; play(c, SCheck); say("にあってるっす!"); save(c); } else { play(c, SNo); say("まだ もってないっす"); }
         } else { play(c, SCheck); save(c); go([this, &c] { mode_ = Mode::Title; cursor_ = 0; c.audio().playMusic(&sound::title); }); }
     }
     void drawMenu(Screen& s) {
         starfield(s, static_cast<float>(t_) * .4f, t_);
-        static constexpr const char* tabs[] = {"スキル", "おみせ", "そうび", "きろく"};
-        for (int i = 0; i < 4; ++i) {
+        static constexpr const char* tabs[] = {"スキル", "おみせ", "じゅう", "そうび", "きろく"};
+        for (int i = 0; i < 5; ++i) {
             const bool on = i == tab_;
-            s.roundRect(5 + i * 58, on ? 4 : 7, 56, 20, on ? hex(0x5898FF) : hex(0x30306C), kInk);
-            s.text(5 + i * 58 + (56 - Screen::textWidth(tabs[i])) / 2, on ? 10 : 12, tabs[i], on ? kWhite : kGray, kInk);
+            s.roundRect(4 + i * 47, on ? 4 : 7, 45, 20, on ? hex(0x5898FF) : hex(0x30306C), kInk);
+            s.text(4 + i * 47 + (45 - Screen::textWidth(tabs[i])) / 2, on ? 10 : 12, tabs[i], on ? kWhite : kGray, kInk);
         }
         panel(s, 4, 22, 232, 186);
         const char* desc = "";
+        int gun = 0;  // したに くわしく だす 銃
         auto line = [&](int i, std::string_view name, Color col) {
             const int y = 46 + i * 19;
             if (i == row_) { s.blendRect(9, y - 5, 222, 18, hex(0x5870D0), 8); leafIcon(s, 11, y - 1, kLeafColor[0]); }
@@ -414,6 +421,18 @@ private:
             desc = row_ == 0 ? "HPを はんぶん かいふく。 ステージちゅうに START で たべる" : row_ == 1 ? "たおれても いちどだけ その場で たちあがる" : p_.worldOpen(kGearInfo[row_ - 1].world) ? kGearInfo[row_ - 1].desc : "ほしを すすむと みせに ならぶ";
             if (row_ == 1) desc = "たおれても いちどだけ そのばで たちあがる";
         } else if (tab_ == 2) {
+            s.blit(spr("items", 0), 10, 24); s.text(28, 30, num(p_.seeds), kGold, kInk); s.text(84, 30, "B で まえに うつ じゅう", hex(0xA0A8D8), kInk);
+            for (int g = 0; g < kGuns; ++g) {
+                const auto& u = kGunInfo[g];
+                const bool open = p_.worldOpen(u.world), have = p_.guns >> g & 1;
+                const int y = line(g, open || have ? u.name : "？？？", have ? kWhite : open ? hex(0xC8CCE8) : hex(0x606090));
+                if (g && (open || have)) s.blit(spr("guns", g - 1), 92, y - 4); else if (g) s.blit(spr("guns", g - 1), 92, y - 4, {.solid = hex(0x101030)});
+                const std::string q = p_.gun == g ? "E" : have ? "もってる" : open ? num(u.cost) : "みてい";
+                s.text(230 - Screen::textWidth(q), y, q, p_.gun == g ? kGold : have || !open ? kGray : p_.seeds >= u.cost ? kGold : kPink, kInk);
+            }
+            desc = p_.worldOpen(kGunInfo[row_].world) || p_.guns >> row_ & 1 ? kGunInfo[row_].desc : "ほしを すすむと みせに ならぶ";
+            gun = row_ && (p_.worldOpen(kGunInfo[row_].world) || p_.guns >> row_ & 1) ? row_ : 0;
+        } else if (tab_ == 3) {
             s.text(12, 30, "ひとつだけ みに つけられる", hex(0xA0A8D8), kInk);
             for (int g = 0; g < kGears; ++g) {
                 const bool have = p_.gears >> g & 1;
@@ -434,6 +453,22 @@ private:
             s.text(120, 161, "ほしのは", kWhite, kInk);
             s.blendRect(9, 184, 222, 18, hex(0x5870D0), 8); centered(s, 189, "A セーブして タイトルへ", kGold);
             desc = p_.medalCount() == 33 ? "パラス: ……ぜんぶ、 きろく しました。" : p_.kos == 0 ? "まだ いちども たおれてないっす! すごいっす!" : "なんどだって たちあがる! きろくしてるっす!";
+        }
+        if (gun) {  // 銃の え と せいのう
+            const auto& u = kGunInfo[gun];
+            panel(s, 4, 184, 232, 88, kGunColor[gun]);
+            s.roundRect(10, 191, 74, 38, hex(0x101030), hex(0x5868B8));
+            s.blit(spr("gunsBig", gun - 1), 15, 195 + static_cast<int>(std::sin(static_cast<float>(t_) * .06f) * 1.6f));
+            s.text(92, 192, u.type, kGunColor[gun], kInk);
+            const std::pair<const char*, int> stats[] = {{"いりょく", u.power}, {"れんしゃ", u.rate}, {"とどく", u.range}};
+            for (int i = 0; i < 3; ++i) {
+                s.text(92, 205 + i * 11, stats[i].first, hex(0xA0A8D8), kInk);
+                for (int k = 0; k < 5; ++k) s.fillRect(142 + k * 16, 206 + i * 11, 14, 5, k < stats[i].second ? kGunColor[gun] : hex(0x303064));
+            }
+            int y = 242;
+            for (const auto& l : wrapText(noteT_ > 0 ? note_ : std::string(desc), 26)) { s.text(14, y, l, noteT_ > 0 ? kGold : kWhite, kInk); y += 14; }
+            s.text(8, 276, p_.guns >> gun & 1 ? "←→ ページ  A もつ  B もどる" : "←→ ページ  A かう  B もどる", kSky, kInk);
+            return;
         }
         panel(s, 4, 212, 232, 58, hex(0xFFA848));
         s.blit(spr("paulo", t_ / 16 % 2), 10, 230 + static_cast<int>(std::sin(static_cast<float>(t_) * .08f) * 2));
@@ -621,6 +656,12 @@ private:
         const int yy = mid ? y - 9 : y;
         if (mid) s.blit(sp, x - 18, yy - 19, {.flipX = q.dir < 0});
         else stand(s, sp, x, y, q.dir < 0, 2);
+        if (g.p.gun && g.phase == Stage::Play && q.asleep == 0 && q.dash == 0 && q.hurt <= 10) {  // 手にした 銃 (うつと さがる)
+            const Sprite& gun = spr("guns", g.p.gun - 1);
+            const int kick = q.gunT > 8 ? 3 : q.gunT > 4 ? 1 : 0, gx = x + q.dir * (12 - kick), gy = y - 8 + (f == 3 || f == 5 || f == 1 ? 1 : 0);
+            s.blit(gun, gx - gun.w / 2, gy - gun.h / 2, {.flipX = q.dir < 0});
+            if (q.gunT > 9) { disc(s, gx + q.dir * 14, gy - 1, 4, kGunColor[g.p.gun]); disc(s, gx + q.dir * 14, gy - 1, 2, kWhite); }
+        }
         if (q.charge > 12) {
             const float r = 22.f - static_cast<float>(g.time % 16);
             ring(s, static_cast<float>(x), static_cast<float>(y - 10), std::max(4.f, r), q.charge >= g.chargeTime() ? kGold : kSky);
@@ -785,6 +826,19 @@ private:
                 break;
             case SunShot: s.blendRect(x - 7, y - 7, 14, 14, kGold, 5); orb(5, hex(0xFFB020), hex(0xFFE880), kWhite); break;
             case Frost: s.hline(x - 5, y, 11, hex(0xC0F0FF)); s.vline(x, y - 5, 11, hex(0xC0F0FF)); for (int i = -3; i <= 3; ++i) { s.pset(x + i, y + i, kWhite); s.pset(x + i, y - i, kWhite); } break;
+            case Harpe: { const int d = b.vx > 0 ? 1 : -1; for (int i = -5; i <= 5; ++i) { const int bend = i * i / 6; s.fillRect(x + d * (3 - bend) - 1, y + i, 3, 1, std::abs(i) < 3 ? kWhite : hex(0xFFD65A)); } s.hline(d > 0 ? x - 9 : x + 2, y, 8, hex(0xFFE9A0)); break; }
+            case Triaina: { const int d = b.vx > 0 ? 1 : -1; for (int i = 0; i < 9; ++i) s.vline(x + d * (3 - i), y - static_cast<int>(b.vy * static_cast<float>(i) / 5.4f) - (i < 5 ? i / 2 : 1), i < 5 ? i / 2 * 2 + 1 : 2, i < 3 ? kWhite : i < 6 ? hex(0x96F0F0) : hex(0x2898C8)); break; }
+            case Pelion: { const int d = b.vx > 0 ? 1 : -1; for (int i = 0; i < 26; ++i) { const int w = i < 6 ? i / 2 : i < 14 ? 1 : 0; s.vline(x + d * (6 - i), y - w, w * 2 + 1, i < 6 ? kWhite : i < 14 ? hex(0xFFCE6E) : hex(0xC07840)); } break; }
+            case Ropalon: disc(s, x, y, 6, kInk); disc(s, x, y, 5, hex(0x96602C)); disc(s, x - 1, y - 1, 3, hex(0xE8BE6E)); s.fillRect(x + (t / 4 % 2 ? 3 : -4), y - 6, 2, 3, hex(0xFFE060)); s.fillRect(x - static_cast<int>(b.vx * 3), y - static_cast<int>(b.vy * 3), 3, 3, hex(0xB0A8A0)); break;
+            case Hydra: {
+                for (int i = 5; i > 0; --i) disc(s, x - static_cast<int>(b.vx * static_cast<float>(i) * 1.1f), y - static_cast<int>(b.vy * static_cast<float>(i) * 1.1f + std::sin(static_cast<float>(b.t + i * 3) * .5f) * 2), i < 3 ? 2 : 1, i % 2 ? hex(0x50B868) : hex(0x2C8048));
+                disc(s, x, y, 5, kInk); disc(s, x, y, 4, hex(0x70D888)); s.fillRect(x + (b.vx > 0 ? 1 : -2), y - 2, 2, 2, hex(0xFFE046)); s.fillRect(x + (b.vx > 0 ? 5 : -7), y, 3, 1, hex(0xF04870)); break; }
+            case Keraunos: {
+                const int end = b.vx > 0 ? kScreenW : 0, lo = std::min(x, end), n = std::abs(end - x), w = std::max(0, 5 - b.t / 3);
+                if (b.t < 9) s.blendRect(lo, y - w - 3, n, w * 2 + 7, hex(0x60C8FF), 7);
+                s.fillRect(lo, y - w / 2, n, std::max(1, w), b.t < 5 ? kWhite : hex(0xBEFAFF));
+                for (int i = 0; i + 8 <= n; i += 8) { const auto z = [&](int k) { return static_cast<int>(hash2(k, b.t / 3) % 17) - 8; }; const int y0 = y + z(i / 8), y1 = y + z(i / 8 + 1); for (int k = 0; k < 8; ++k) s.fillRect(lo + i + k, y0 + (y1 - y0) * k / 8, 2, 2, b.t % 4 < 2 ? hex(0xFFF0A0) : hex(0xBEFAFF)); }
+                break; }
             case Returned: ring(s, static_cast<float>(x), static_cast<float>(y), 8, kSky); orb(6, hex(0x40B0FF), hex(0xC0F0FF), kWhite); break;
         }
     }

@@ -41,6 +41,19 @@ inline constexpr GearInfo kGearInfo[] = {
 };
 constexpr int kGears = 7;
 
+// 銃火器: なまえは ギリシャ神話の 武器から。B で パルスと いっしょに まえへ うつ
+struct GunInfo { const char* name; const char* type; const char* desc; int cost; int world; int cool; int power; int rate; int range; };  // power, rate, range は みせの めもり (1〜5)
+constexpr int kGuns = 7;
+inline constexpr GunInfo kGunInfo[kGuns] = {
+    {"なし", "パルスだけ", "はじめの かたち。 パルス いっぽん!", 0, 0, 0, 0, 0, 0},
+    {"ハルペー", "ハンドガン", "ペルセウスの かま。 かるくて れんしゃが きく", 25, 0, 14, 1, 5, 3},
+    {"トリアイナ", "ショットガン", "ポセイドンの みつまた。 3ぽうこうに ひろがる", 80, 1, 26, 3, 3, 2},
+    {"ペリオン", "スナイパー", "アキレウスの やり。 てきも たても つらぬく", 130, 2, 28, 3, 3, 5},
+    {"ロパロン", "グレネード", "ヘラクレスの こんぼう。 とんで ばくはつ する", 180, 3, 38, 4, 2, 3},
+    {"ヒュドラ", "ミサイル", "ヘラクレスの どくや。 3つの くびが てきを おう", 230, 4, 36, 4, 2, 4},
+    {"ケラウノス", "レールガン", "ゼウスの いかずち。 かべも つらぬく いちげき", 300, 4, 54, 5, 1, 5},
+};
+
 struct Profile {
     int level = 1, xp = 0, sp = 0, seeds = 0;
     std::array<int, kSkills> skill{};
@@ -55,6 +68,7 @@ struct Profile {
     int beaten = 0;      // たおした てき
     int frames = 0;      // あそんだ じかん
     int ended = 0;
+    int guns = 1, gun = 0;  // もっている 銃 (ビット)・つかう 銃
     int at = 0;          // レイが いる ほし
 
     int maxHp() const { return 20 + (level - 1) * 4 + skill[HpUp] * 8; }
@@ -87,7 +101,7 @@ struct Profile {
           << leaves << ' ' << leaf << ' ' << cleared << ' ' << seen << ' ' << kos << ' ' << beaten << ' ' << frames << ' ' << ended;
         for (int v : skill) o << ' ' << v;
         for (int v : medals) o << ' ' << v;
-        o << ' ' << at;
+        o << ' ' << at << ' ' << guns << ' ' << gun;
         return o.str();
     }
     bool decode(const std::string& text) {
@@ -101,6 +115,9 @@ struct Profile {
         if (!in) return false;
         if (!(in >> p.at) || p.at < 0 || p.at >= kWorlds || !p.worldOpen(p.at))  // まえの セーブには ない: いちばん さきの ほしに いる
             for (int w = 0; w < kWorlds; ++w) if (p.worldOpen(w)) p.at = w;
+        if (!(in >> p.guns >> p.gun)) { p.guns = 1; p.gun = 0; }
+        p.guns = (p.guns | 1) & ((1 << kGuns) - 1);
+        if (p.gun < 0 || p.gun >= kGuns || !(p.guns >> p.gun & 1)) p.gun = 0;
         p.level = std::clamp(p.level, 1, kMaxLevel);
         p.xp = std::max(0, p.xp); p.sp = std::max(0, p.sp);
         p.seeds = std::clamp(p.seeds, 0, 99999);

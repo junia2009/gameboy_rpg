@@ -24,16 +24,17 @@ const Level& levelAt(int node);
 
 enum Kind : uint8_t { Porun, Pyonta, Hanemushi, Togeuni, Houdai, Tobiuo, Kodama, Tatemushi, Hidane, Koumori, kEnemies,
                       LiftH = 20, LiftV, Press, Fog };
-enum Shot : uint8_t { Pellet, BigShot, GroundWave, DarkShot, Crate, FallStar, Beam, Pillar, SunShot, Frost, Returned };
+enum Shot : uint8_t { Pellet, BigShot, GroundWave, DarkShot, Crate, FallStar, Beam, Pillar, SunShot, Frost, Returned,
+                      Harpe, Triaina, Pelion, Ropalon, Hydra, Keraunos };  // SunShot から うしろは レイの たま
 enum Snd { SJump, SFlap, SStomp, SPulse, SCharge, SHit, SHurt, SSeed, SMedal, SHeart, SBreak, SSpring, SShot, SDash, SBubble, SDawn,
-           SLevel, SCheck, SGoal, SKo, SBoss, SBossHit, SBossDown, SBump, SSplash, SFreeze, SSleep, SPlink, SRadio, SSwitch, SNo, SWarn, kSnds };
+           SLevel, SCheck, SGoal, SKo, SBoss, SBossHit, SBossDown, SBump, SSplash, SFreeze, SSleep, SPlink, SRadio, SSwitch, SNo, SWarn, SGun, SShotgun, SRifle, SLaunch, SBlast, SMissile, SRail, kSnds };
 
 struct Ent {
     Kind kind; float x, y, vx = 0, vy = 0; float ox = 0, oy = 0;
     int hp = 1, t = 0, state = 0, dir = -1, flash = 0, frozen = 0;
     bool dead = false, awake = false;
 };
-struct Bullet { Shot kind; float x, y, vx, vy; int t = 0; int dmg = 0; bool dead = false; };
+struct Bullet { Shot kind; float x, y, vx, vy; int t = 0; int dmg = 0; bool dead = false; int last = -1; };  // last = さいごに あてた てき (つらぬく たま)
 struct Drop { int kind; float x, y, vx, vy; int t = 0; bool dead = false; };  // 0=たね 1=ハート 2=EN 3=おべんとう
 struct Spark { float x, y, vx, vy; int life; int color; int size; };
 struct Popup { float x, y; int t; int value; int kind; };                   // kind 0=ダメージ 1=うけた 2=かいふく 3=XP
@@ -45,6 +46,7 @@ struct Player {
     int coyote = 0, buffer = 0, flapsLeft = 0, flapT = 0, run = 0, anim = 0;
     int inv = 0, hurt = 0, pulse = 0, pulseR = 0, cool = 0, charge = 0;
     int bubble = 0, dash = 0, dawn = 0, asleep = 0, barrier = 0;
+    int gunCool = 0, gunT = 0;
     float sleep = 0, en = 20;
     int hp = 20;
     int riding = -1;
@@ -54,7 +56,7 @@ struct Boss {
     bool on = false;
     int kind = 0;
     float x = 0, y = 0, vx = 0, vy = 0, tx = 0, ty = 0;
-    int hp = 0, maxHp = 0, t = 0, state = 0, step = 0, flash = 0, warn = 0, dir = -1, inv = 0, count = 0;
+    int hp = 0, maxHp = 0, t = 0, state = 0, step = 0, flash = 0, warn = 0, dir = -1, inv = 0, count = 0, gunInv = 0;
     bool rewound = false;
     int dying = 0;
     float hw = 30, hh = 16;
@@ -134,6 +136,8 @@ private:
 
     void player(uint16_t held, uint16_t pressed);
     void useLeaf();
+    void fireGun(bool big);
+    void blast(Bullet& b);
     void movePlayer();
     bool blocked(float x, float y, float hw, float hh) const;
     void bump(int tx, int ty);
@@ -152,7 +156,7 @@ private:
     void aim(Shot k, float x, float y, float speed, float spread = 0);
     void items();
     void bossStep();
-    void damageBoss(int dmg);
+    void damageBoss(int dmg, bool gun = false);
     void styx(); void charon(); void orthros(); void cerberus(); void nyx(); void echo();
     void nextStep(int state) { boss.state = state; boss.t = 0; boss.count = 0; }
     bool glide(float x, float y, float speed);

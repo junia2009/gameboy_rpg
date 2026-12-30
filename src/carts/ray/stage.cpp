@@ -205,6 +205,8 @@ void Stage::player(uint16_t held, uint16_t pressed) {
     if (q.inv > 0) --q.inv;
     if (q.hurt > 0) --q.hurt;
     if (q.cool > 0) --q.cool;
+    if (q.gunCool > 0) --q.gunCool;
+    if (q.gunT > 0) --q.gunT;
     if (q.pulse > 0) --q.pulse;
     if (q.bubble > 0) --q.bubble;
     if (q.dawn > 0) --q.dawn;
@@ -273,9 +275,9 @@ void Stage::player(uint16_t held, uint16_t pressed) {
 
     // パルス: B で すぐ、ながおしで ため
     if (held & kB) { if (++q.charge == chargeTime()) { snd(SCharge); burst(q.x, q.y - 10, 10, 1, 2); } }
-    if ((pressed & kB) && q.cool == 0) firePulse(false);
+    if (pressed & kB) { if (q.cool == 0) firePulse(false); if (q.gunCool == 0) fireGun(false); }
     if (!(held & kB)) {
-        if (q.charge >= chargeTime()) firePulse(true);
+        if (q.charge >= chargeTime()) { firePulse(true); fireGun(true); }
         q.charge = 0;
     }
     if (pressed & kL) {
@@ -515,6 +517,37 @@ void Stage::firePulse(bool big) {
         snd(SPlink);
     }
     if (boss.on && !boss.dying && std::fabs(boss.x - cx) < boss.hw + r && std::fabs(boss.y - boss.hh - cy) < boss.hh + r * .8f) damageBoss(dmg);
+}
+
+// 銃: まえへ うつ。ためて はなすと つよい たま
+void Stage::fireGun(bool big) {
+    Player& q = pl;
+    if (!p.gun) return;
+    q.gunCool = kGunInfo[p.gun].cool; q.gunT = 12;
+    const float d = static_cast<float>(q.dir), x = q.x + d * 16, y = q.y - 9;
+    const auto dmg = [&](float k) { return std::max(1, static_cast<int>(static_cast<float>(p.atk()) * k * (big ? 2.5f : 1.f) + .5f)); };
+    switch (p.gun) {
+        case 1: shoot(Harpe, x, y, d * 6, 0, dmg(.5f)); snd(SGun); break;
+        case 2: for (int i = -1; i <= 1; ++i) shoot(Triaina, x, y, d * 5.4f, static_cast<float>(i) * 1.1f, dmg(.5f)); snd(SShotgun); break;
+        case 3: shoot(Pelion, x, y, d * 8.5f, 0, dmg(.9f)); snd(SRifle); break;
+        case 4: shoot(Ropalon, x, y - 2, d * 3.6f + q.vx * .4f, -1.5f, dmg(1.2f)); snd(SLaunch); break;
+        case 5: for (int i = -1; i <= 1; ++i) shoot(Hydra, x, y, d * 2.6f, static_cast<float>(i) * 1.6f, dmg(.5f)); snd(SMissile); break;
+        default: {  // ケラウノス: うった しゅんかんに がめんの はしまで とどく
+            shoot(Keraunos, x, y, d, 0, dmg(1.7f)); snd(SRail); shake = std::max(shake, 6);
+            const float reach = d > 0 ? camX + kViewW + 8 : camX - 8;
+            const auto hit = [&](float ex, float half) { return d > 0 ? ex + half > x - 10 && ex - half < reach : ex - half < x + 10 && ex + half > reach; };
+            for (auto& e : ents) if (!e.dead && e.kind < kEnemies && hit(e.x, 7) && std::fabs(e.y - 8 - y) < 17) damageEnemy(e, dmg(1.7f));
+            if (boss.on && !boss.dying && hit(boss.x, boss.hw) && std::fabs(boss.y - boss.hh - y) < boss.hh + 8) damageBoss(dmg(1.7f), true);
+        }
+    }
+    if (p.gun >= 2 && q.ground) q.vx -= d * .7f;  // はんどう
+}
+// ロパロンの ばくはつ
+void Stage::blast(Bullet& b) {
+    b.dead = true; snd(SBlast); shake = std::max(shake, 5);
+    burst(b.x, b.y, 16, 2, 3.2f, 3); burst(b.x, b.y, 8, 0, 2.f, 3);
+    for (auto& e : ents) if (!e.dead && e.kind < kEnemies && std::hypot(e.x - b.x, e.y - 8 - b.y) < 38) damageEnemy(e, b.dmg);
+    if (boss.on && !boss.dying && std::fabs(boss.x - b.x) < boss.hw + 24 && std::fabs(boss.y - boss.hh - b.y) < boss.hh + 24) damageBoss(b.dmg, true);
 }
 
 void Stage::useLeaf() {
@@ -759,23 +792,38 @@ void Stage::shots() {
             const float dx = pl.x - b.x, dy = pl.y - 10 - b.y, d = std::max(1.f, std::sqrt(dx * dx + dy * dy));
             b.vx = approach(b.vx, dx / d * 1.5f, .03f); b.vy = approach(b.vy, dy / d * 1.5f, .03f);
         }
+        if (b.kind == Keraunos) { if (b.t > 14) b.dead = true; continue; }
+        if (b.kind == Ropalon) b.vy = std::min(4.5f, b.vy + .17f);
+        if (b.kind == Hydra && b.t > 8) {  // いちばん ちかい てきを おう
+            float best = 170, tx = 0, ty = 0;
+            for (const auto& e : ents) if (!e.dead && e.kind < kEnemies) if (const float d = std::hypot(e.x - b.x, e.y - 8 - b.y); d < best) { best = d; tx = e.x; ty = e.y - 8; }
+            if (boss.on && !boss.dying) if (const float d = std::hypot(boss.x - b.x, boss.y - boss.hh - b.y) - boss.hw; d < best + 100) { best = std::max(0.f, d); tx = boss.x; ty = boss.y - boss.hh; }
+            if (best < 170 || (boss.on && !boss.dying)) { const float dx = tx - b.x, dy = ty - b.y, n = std::max(1.f, std::hypot(dx, dy)); b.vx = approach(b.vx, dx / n * 4.2f, .34f); b.vy = approach(b.vy, dy / n * 4.2f, .34f); }
+        }
         b.x += b.vx; b.y += b.vy;
         const bool friendly = b.kind >= SunShot;
         const bool hitsWall = b.kind != GroundWave && b.kind != Crate && b.kind != DarkShot && solid(at(tileOf(b.x), tileOf(b.y))) && !(b.kind == Returned && boss.on);
         if (b.kind == GroundWave && solid(at(tileOf(b.x), tileOf(b.y - 6)))) b.dead = true;
+        if (hitsWall && b.kind == Ropalon) { blast(b); continue; }
         if (hitsWall) { b.dead = true; burst(b.x, b.y, 4, friendly ? 0 : 3); }
-        if (b.t > (b.kind == Frost ? 24 : b.kind == DarkShot ? 300 : 280)) b.dead = true;
+        if (b.t > (b.kind == Frost ? 24 : b.kind == Harpe ? 26 : b.kind == Triaina ? 16 : b.kind == Pelion ? 34 : b.kind == Hydra ? 110 : b.kind == DarkShot ? 300 : 280)) b.dead = true;
         if (b.x < -40 || b.x > width() + 40 || b.y < -60 || b.y > height() + 40) b.dead = true;
         if (b.dead) continue;
         if (friendly) {
+            const bool gun = b.kind >= Harpe;
             for (auto& e : ents) {
+                const int id = static_cast<int>(&e - ents.data());
+                if (id == b.last) continue;
                 if (e.dead || e.kind >= kEnemies || std::fabs(e.x - b.x) > 13 || std::fabs(e.y - 8 - b.y) > 14) continue;
-                if (e.kind == Tatemushi && b.kind == SunShot && !e.frozen && b.vx * static_cast<float>(e.dir) < 0) snd(SPlink);
+                if (b.kind == Ropalon) { blast(b); break; }
+                if (e.kind == Tatemushi && (b.kind == SunShot || b.kind == Harpe || b.kind == Triaina || b.kind == Hydra) && !e.frozen && b.vx * static_cast<float>(e.dir) < 0) snd(SPlink);
                 else damageEnemy(e, b.dmg, b.kind == Frost);
-                b.dead = true; burst(b.x, b.y, 5, 0);
+                burst(b.x, b.y, 5, 0);
+                if (b.kind == Pelion) { b.last = id; continue; }
+                b.dead = true;
                 break;
             }
-            if (!b.dead && boss.on && !boss.dying && std::fabs(boss.x - b.x) < boss.hw + 4 && std::fabs(boss.y - boss.hh - b.y) < boss.hh + 4) { damageBoss(b.dmg); b.dead = true; burst(b.x, b.y, 8, 0); }
+            if (!b.dead && boss.on && !boss.dying && std::fabs(boss.x - b.x) < boss.hw + 4 && std::fabs(boss.y - boss.hh - b.y) < boss.hh + 4) { if (b.kind == Ropalon) { blast(b); continue; } damageBoss(b.dmg, gun); b.dead = true; burst(b.x, b.y, 8, 0); }
             continue;
         }
         const float r = b.kind == BigShot || b.kind == Crate ? 8.f : b.kind == GroundWave ? 7.f : 4.f;
@@ -822,9 +870,10 @@ bool Stage::glide(float x, float y, float speed) {
     return false;
 }
 
-void Stage::damageBoss(int dmg) {
-    if (!boss.on || boss.dying || boss.inv > 0 || boss.t < -1) return;
-    boss.hp -= dmg; boss.flash = 8; boss.inv = 10;
+void Stage::damageBoss(int dmg, bool gun) {
+    // 銃は パルスと べつに かぞえる (いっしょに うっても パルスが むだに ならない)
+    if (!boss.on || boss.dying || boss.t < -1 || (gun ? boss.inv > 10 || boss.gunInv > 0 : boss.inv > 0)) return;
+    boss.hp -= dmg; boss.flash = 8; (gun ? boss.gunInv : boss.inv) = gun ? 3 : 10;
     pop(boss.x, boss.y - boss.hh * 2 - 4, dmg, 0);
     snd(SBossHit);
     burst(boss.x, boss.y - boss.hh, 6, 0, 2.6f);
@@ -840,6 +889,7 @@ void Stage::damageBoss(int dmg) {
 
 void Stage::bossStep() {
     if (boss.flash > 0) --boss.flash;
+    if (boss.gunInv > 0) --boss.gunInv;
     if (boss.inv > 0) --boss.inv;
     if (boss.warn > 0) --boss.warn;
     if (boss.dying) {
@@ -849,7 +899,7 @@ void Stage::bossStep() {
             snd(SHit); shake = 6;
         }
         if (boss.kind != 5) boss.y += .25f;
-        if (boss.dying == 112) { burst(boss.x, boss.y - boss.hh, 60, 5, 4.5f, 3); boss.on = false; phase = BossDown; phaseT = 0; snd(SGoal); gainXp(40 + world * 45); }
+        if (boss.dying == 112) { burst(boss.x, boss.y - boss.hh, 60, 5, 4.5f, 3); boss.on = false; phase = BossDown; phaseT = 0; snd(SGoal); gainXp(40 + world * 45); const int gift = 40 + world * 20; p.seeds = std::min(99999, p.seeds + gift); seedsGot += gift; }
         return;
     }
     if (phase != Play) return;
