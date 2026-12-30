@@ -151,10 +151,11 @@ struct Coach {
         center(s,20,string(names[game])+"   "+to_string(index+1)+"/"+to_string(pages()),gold);
         if(example) {
             center(s,46,"やくの つよさ  "+to_string(role+1)+" / 9",mint);
-            fan(s,examples[role].cards,5,72);
+            bool current=liveCount==5 && index==rolePage();
+            fan(s,current?live:examples[role].cards,5,72);
             center(s,147,roles[role],gold,2);
             center(s,181,examples[role].hint);
-            center(s,207,"1 が よわい   9 が つよい",mint);
+            center(s,207,current?"きみの てふだ":"みほん   1 が よわい   9 が つよい",mint);
         } else {
             const Note& p=game==Black?blackNotes[index]:game==High?highNotes[index]:pokerNotes[index];
             center(s,46,p.title,mint);
@@ -165,7 +166,7 @@ struct Coach {
             } else mascot(s,90,81,0,4,3);
             center(s,161,p.first);center(s,181,p.second);center(s,204,p.tip,gold);
         }
-        center(s,236,game==Poker?(liveCount?"↑ いまの やくの みほん":"↑ やくの みほんへ"):"A つぎへ",mint);
+        center(s,236,game==Poker && liveCount==5 && index==rolePage()?"←→ ほかの やくの みほん":game==Poker?(liveCount?"↑ きみの てふだへ":"↑ やくの みほんへ"):"A つぎへ",mint);
         center(s,258,"←→ ページ    B もどる");
     }
     void draw(Screen& s) const {
@@ -239,10 +240,12 @@ struct Coach {
                 action="A  つぎへ";
             }
         } else {
-            card(s,46,71,step==0?2:24);
-            card(s,154,71,step==2?31:-1);
-            center(s,93,step==2?">":"?",gold,2);
-            center(s,140,step==0?"4":step==1?"K":"K > 7",gold);
+            bool first=step==0;
+            bool reveal=wrong || step==2;
+            card(s,46,71,first?2:24);
+            card(s,154,71,reveal?(first?24:31):-1);
+            center(s,93,reveal?(first?"<":">"):"?",gold,2);
+            center(s,140,reveal?(first?"4 < K":"K > 7"):(first?"4":"K"),gold);
             if(step==0) {
                 one="つぎは 4 より たかい？ ひくい？";
                 two=wrong?"つぎは K だった！ 4 より たかいよ":"2 が いちばん ひくく A が たかい";
