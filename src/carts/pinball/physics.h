@@ -48,12 +48,12 @@ struct Layout {
 // First visit, one rescue, two rescues. After the third, rotate on each mission.
 constexpr Layout layouts[3][3]={
     {
-        {{{76,90},{164,90},{120,142},{120,60}},3,
-         {{68,143},{172,143},{120,110}}},
-        {{{69,128},{162,75},{174,140},{99,78}},5,
-         {{52,76},{115,122},{142,146},{193,92},{99,151}}},
-        {{{67,78},{120,113},{173,78},{120,151}},6,
-         {{58,136},{182,136},{92,144},{148,144},{95,57},{145,57}}}
+        {{{70,94},{170,94},{120,70},{120,121}},2,
+         {{74,137},{166,137}}},
+        {{{66,110},{166,74},{110,61},{120,121}},3,
+         {{83,65},{79,144},{166,131}}},
+        {{{72,70},{174,107},{133,61},{120,121}},4,
+         {{68,116},{160,143},{91,87},{151,93}}}
     },{
         {{{44,71},{195,68},{120,148},{120,91}},9,
          {{45,125},{76,100},{83,66},{158,68},{165,100},{195,126},{69,151},{171,151},{120,119}}},
@@ -74,7 +74,9 @@ inline V wavePath(int side,int frame){
     float a=3.14159265f*frame/54;
     return {120+(side?1:-1)*90*std::cos(a),116-72*std::sin(a)};
 }
+constexpr Edge piers[]={{{46,112},{57,148}},{{194,112},{183,148}}};
 struct Table {
+    bool harbor=false,landed=false;
     int layout=0;
     V rampStart{};
     int ascent=0;
@@ -85,6 +87,9 @@ struct Table {
     void follow(){
         // Hold steady around each pair of flippers. Look ahead on the way down.
         float target=std::clamp(135-ball.y-std::clamp(v.y*5,-18.f,30.f),0.f,float(rise));
+        if(ride)target=0;
+        else if(!launcher && !ascent)
+            target*=std::clamp((88-ball.y-std::min(v.y,0.f)*4)/72,0.f,1.f);
         camera+=std::clamp((target-camera)*.19f,-11.f,11.f);
         camera=std::clamp(camera, std::clamp(36-ball.y,0.f,float(rise)),
                           std::clamp(215-ball.y,0.f,float(rise)));
@@ -193,7 +198,7 @@ struct Table {
         follow();
     }
     void advance(int island,bool left,bool right) {
-        hits=sound=0;bonus=jackpot=false;
+        hits=sound=0;bonus=jackpot=landed=false;
         for(int& f:gleam)if(f)--f;
         if(prize)--prize;
         if(jet)--jet;
@@ -252,6 +257,13 @@ struct Table {
             if(ball.y<31)upper(island);
             if(ball.y>15)for(int i=0;i<4;i++)contact(rails[i],7,.12f);
             for(int i=4;i<6;i++)sling(rails[i]);
+            if(island==0){
+                for(auto pier:piers)contact(pier,8,.12f);
+                if(harbor){
+                    V d=ball-bumper(0,3);
+                    if(d.dot(d)<=23*23){landed=true;return;}
+                }
+            }
             if(island==0 && !lock && v.y<0 && ball.y<=121 && ball.y>=107 &&
                (ball.x<43 || ball.x>197)){
                 // Retain some variation in entry speed to prevent repeating orbits.
@@ -273,6 +285,7 @@ struct Table {
                 }
             }
             for(int i=0;i<4;i++){
+                if(!island && harbor && i==3)continue;
                 V p=bumper(island,i);
                 // Allow an ejected ball to travel through the open vent.
                 if(island==2 && i==3 && openVent() && flash[i])continue;
