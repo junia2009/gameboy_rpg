@@ -2,7 +2,7 @@
 #include "island.h"
 
 namespace uri::pin {
-inline void surf(Screen& s,int t,bool dusk){
+inline void surf(Screen& s,int t,bool dusk,bool open){
     Color water=dusk?hex(0x513d86):hex(0x105582);
     Color foam=dusk?hex(0xff9a76):hex(0x4ed7d7);
     s.gradientV(0,23,240,200,dusk?hex(0xe36674):hex(0x2cbdcf),water);
@@ -22,7 +22,13 @@ inline void surf(Screen& s,int t,bool dusk){
         for(int i=0;i<23;i++)s.hline(x-i,69+i,2*i+1,deep[0]);
         s.fillRect(x-5,78,11,15,white);s.fillRect(x-5,84,11,4,rose);
         s.fillRect(x-6,76,13,4,navy);
-        if(dusk)star(s,x,78,6,gold);
+        if(open){
+            for(int j=0;j<50;j++){
+                int y=78+j/2;
+                s.vline(x-k*(j+2),y-j/9,1+2*(j/9),mix(foam,gold,8));
+            }
+        }
+        if(dusk)star(s,x,78,open?9:6,gold);
     }
     for(int r:{5,3,1})for(int i=0;i<54;i++){
         Edge e{wavePath(0,i),wavePath(0,i+1)};
@@ -31,6 +37,13 @@ inline void surf(Screen& s,int t,bool dusk){
     for(int i=0;i<54;i+=6){
         V q=wavePath(0,(i+t/6)%54);
         disk(s,q.x,q.y,1,white);
+    }
+    for(auto pier:piers){
+        bar(s,pier,4,navy);bar(s,pier,2,brown);
+        for(int i=0;i<=4;i++){
+            V p=pier.a+(pier.b-pier.a)*(i*.25f);
+            disk(s,p.x,p.y,3,navy);disk(s,p.x,p.y,2,gold);
+        }
     }
     for(int k:{30,210}){
         disk(s,k,116,13,navy);disk(s,k,116,10,foam);disk(s,k,116,8,deep[0]);
@@ -85,7 +98,7 @@ inline void crater(Screen& s,int t,bool erupt){
 }
 inline void field(Screen& s,int area,int t,const Table& tab,bool change){
     s.clear(navy);
-    if(area==0)surf(s,t,change);
+    if(area==0)surf(s,t,change,tab.harbor);
     if(area==1)grove(s,t,change);
     if(area==2)crater(s,t,change || tab.openVent());
     if(area==2 && tab.openVent()){
