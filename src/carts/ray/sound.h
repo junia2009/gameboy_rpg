@@ -45,6 +45,31 @@ inline const Song memory{88, true, {
     "@2 v5 q7 o5 l4 g e d c | <a2 g2 | a >c d e | d1 | g e d c | <a2 >e2 | d c <b >d | c1",
     "v5 q8 o3 l2 c <g | f c | f a | g1 | >c <g | f >c | <f g | c1",
     "", "@1 v2 q5 o4 l8 [e g >c <g]2 [c f a f]2 [c f a f]2 [<b >d g d]2 [e g >c <g]2 [c f a f]2 [c f a f <b >d g d]1 [e g >c <g]2"}};
+inline const Song elysion{126, true, {  // 第2部: まだ しらない ほしの うた
+    "@2 v6 q7 o5 l8 e4 d <b g4 a4 | b4. a g2 | >c4 <b g e4 g4 | a2. r4 | >e4 d <b g4 a4 | b4 >d4 g4 f+ e | d4 c <b a4 >d4 | <g2. r4",
+    "v7 q6 o2 l8 [g >d g d <]2 [<e >b >e <b]2 [c g >c <g]2 [<d >a >d <a]2 [g >d g d <]2 [<e >b >e <b]2 [<d >a >d <a]2 [g >d g d <]2",
+    "v3 l8 [k h r h s h r h]8",
+    "@1 v3 q4 o4 l8 [r g b g]2 [r e g e]2 [r e g e]2 [r f+ a f+]2 [r g b g]2 [r e g e]2 [r f+ a f+]2 [r g b g]2"}};
+inline const Song brontes{146, true, {
+    "@1 v7 q5 o4 l8 d d r f d r a4 | g f e f d4 r4 | d d r f a r >c4 | <a+ a g a f4 r4 | a+ a+ r a g r f4 | a g f e d4 a4 | g g f f e e c+ c+ | d4 r4 d2",
+    "v8 q4 o2 l8 [d d >d <d]4 [d d >d <d]4 [<a+ a+ >a+ <a+ >]2 [d d >d <d]2 [<g g >g <g >]1 [<a a >a <a >]1 [d d >d <d]2",
+    "v5 l8 [k r k s r k s r | k r k s s16 s16 s h h]4",
+    "@0 v3 q3 o4 l16 [d r a r]8 [d r a r]8 [d r f r]4 [d r a r]4 [c+ r e r]4 [d r a r]4"}};
+inline const Song labyrinth{100, true, {
+    "@2 v5 q6 o4 l8 e4 g+4 a4 b4 | >c4 <b a g+2 | r4 a4 >c4 e4 | d+4 c <a b2 | e4 g+4 a4 b4 | >d4 c <b a4 f4 | e4 a g+ f4 d4 | e2 r2",
+    "v6 q7 o2 l4 a >e a e < | e b >e <b | f >c f c < | e b >e <b | a >e a e < | d a >d <a | f >c <e b | a >e <a r",
+    "v3 l8 [k r r h r h r r | s r r h r r h r]4",
+    "@0 v2 q3 o5 l16 [e r r c r r <a r >]2 [e r r <b r r g+ r >]2 [f r r c r r <a r >]2 [e r r <b r r g+ r >]2 [e r r c r r <a r >]2 [f r r d r r <a r >]2 [f r r c r r <a r >]1 [e r r <b r r g+ r >]1 [e r r c r r <a r >]2"}};
+inline const Song nightShield{152, true, {
+    "@2 v7 q5 o4 l8 a4 e a >c4 <b a | g+4 e g+ b2 | f4 >c <a f4 a >c | <b2 r4 e4 | a4 e a >c4 d e | f4 e d c4 <a4 | b4 >c <b a4 g+4 | a2 r2",
+    "v8 q4 o2 l8 [a a >a <a >c <a >a <a]1 [e e >e <e g+ e >e <e]1 [f f >f <f a f >f <f]1 [e e >e <e g+ e >e <e]1 [a a >a <a >c <a >a <a]1 [d d >d <d f d >d <d]1 [e e >e <e g+ e >e <e]1 [a a >a <a >c <a >a <a]1",
+    "v5 l8 [k h k s k h s h]7 k k s k s s s16 s16 s",
+    "@1 v3 q3 o4 l8 [r c e c]2 [r <b >e <b >]2 [r c f c]2 [r <b >e <b >]2 [r c e c]2 [r d f d]2 [r <b >e <b >]2 [r c e c]2"}};
+inline const Song lastBoss{172, true, {  // よるの たて。さいごに ソ ド レ ミ が もどってくる
+    "@2 v7 q5 o4 l8 a a r e a4 b4 | >c c <b a g+4 e4 | a a r e >c4 d4 | e d c <b >c4 <a4 | f f r a >c4 <a4 | g g r b >d4 <b4 | g4 >c4 d4 e4 | e d c <b g+ b e g+",
+    "v8 q4 o2 l8 [a a >a <a]2 [e e >e <e]2 [a a >a <a]2 [a a >a <a]2 [f f >f <f]2 [g g >g <g]2 [c c >c <c]2 [e e >e <e]2",
+    "v5 l8 [k k s k k s s h]7 k s k s s16 s16 s s s",
+    "@1 v3 q3 o4 l8 [r c e c]2 [r <b >e <b >]2 [r c e c]2 [r c e c]2 [r c f c]2 [r d g d]2 [r e g e]2 [r <b >e <b >]2"}};
 inline const Song boss{164, true, {
     "@2 v7 q5 o4 l8 e e r e g4 e4 | f f r f a4 f4 | e e r e b4 g4 | a+ a g f e4 r4 | e e r e g4 b4 | >c4 <b a g4 a4 | b4 g e f4 d+4 | e2 r e d+ e",
     "v8 q5 o2 l8 [e e >e <e e e >d <e]1 [f f >f <f f f >c <f]1 [e e >e <e e e >d <e]1 [f f >f <f e e >e <e]1 [e e >e <e e e >d <e]1 [a a >a <a a a >g <a]1 [b b >b <b b b >a <b]1 [e e >e <e e e e e]1",
@@ -69,10 +94,11 @@ inline const Song ending{84, true, {
 inline const Song clear{144, false, {"@1 v8 q6 o4 l8 g >c d e g4 e g | >c2.", "v8 q6 o2 l8 c4 g4 >c4 <g4 | c2.", "v5 l8 k h s h k s s s | k4 r2"}};
 
 inline const Song* stageSong(int node) {
-    if (node == 16) return &echoBoss;
+    if (node == bossOf(5)) return &echoBoss;
+    if (node == bossOf(9)) return &lastBoss;
     if (isBossNode(node)) return &boss;
-    static const Song* const songs[] = {&aegis, &nereis, &yumeyuki, &hephais, &nox, &memory};
-    return songs[node / 3];
+    static const Song* const songs[] = {&aegis, &nereis, &yumeyuki, &hephais, &nox, &memory, &elysion, &brontes, &labyrinth, &nightShield};
+    return songs[worldOf(node)];
 }
 
 inline const Sfx& of(int id) {
@@ -117,6 +143,11 @@ inline const Sfx& of(int id) {
         v[SBlast] = {{0, n(2, 1100, 110, .36f, .42f, Wave::Noise)}, {0, n(1, 170, 45, .26f, .34f)}};
         v[SMissile] = {{0, n(2, 900, 3000, .2f, .2f, Wave::Noise)}, {0, n(1, 520, 880, .08f, .18f, Wave::Pulse25)}, {4, n(1, 620, 980, .08f, .18f, Wave::Pulse25)}};
         v[SRail] = {{0, n(1, 2600, 90, .34f, .32f, Wave::Pulse12)}, {0, n(2, 7000, 500, .3f, .3f, Wave::Noise)}};
+        v[SBeat] = {{0, n(1, 1047, 0, .03f, .14f, Wave::Pulse25)}};
+        v[SWarp] = {{0, n(1, 400, 1800, .16f, .24f, Wave::Triangle)}, {8, n(1, 1800, 700, .16f, .22f, Wave::Triangle)}};
+        v[SGust] = {{0, n(2, 900, 2600, .34f, .14f, Wave::Noise)}};
+        v[SThunder] = {{0, n(2, 5000, 200, .4f, .4f, Wave::Noise)}, {0, n(1, 220, 60, .3f, .26f)}};
+        v[SEchoStep] = {{0, n(1, 784, 0, .05f, .2f, Wave::Triangle)}, {4, n(1, 1047, 0, .05f, .2f, Wave::Triangle)}, {4, n(1, 1319, 0, .12f, .2f, Wave::Triangle)}};
         return v;
     }();
     return all[static_cast<size_t>(id)];

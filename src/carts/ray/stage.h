@@ -12,7 +12,7 @@ namespace uri::ray {
 constexpr int kT = 16;                 // マスの 大きさ
 constexpr int kViewW = 240, kViewH = 256;  // したの 32 ドットは ステータス
 
-enum StageFlag { kWater = 1, kDark = 2, kMoon = 4, kRising = 8, kIce = 16, kFade = 32 };
+enum StageFlag { kWater = 1, kDark = 2, kMoon = 4, kRising = 8, kIce = 16, kFade = 32, kStorm = 64, kChase = 128 };
 
 struct Level {
     const char* name;
@@ -21,13 +21,15 @@ struct Level {
     std::vector<const char*> radio;        // '0'〜'9' の ばしょで パウロが しゃべる
 };
 const Level& levelAt(int node);
+const Level& levelBeyond(int node);     // 第2部 (levels2.cpp)
 
-enum Kind : uint8_t { Porun, Pyonta, Hanemushi, Togeuni, Houdai, Tobiuo, Kodama, Tatemushi, Hidane, Koumori, kEnemies,
+enum Kind : uint8_t { Porun, Pyonta, Hanemushi, Togeuni, Houdai, Tobiuo, Kodama, Tatemushi, Hidane, Koumori,
+                      Hanahoki, Kaminari, Tsumuji, Kagebozu, kEnemies,
                       LiftH = 20, LiftV, Press, Fog };
-enum Shot : uint8_t { Pellet, BigShot, GroundWave, DarkShot, Crate, FallStar, Beam, Pillar, SunShot, Frost, Returned,
+enum Shot : uint8_t { Pellet, BigShot, GroundWave, DarkShot, Crate, FallStar, Beam, Pillar, Bolt, Petal, Blade, Rock, SunShot, Frost, Returned,
                       Harpe, Triaina, Pelion, Ropalon, Hydra, Keraunos };  // SunShot から うしろは レイの たま
 enum Snd { SJump, SFlap, SStomp, SPulse, SCharge, SHit, SHurt, SSeed, SMedal, SHeart, SBreak, SSpring, SShot, SDash, SBubble, SDawn,
-           SLevel, SCheck, SGoal, SKo, SBoss, SBossHit, SBossDown, SBump, SSplash, SFreeze, SSleep, SPlink, SRadio, SSwitch, SNo, SWarn, SGun, SShotgun, SRifle, SLaunch, SBlast, SMissile, SRail, kSnds };
+           SLevel, SCheck, SGoal, SKo, SBoss, SBossHit, SBossDown, SBump, SSplash, SFreeze, SSleep, SPlink, SRadio, SSwitch, SNo, SWarn, SGun, SShotgun, SRifle, SLaunch, SBlast, SMissile, SRail, SBeat, SWarp, SGust, SThunder, SEchoStep, kSnds };
 
 struct Ent {
     Kind kind; float x, y, vx = 0, vy = 0; float ox = 0, oy = 0;
@@ -57,7 +59,8 @@ struct Boss {
     int kind = 0;
     float x = 0, y = 0, vx = 0, vy = 0, tx = 0, ty = 0;
     int hp = 0, maxHp = 0, t = 0, state = 0, step = 0, flash = 0, warn = 0, dir = -1, inv = 0, count = 0, gunInv = 0;
-    bool rewound = false;
+    bool rewound = false, hidden = false;   // hidden = すがたを けしている (あたらない)
+    int stun = 0;                           // うごけない あいだは 2ばい きく
     int dying = 0;
     float hw = 30, hh = 16;
 };
@@ -85,6 +88,20 @@ public:
     std::vector<int> sounds;               // このフレームで ならす おと
     struct Spot { float x, y; int id; };
     std::vector<Spot> medals, checks, radios;
+    std::vector<Spot> doors;               // ワープの とびら。2つずつ くみ (0-1, 2-3, ...)
+    std::vector<int> doorKind;             // くみごとの いろ
+    int warpT = 0;                         // とびらを とおった しるし (えんしゅつ)
+    static constexpr int kBeat = 96;       // リズムブロックが いれかわる ながさ
+    int beatT = 0;                         // さいごに いれかわった とき
+    bool beats = false;
+    // エコー: レイの すこし まえの うごきを なぞり、パルスも まねる
+    static constexpr size_t kTrail = 34;
+    std::vector<Player> trail;             // からっぽ = いない
+    int echoPulse = 0, echoWait = 0; bool echoBig = false;
+    struct Foot { float x, y; int t; };
+    Foot foot{0, 0, 0};                    // こだまの あしば (t = のこり)
+    const Player* echo() const { return trail.empty() ? nullptr : &trail[trailAt_]; }
+    float darkX = -1e9f;                   // おいかけてくる よる の はし
     Spot goal{0, 0, 0};
     int medalsGot = 0;
     int checkpoint = -1;
@@ -103,7 +120,8 @@ public:
         return tiles[static_cast<size_t>(ty * w + tx)];
     }
     bool water(int tx, int ty) const { return tx >= 0 && ty >= 0 && tx < w && ty < h && wet[static_cast<size_t>(ty * w + tx)]; }
-    static bool solid(char c) { return c == '#' || c == 'H' || c == 'B' || c == '?' || c == '!' || c == 'X' || c == '<' || c == '>' || c == 'S' || c == 'U'; }
+    static bool solid(char c) { return c == '#' || c == 'H' || c == 'B' || c == '?' || c == '!' || c == 'X' || c == '<' || c == '>' || c == 'S' || c == 'U' || c == 'Y' || c == 'W'; }
+    static bool windy(char c) { return c == '|' || c == '{' || c == '}'; }
     static bool oneWay(char c) { return c == '=' || c == '-'; }
     bool isBoss() const { return isBossNode(node); }
     bool useBento();
@@ -123,6 +141,8 @@ private:
     std::vector<int> crumbling_;
     float safeX_ = 0, safeY_ = 0, startX_ = 0, startY_ = 0;
     float prevY_ = 0;
+    size_t trailAt_ = 0;
+    bool warpReady_ = true, revived_ = false;
 
     int rnd(int n) { rng_ = rng_ * 1664525u + 1013904223u; return static_cast<int>((rng_ >> 12) % static_cast<uint32_t>(n)); }
     void set(int tx, int ty, char c) { if (tx >= 0 && ty >= 0 && tx < w && ty < h) tiles[static_cast<size_t>(ty * w + tx)] = c; }
@@ -146,21 +166,26 @@ private:
     void hurt(int dmg, float fromX, bool pit = false);
     void ko();
     void firePulse(bool big);
+    void pulseAt(float cx, float cy, float r, int dmg, bool big, bool own);
+    void gimmicks(uint16_t pressed);
+    void bolt(float x, float y) { shoot(Bolt, x, y, 0, 4.4f); }
     void enemies();
     void enemy(Ent& e);
     void moveEnt(Ent& e, float hw, float hh, bool& hitWall, bool& ground);
     void damageEnemy(Ent& e, int dmg, bool freeze = false);
-    int enemyAtk() const { return 4 + world * 5 / 2; }
+    int enemyAtk() const { return 4 + world * 5 / 2 + (world >= kFirstPart ? 2 : 0); }
     void shots();
     void shoot(Shot k, float x, float y, float vx, float vy, int dmg = 0) { if (bullets.size() < 90) bullets.push_back({k, x, y, vx, vy, 0, dmg ? dmg : enemyAtk()}); }
     void aim(Shot k, float x, float y, float speed, float spread = 0);
     void items();
     void bossStep();
     void damageBoss(int dmg, bool gun = false);
-    void styx(); void charon(); void orthros(); void cerberus(); void nyx(); void echo();
+    void styx(); void charon(); void orthros(); void cerberus(); void nyx(); void mirror();
+    void acheron(); void talos(); void thanatos(); void erebus();
     void nextStep(int state) { boss.state = state; boss.t = 0; boss.count = 0; }
     bool glide(float x, float y, float speed);
     void camera(bool snap = false);
+    bool sheltered(float x, float y) const { for (int ty = static_cast<int>(y - 24) / kT; ty >= 0; --ty) if (const char c = at(static_cast<int>(x) / kT, ty); solid(c) || oneWay(c)) return true; return false; }
     void gainXp(int n);
 };
 

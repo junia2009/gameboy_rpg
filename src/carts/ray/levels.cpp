@@ -1088,12 +1088,15 @@ R"(
 
 const Level echoRoom{"エコー", 0, {kPlatRoom}, {}};
 
-const Level* const kLevels[kNodes] = {
+const Level* const kLevels[kOldNodes] = {
     &hill, &woods, &styxRoom, &beach, &coral, &charonRoom, &snow, &fog, &orthrosRoom,
     &factory, &tower, &cerberusRoom, &dark, &moon, &nyxRoom, &memory, &echoRoom};
 
 }  // namespace
 
-const Level& levelAt(int node) { return *kLevels[std::clamp(node, 0, kNodes - 1)]; }
+const Level& levelAt(int node) {
+    if (node >= kOldNodes && node < kNodes) return levelBeyond(node);
+    return *kLevels[std::clamp(node, 0, kOldNodes - 1)];
+}
 
 }  // namespace uri::ray

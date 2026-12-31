@@ -4,7 +4,7 @@
 #include "../../platform/native/cart_test.h"
 #include "solver.h"
 #include "sound.h"
-#include "story.h"
+#include "story2.h"
 #include "wrap.h"
 
 namespace {
@@ -13,15 +13,15 @@ using namespace uri::ray;
 using test::Context;
 
 // ぜんぶの ステージで ゴールと きろくメダル 3つに たどりつけるか
-void reachable(Context& ctx) {
-    for (int node = 0; node < kNodes; ++node) {
+void reachable(Context& ctx, int from, int to) {
+    for (int node = from; node < to; ++node) {
         if (isBossNode(node)) continue;
         const Stage s(node, Profile{});
         if (s.medals.size() != 3) ctx.fail("medals != 3 at node " + std::to_string(node));
         if (s.checks.empty()) ctx.fail("no checkpoint at node " + std::to_string(node));
         for (int target = -1; target < 3; ++target) {
             Profile p;
-            p.leaves = target < 0 ? (1 << (node / 3)) - 1 : 31;  // ゴールは そのとき もっている はだけで
+            p.leaves = target < 0 ? (1 << std::min(5, worldOf(node))) - 1 : 31;  // ゴールは そのとき もっている はだけで
             if (!solve(node, p, target, 12000).ok) ctx.fail("unreachable: node " + std::to_string(node) + " target " + std::to_string(target));
         }
     }
@@ -30,7 +30,7 @@ void reachable(Context& ctx) {
 // 楽譜の パートの ながさが そろっているか、おとの たかさが おかしくないか
 void music(Context& ctx) {
     const std::pair<const char*, const Song*> songs[] = {{"title", &sound::title}, {"map", &sound::map}, {"aegis", &sound::aegis}, {"nereis", &sound::nereis}, {"yumeyuki", &sound::yumeyuki},
-        {"hephais", &sound::hephais}, {"nox", &sound::nox}, {"memory", &sound::memory}, {"boss", &sound::boss}, {"echo", &sound::echoBoss}, {"flight", &sound::flight}, {"talk", &sound::talk}, {"ending", &sound::ending}, {"clear", &sound::clear}};
+        {"hephais", &sound::hephais}, {"nox", &sound::nox}, {"memory", &sound::memory}, {"elysion", &sound::elysion}, {"brontes", &sound::brontes}, {"labyrinth", &sound::labyrinth}, {"night", &sound::nightShield}, {"lastBoss", &sound::lastBoss}, {"boss", &sound::boss}, {"echo", &sound::echoBoss}, {"flight", &sound::flight}, {"talk", &sound::talk}, {"ending", &sound::ending}, {"clear", &sound::clear}};
     for (const auto& [name, song] : songs) {
         const auto tracks = compileSong(*song);
         for (size_t i = 0; i < tracks.size(); ++i) {
@@ -53,14 +53,15 @@ void texts(Context& ctx) {
         if (!ok) ctx.fail("text overflow (" + std::to_string(lines.size()) + " lines): " + std::string(text));
     };
     const auto script = [&](const Script& s) { for (const char* l : s) if (l[1] == ':') fit(l + 2, l[0] == '-' ? kNarrFrame : kTalkFrame); };
-    script(kOpening);
-    for (int w = 0; w < kWorlds; ++w) { script(kArrive[w]); script(kBefore[w]); script(kAfter[w]); for (const auto& s : kChat[w]) script(s); }
-    for (const auto& list : kFlightTalk) for (const char* l : list) fit(l + 2, kFlightFrame);
-    for (int n = 0; n < kNodes; ++n) for (const char* l : levelAt(n).radio) fit(l, kRadioFrame);
+    script(kOpening); script(kSecond);
+    for (int w = 0; w < kWorlds; ++w) { script(arriveOf(w)); script(beforeOf(w)); script(afterOf(w)); for (const auto& s : chatOf(w)) script(s); }
+    for (int w = 0; w < kWorlds - 1; ++w) for (const char* l : flightTalk(w)) fit(l + 2, kFlightFrame);
+    for (int n = 0; n < kNodes; ++n) for (std::string_view l : levelAt(n).radio) fit(l.starts_with("E:") ? l.substr(2) : l, kRadioFrame);
     for (const auto& k : kSkillInfo) fit(k.desc, kDescFrame);
     for (const auto& k : kGearInfo) fit(k.desc, kDescFrame);
+    for (const auto& k : kSeedInfo) fit(k.desc, kDescFrame);
     for (int g = 0; g < kGuns; ++g) fit(kGunInfo[g].desc, kGunFrame);
-    for (const char* l : kCredits) if (Screen::textWidth(l) > 232) ctx.fail(std::string("credit too wide: ") + l);
+    for (const auto* list : {&kCredits, &kCredits2}) for (const char* l : *list) if (Screen::textWidth(l) > 232) ctx.fail(std::string("credit too wide: ") + l);
 }
 
 // セーブの うしろから n こ けずる (まえの バージョンの セーブを つくる)
@@ -68,6 +69,8 @@ std::string older(std::string text, int n) {
     while (n-- > 0) text.resize(text.rfind(' '));
     return text;
 }
+
+constexpr int kNew = kNodes - kOldNodes;  // 第2部で ふえた うしろの かず
 
 // 銃: まえの てきに あたり、うしろには あたらない。たて・つらぬき・ばくはつ・ゆうどう・ボス
 void guns(Context& ctx) {
@@ -138,12 +141,18 @@ void saving(Context& ctx) {
     if (!q.decode(p.encode()) || q.encode() != p.encode()) ctx.fail("save round trip");
     if (q.decode("") || q.decode("9 9 9") || q.decode("1 5 x")) ctx.fail("broken save accepted");
     // レイの いばしょが ない まえの セーブも よめる (いちばん さきの ほしに いる)
-    if (!q.decode(older(p.encode(), 3)) || q.at != 2 || q.seeds != 77) ctx.fail("old save");
+    if (!q.decode(older(p.encode(), kNew + 3)) || q.at != 2 || q.seeds != 77) ctx.fail("old save");
     p.at = 5;
     if (!q.decode(p.encode()) || q.at != 2) ctx.fail("locked planet");
     p.at = 2; p.guns = 0b1011; p.gun = 3;
     if (!q.decode(p.encode()) || q.gun != 3 || q.guns != 0b1011) ctx.fail("gun save");
-    if (!q.decode(older(p.encode(), 2)) || q.gun != 0 || q.guns != 1 || q.at != 2) ctx.fail("save before guns");
+    if (!q.decode(older(p.encode(), kNew + 2)) || q.gun != 0 || q.guns != 1 || q.at != 2) ctx.fail("save before guns");
+    // 第2部より まえの セーブ: クリアずみなら すぐに 第2部へ いける
+    Profile old = p;
+    old.cleared = (1 << kOldNodes) - 1; old.ended = 1; old.at = 0; old.seen = (1 << 19) - 1; old.level = 21;
+    if (!q.decode(older(old.encode(), kNew)) || !q.second() || q.saw(kSecondBit) || q.gun != 3 || q.medals[4] != 5 || q.medals[20] != 0 || q.level != 21) ctx.fail("save before part 2");
+    old.cleared = (int64_t{1} << kNodes) - 1; old.medals[31] = 7; old.at = 9; old.mark(kSecondBit);
+    if (!q.decode(old.encode()) || q.encode() != old.encode() || !q.seed(3) || q.at != 9) ctx.fail("part 2 save");
     p.gun = 4;
     if (!q.decode(p.encode()) || q.gun != 0) ctx.fail("gun not owned");
     Profile r;
@@ -156,8 +165,8 @@ void campaign(Context& ctx, bool armed) {
     Profile p;
     int earned = 0;
     for (int node = 0; node < kNodes; ++node) {
-        const int w = node / 3;
-        while (p.sp > 0) { static constexpr int plan[] = {HpUp, PulseUp, GuardUp, StompUp, FlapUp}; int k = plan[(p.level + p.sp) % 5]; for (int i = 0; i < kSkills && p.skill[static_cast<size_t>(k)] >= kSkillInfo[k].max; ++i) k = i; if (p.skill[static_cast<size_t>(k)] >= kSkillInfo[k].max) break; ++p.skill[static_cast<size_t>(k)]; --p.sp; }
+        const int w = worldOf(node);
+        while (p.sp > 0) { static constexpr int plan[] = {HpUp, PulseUp, GuardUp, StompUp, FlapUp}; int k = plan[(p.level + p.sp) % 5]; for (int i = 0; i < kSkills && p.skill[static_cast<size_t>(k)] >= p.skillMax(k); ++i) k = i; if (p.skill[static_cast<size_t>(k)] >= p.skillMax(k)) break; ++p.skill[static_cast<size_t>(k)]; --p.sp; }
         for (int g = kGuns - 1; armed && g > p.gun; --g) {  // かえる なかで いちばん いい 銃
             if (!p.worldOpen(kGunInfo[g].world) || p.seeds < kGunInfo[g].cost) continue;
             p.seeds -= kGunInfo[g].cost; p.guns |= 1 << g; p.gun = g;
@@ -169,7 +178,7 @@ void campaign(Context& ctx, bool armed) {
         std::printf("  node %2d %-4s %3ds KO%d Lv%d HP%d x%.0f gun%d seeds%d\n", node, best.won ? "ok" : "--", best.frames / 60, best.kos, best.level, best.hp, static_cast<double>(best.x), p.gun, best.p.seeds);
         if (isBossNode(node) && !best.won) ctx.fail("boss too hard: node " + std::to_string(node));
         if (best.won || best.p.level > p.level) p = best.p;
-        if (best.won) { p.cleared |= 1 << node; earned += best.p.seeds - before; }
+        if (best.won) { p.cleared |= int64_t{1} << node; earned += best.p.seeds - before; }
         if (isBossNode(node) && w < 5) { p.leaves |= 1 << w; p.leaf = w == 1 ? 0 : w == 3 ? 0 : w; }
     }
     std::printf("  seeds earned %d\n", earned);
@@ -186,19 +195,20 @@ void screens(Context& ctx) {
 }
 
 // すべての ステージと ボスの がめんを とる
-void gallery(Context& ctx) {
-    for (int node = 0; node < kNodes; ++node) {
+void gallery(Context& ctx, int from, int to) {
+    for (int node = from; node < to; ++node) {
+        const int w = worldOf(node);
         Profile p;
-        p.level = 1 + node; p.leaves = (1 << (node / 3)) - 1; p.leaf = std::max(0, node / 3 - 1);
-        for (int n = 0; n < node; ++n) p.cleared |= 1 << n;
-        p.seen = ~0; p.seeds = 120; p.at = node / 3;
-        for (int s = 0; s < std::min(5, node / 3); ++s) p.skill[static_cast<size_t>(s)] = 1;
+        p.level = 1 + node; p.leaves = (1 << std::min(5, w)) - 1; p.leaf = std::clamp(w - 1, 0, 4);
+        for (int n = 0; n < node; ++n) p.cleared |= int64_t{1} << n;
+        p.seen = ~int64_t{0}; p.seeds = 120; p.at = w;
+        for (int s = 0; s < std::min(5, w); ++s) p.skill[static_cast<size_t>(s)] = 1;
         std::map<std::string, std::string> store{{kSaveKey, p.encode()}};
         ctx.storage = store;
         if (!ctx.bootCart("HOVER DODGE 2")) return;
         char name[32];
         std::snprintf(name, sizeof name, "map_%02d", node);
-        ctx.play({{kA, 2, 100, node % 3 == 0 ? name : nullptr}, {kA, 2, 180, nullptr}});
+        ctx.play({{kA, 2, 100, node == nodeOf(w, 0) ? name : nullptr}, {kA, 2, 180, nullptr}});
         for (int k = 0; k < 3; ++k) {
             std::snprintf(name, sizeof name, "s%02d_%c", node, 'a' + k);
             if (isBossNode(node)) ctx.play({{0, 0, 150, nullptr}, {kRight, 10, 4, nullptr}, {kB, 2, 60, name}});
@@ -230,7 +240,7 @@ void gunShots(Context& ctx) {
 void oldSave(Context& ctx) {
     Profile p;
     p.level = 14; p.leaves = 15; p.cleared = 4095; p.seen = ~0;
-    ctx.storage.clear(); ctx.storage[kSaveKey] = older(p.encode(), 3);
+    ctx.storage.clear(); ctx.storage[kSaveKey] = older(p.encode(), kNew + 3);
     if (!ctx.bootCart("HOVER DODGE 2")) return;
     ctx.play({{kA, 2, 90, "old_map"}, {kLeft, 2, 40, "old_left"}, {kA, 2, 60, "old_board"}, {kStart, 2, 90, "old_stage"}});
     Profile now;
@@ -240,11 +250,13 @@ void oldSave(Context& ctx) {
 }
 
 // ボスを たおす → おはなし → は → そらの たび → つぎの ほし、さいごは エンディング
-void flow(Context& ctx) {
-    for (int node : {2, 5, 8, 11, 14, 16}) {
-        const int w = node / 3;
+void flow(Context& ctx, int fromWorld, int toWorld) {
+    for (int w = fromWorld; w < toWorld; ++w) {
+        const int node = bossOf(w);
         Profile p;
-        p.level = 40; p.leaves = (1 << w) - 1; p.cleared = (1 << node) - 1; p.seen = 63; p.at = w;
+        p.level = w < kFirstPart ? 40 : 60; p.leaves = (1 << std::min(5, w)) - 1; p.cleared = (int64_t{1} << node) - 1; p.at = w;
+        for (int i = 0; i < kWorlds; ++i) p.mark(arriveBit(i));
+        if (w >= kFirstPart) { p.mark(kSecondBit); p.ended = 1; }
         p.skill = {3, 4, 4, 5, 4, 4, 3, 3};
         ctx.storage.clear(); ctx.storage[kSaveKey] = p.encode();
         if (!ctx.bootCart("HOVER DODGE 2")) return;
@@ -254,7 +266,7 @@ void flow(Context& ctx) {
         ctx.play({{kStart, 2, 60, nullptr}});
         Profile now;
         bool won = false;  // ぼうけんの けっかは クリアがめんで A を おすと セーブされる
-        for (int i = 0; i < 120 && !won; ++i) {
+        for (int i = 0; i < 160 && !won; ++i) {
             ctx.play({{static_cast<uint16_t>(i % 4 < 2 ? kRight | kA : kLeft | kA), 22, 2, nullptr}, {kB, 2, 14, nullptr}, {kR, 2, 14, nullptr}});
             won = now.decode(ctx.storage[kSaveKey]) && now.isCleared(node);
         }
@@ -263,7 +275,7 @@ void flow(Context& ctx) {
         for (int i = 0; i < 3; ++i) ctx.play({{kA, 2, 6, nullptr}, {kA, 2, 120, ("after" + n + "_" + std::to_string(i)).c_str()}});
         ctx.shot(("after" + n).c_str());
         ctx.play({{kStart, 2, 60, nullptr}});
-        if (w < 5) {
+        if (w != 5 && w != kWorlds - 1) {
             ctx.shot(("board" + n).c_str());
             ctx.play({{0, 0, 90, ("liftoff" + n).c_str()}, {0, 0, 210, nullptr}});
             for (int i = 0; i < 14; ++i) ctx.play({{kA, 2, 32, nullptr}});
@@ -282,22 +294,103 @@ void flow(Context& ctx) {
             }
             ctx.play({{0, 0, 90, ("map" + n).c_str()}, {kSelect, 2, 100, ("chat" + n).c_str()}});
             now.decode(ctx.storage[kSaveKey]);
-            if (!(now.leaves >> w & 1)) ctx.fail("leaf not given");
+            if (w < 5 && !(now.leaves >> w & 1)) ctx.fail("leaf not given");
+            if (w >= kFirstPart && !now.seed(w - kFirstPart)) ctx.fail("seed not given");
         } else {
-            ctx.play({{0, 0, 300, "credits"}, {kA, 1000, 60, "theend"}});
+            ctx.play({{0, 0, 300, ("credits" + n).c_str()}, {kA, 1100, 60, ("theend" + n).c_str()}});
             now.decode(ctx.storage[kSaveKey]);
-            if (!now.ended) ctx.fail("ending not saved");
+            if (now.ended != (w == 5 ? 1 : 2)) ctx.fail("ending not saved");
         }
         ctx.console.setPower(false);
         ctx.play({{0, 0, 4, nullptr}});
     }
 }
 
-void run(Context& ctx) { texts(ctx); saving(ctx); guns(ctx); music(ctx); reachable(ctx); screens(ctx); }
+// クリアずみの まえの セーブ → 第2部の はじまり → たび → エリュシオン
+void second(Context& ctx) {
+    Profile p;
+    p.level = 18; p.leaves = 31; p.cleared = (1 << kOldNodes) - 1; p.seen = (1 << 19) - 1; p.ended = 1;
+    ctx.storage.clear(); ctx.storage[kSaveKey] = older(p.encode(), kNew);
+    if (!ctx.bootCart("HOVER DODGE 2")) return;
+    ctx.play({{kA, 2, 120, nullptr}});
+    for (int i = 0; i < 9; ++i) ctx.play({{kA, 2, 8, nullptr}, {kA, 2, 70, i == 2 || i == 7 ? ("second" + std::to_string(i)).c_str() : nullptr}});
+    ctx.play({{kStart, 2, 90, "second_board"}, {kStart, 2, 60, nullptr}, {0, 0, 200, "second_fly"}, {kStart, 2, 60, nullptr}, {kStart, 2, 90, "second_arrive"}});
+    Profile now;
+    if (!now.decode(ctx.storage[kSaveKey]) || now.at != kFirstPart || !now.saw(kSecondBit)) ctx.fail("part 2 did not start: at " + std::to_string(now.at));
+    ctx.play({{kStart, 2, 90, "second_map"}, {kSelect, 2, 90, "second_chat"}, {kStart, 2, 60, nullptr}, {kB, 2, 20, "second_skill"}, {kRight, 2, 20, nullptr}, {kUp, 2, 20, "second_shop"}, {kLeft, 2, 10, nullptr}, {kLeft, 2, 20, "second_record"}});
+    ctx.console.setPower(false);
+    ctx.play({{0, 0, 4, nullptr}});
+}
+
+// 第2部の しかけ: かぜ・リズムブロック・とびら・エコーの まね・あしば・つきかげの たね
+void tricks(Context& ctx) {
+    Profile p;
+    p.level = 30; p.cleared = (1 << kOldNodes) - 1;
+    const auto quiet = [&](int node, const Profile& q) { Stage s(node, q); s.ents.clear(); return s; };
+    const auto on = [](Stage& s, char c) { for (int y = 0; y < s.h; ++y) for (int x = 0; x < s.w; ++x) if (s.at(x, y) == c) { s.pl.x = static_cast<float>(x * kT + 8); s.pl.y = static_cast<float>(y * kT + 15); return true; } return false; };
+    {   Stage s = quiet(17, p);
+        if (!on(s, '|')) ctx.fail("no wind");
+        s.pl.y += 60; const float y = s.pl.y; for (int i = 0; i < 40; ++i) s.step(0, 0);
+        if (s.pl.y > y - 40) ctx.fail("wind does not lift"); }
+    {   Stage s = quiet(21, p);
+        const auto count = [&](char c) { return std::count(s.tiles.begin(), s.tiles.end(), c); };
+        s.god = true; on(s, 'Y');
+        const float x = s.pl.x, y = s.pl.y - 40;
+        const auto hover = [&](int n) { while (n-- > 0) { s.pl.x = x; s.pl.y = y; s.pl.vy = 0; s.step(0, 0); } };
+        hover(20);
+        const auto a = count('Y'), b = count('W');
+        hover(Stage::kBeat);
+        if (count('Y') >= a || count('W') <= b) ctx.fail("beat blocks do not swap"); }
+    for (int node : {25, 26, 27, 29}) {
+        Stage s = quiet(node, p);
+        if (s.doors.empty() || s.doors.size() % 2) ctx.fail("doors");
+        for (size_t d = 0; d < s.doors.size(); ++d) {
+            s.pl.x = 40; s.pl.y = 200; s.step(0, 0); s.step(0, 0);
+            s.pl.x = s.doors[d].x; s.pl.y = s.doors[d].y; s.pl.vx = 0; s.step(0, 0);
+            if (std::fabs(s.pl.x - s.doors[d ^ 1].x) > 6) ctx.fail("door " + std::to_string(d) + " at node " + std::to_string(node));
+            const float x = s.pl.x; for (int i = 0; i < 20; ++i) s.step(0, 0);
+            if (std::fabs(s.pl.x - x) > 12) ctx.fail("door bounces back");
+        } }
+    {   Stage s = quiet(17, p);
+        for (int i = 0; i < 40; ++i) s.step(0, 0);
+        Ent e{Porun, s.pl.x, s.pl.y}; e.hp = 9999; s.ents.push_back(e);
+        s.god = true;
+        s.step(kB, kB); for (int i = 0; i < 10; ++i) s.step(0, 0);
+        const int first = 9999 - s.ents[0].hp;
+        s.ents[0].x = s.pl.x; for (int i = 0; i < 60; ++i) { s.ents[0].x = s.pl.x; s.step(0, 0); }
+        if (first <= 0 || 9999 - s.ents[0].hp <= first) ctx.fail("echo does not repeat the pulse"); }
+    {   Stage s = quiet(17, p);
+        s.pl.y -= 60; s.pl.vy = 0; s.step(kSelect, kSelect); const float y = s.pl.y;
+        for (int i = 0; i < 60; ++i) s.step(0, 0);
+        if (std::fabs(s.pl.y - y) > 6) ctx.fail("echo step does not hold");
+        for (int i = 0; i < 260; ++i) s.step(0, 0);
+        if (s.pl.y < y + 30) ctx.fail("echo step stays forever"); }
+    {   Profile q = p; q.cleared |= int64_t{1} << bossOf(8);
+        Stage s = quiet(29, q);
+        s.pl.hp = 1; s.step(0, 0);
+        Ent e{Porun, s.pl.x, s.pl.y}; e.hp = 9999; s.ents.push_back(e); s.pl.inv = 0;
+        for (int i = 0; i < 6; ++i) s.step(0, 0);
+        if (s.phase != Stage::Play || s.pl.hp <= 1) ctx.fail("moon seed does not revive"); }
+}
+
+void run(Context& ctx) { texts(ctx); saving(ctx); guns(ctx); music(ctx); tricks(ctx); reachable(ctx, 0, kOldNodes); screens(ctx); }
 void runGuns(Context& ctx) { gunShots(ctx); }
-void runCampaign(Context& ctx) { oldSave(ctx); campaign(ctx, false); campaign(ctx, true); flow(ctx); }
+void runCampaign(Context& ctx) { 
+    oldSave(ctx);
+    campaign(ctx, false);
+    flow(ctx, 0, kFirstPart);
+}
+void runArmed(Context& ctx) { ctx.bootCart("HOVER DODGE 2"); campaign(ctx, true); }
+void runSecond(Context& ctx) { ctx.bootCart("HOVER DODGE 2"); reachable(ctx, kOldNodes, kNodes); }
+void runStory(Context& ctx) { second(ctx); flow(ctx, kFirstPart, kWorlds); }
+void runEarly(Context& ctx) { gallery(ctx, 0, kOldNodes); }
+void runLate(Context& ctx) { gallery(ctx, kOldNodes, kNodes); }
 }  // namespace
 URI_CART_TEST("ray", run);
 URI_CART_TEST("ray2", runCampaign);
-URI_CART_TEST("ray3", gallery);
+URI_CART_TEST("ray3", runEarly);
 URI_CART_TEST("ray4", runGuns);
+URI_CART_TEST("ray8", runArmed);
+URI_CART_TEST("ray5", runSecond);
+URI_CART_TEST("ray6", runStory);
+URI_CART_TEST("ray7", runLate);

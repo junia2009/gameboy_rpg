@@ -10,7 +10,7 @@
 #include "scenery.h"
 #include "sound.h"
 #include "stage.h"
-#include "story.h"
+#include "story2.h"
 #include "voyage.h"
 #include "wrap.h"
 
@@ -18,11 +18,13 @@ namespace uri::ray {
 namespace {
 
 constexpr auto kTitle = "HOVER DODGE 2";
-constexpr const char* kWorldName[kWorlds] = {"アイギス", "ネレイス", "ユメユキ", "ヘファイス", "ノクス", "？？？"};
-constexpr const char* kWorldNote[kWorlds] = {"みどりの ほし", "うみの ほし", "ゆきの ほし", "ほのおの ほし", "よるの ほし", "こだまの ほし"};
+constexpr const char* kWorldName[kWorlds] = {"アイギス", "ネレイス", "ユメユキ", "ヘファイス", "ノクス", "？？？", "エリュシオン", "ブロンテス", "ラビュリントス", "エレボス"};
+constexpr const char* kWorldNote[kWorlds] = {"みどりの ほし", "うみの ほし", "ゆきの ほし", "ほのおの ほし", "よるの ほし", "こだまの ほし", "はなぞのの ほし", "かみなりの ほし", "めいろの ほし", "よるの たての なか"};
 const Color kGunColor[kGuns] = {hex(0x8888A8), hex(0xFFD65A), hex(0x96F0F0), hex(0xFFCE6E), hex(0xE8BE6E), hex(0x78E08C), hex(0xBEFAFF)};
 constexpr const char* kLeafName[5] = {"ひだまりのは", "しおさいのは", "こなゆきのは", "ほむらのは", "よあけのは"};
 const Color kGold = hex(0xFFD860), kSky = hex(0x90D8FF), kPanel = hex(0x20204C), kPink = hex(0xFF90A8), kGray = hex(0x8888A8);
+
+const Color kSeedColor[4] = {hex(0x90F0B8), hex(0xFFE870), hex(0xB0C8FF), hex(0xC890FF)};
 
 std::string num(int v) { return std::to_string(v); }
 
@@ -56,6 +58,7 @@ public:
     }
 
     void draw(Console&, Screen& s) override {
+        gBloom = p_.second() && mode_ != Mode::Title && (mode_ != Mode::Talk || script_ != kAfter[5]) && (mode_ != Mode::Credits || p_.ended > 1);
         switch (mode_) {
             case Mode::Title: drawTitle(s); break;
             case Mode::Talk: drawTalk(s); break;
@@ -113,7 +116,7 @@ private:
         const bool fresh = cursor_ == 1;
         go([this, &c, fresh] {
             sure_ = false;
-            if (fresh) { p_ = Profile{}; world_ = pick_ = 0; talk(c, kOpening, [this, &c] { p_.seen |= 1 << 18; save(c); startTrip(c, -1, 0, false, [this, &c] { openMap(c, 0); }); }); }
+            if (fresh) { p_ = Profile{}; world_ = pick_ = 0; talk(c, kOpening, [this, &c] { p_.mark(kOpeningBit); save(c); startTrip(c, -1, 0, false, [this, &c] { openMap(c, 0); }); }); }
             else openMap(c, -1);
         });
     }
@@ -149,6 +152,7 @@ private:
     size_t line_ = 0;
     int chars_ = 0, talkWorld_ = 0, flash_ = 0;
     char guest_ = 0;
+    bool echoIn_ = false;  // 第2部: エコーも よこに いる
     std::vector<std::string> words_;
     std::function<void()> talkEnd_;
 
@@ -156,6 +160,7 @@ private:
         script_ = script; line_ = 0; chars_ = 0; flash_ = 0; talkEnd_ = std::move(end); mode_ = Mode::Talk; talkWorld_ = world_;
         guest_ = 0;
         for (const char* l : script_) if (l[1] == ':' && std::string_view("-RUEPN").find(l[0]) == std::string_view::npos) { guest_ = l[0]; break; }
+        echoIn_ = world_ >= kFirstPart || script_ == kSecond;
         c.audio().playMusic(script_ == kAfter[5] || (!script_.empty() && std::string_view(script_[0]) == "@5") ? &sound::memory : &sound::talk);
         prepare(c);
     }
@@ -174,7 +179,7 @@ private:
         if (line_ >= script_.size()) { finishTalk(); return; }
         const char* l = script_[line_];
         const char who = l[0];
-        if (who != '-' && who != 'R' && who != 'U') guest_ = who;
+        if (who != '-' && who != 'R' && who != 'U' && !(who == 'E' && echoIn_)) guest_ = who;
         words_ = wrapText(l + 2, (who == '-' ? kNarrFrame : kTalkFrame).cols);
         chars_ = 0;
     }
@@ -205,12 +210,13 @@ private:
             const int hop = who == 'R' && speak && chars_ % 8 < 4 ? 1 : 0;
             stand(s, spr("ray", (t_ / 24) % 2), 66, gy + 1 - hop);
             stand(s, spr("paulo", (t_ / 16) % 2), 32, gy - 22 + static_cast<int>(std::sin(static_cast<float>(t_) * .07f) * 4) - (who == 'U' && speak ? chars_ % 6 / 2 : 0));
+            if (echoIn_) stand(s, spr("ray", (t_ / 24 + 1) % 2, 1), 106, gy + 1 - (who == 'E' && speak && chars_ % 8 < 4 ? 1 : 0));
             if (guest_) {
                 const Cast* g = castOf(guest_);
                 const int gh = who == guest_ && speak && chars_ % 8 < 4 ? 1 : 0;
                 const int fl = static_cast<int>(std::sin(static_cast<float>(t_) * .05f) * 4);
                 if (guest_ == 'E') stand(s, spr("ray", (t_ / 24 + 1) % 2, 1), 176, gy + 1 - gh, true);
-                else if (guest_ == 'Y') s.blit(spr("faces", 8), 154, gy - 64 + fl);
+                else if (std::string_view("YTAB").find(guest_) != std::string_view::npos) s.blit(spr("faces", g->face), 154, gy - 64 + fl);
                 else if (guest_ == 'P') { ring(s, 176, static_cast<float>(gy - 30 + fl), 20 + static_cast<float>(t_ % 40) * .2f, hex(0x80F0FF)); stand(s, spr("pallas"), 176, gy - 16 + fl); }
                 else stand(s, spr(g->body, (t_ / 28) % 2), 176, gy + 1 - gh);
             }
@@ -250,6 +256,7 @@ private:
         else {  // いちばん さきの ほし・ステージへ
             world_ = 0;
             world_ = p_.at;  // レイが いる ほし
+            if (p_.saw(kSecondBit)) for (int w = kFirstPart; w < kWorlds; ++w) if (p_.worldOpen(w) && !p_.saw(arriveBit(w))) world_ = w;  // とぶ とちゅうだった
             pick_ = 0;
         }
         for (int k = 0; k < nodesIn(world_); ++k) if (p_.nodeOpen(world_, k)) pick_ = k;
@@ -257,11 +264,16 @@ private:
         c.audio().playMusic(&sound::map);
     }
     bool greet(Console& c) {
-        if (world_ != p_.at || p_.seen >> world_ & 1) return false;
-        p_.seen |= 1 << world_;
+        if (p_.second() && !p_.saw(kSecondBit)) {  // 第2部の はじまり
+            p_.mark(kSecondBit); save(c);
+            go([this, &c] { world_ = 0; talk(c, kSecond, [this, &c] { startTrip(c, p_.at, -1, true, [this, &c] { startFlight(c, kFirstPart - 1); }); }); });
+            return true;
+        }
+        if (world_ != p_.at || p_.saw(arriveBit(world_))) return false;
+        p_.mark(arriveBit(world_));
         save(c);
         const int w = world_;
-        go([this, &c, w] { talk(c, kArrive[w], [this, &c, w] { openMap(c, w); }); });
+        go([this, &c, w] { talk(c, arriveOf(w), [this, &c, w] { openMap(c, w); }); });
         return true;
     }
     void updateMap(Console& c) {
@@ -279,14 +291,16 @@ private:
         if (in.pressed(kB | kStart)) { play(c, SSwitch); mode_ = Mode::Menu; tab_ = row_ = 0; return; }
         if (in.pressed(kSelect)) {
             if (world_ != p_.at) { play(c, SNo); return; }
-            const auto& list = kChat[world_];
-            const Script& say = list[static_cast<size_t>(chat_++) % list.size()];
+            const auto& list = chatOf(world_);
+            // クリアまえに さきの はなしを しない (第2部)
+            const size_t known = world_ >= kFirstPart && !p_.isCleared(bossOf(world_)) ? 1 : list.size();
+            const Script& say = list[static_cast<size_t>(chat_++) % known];
             const int w = world_, k = pick_;
             play(c, SRadio);
             go([this, &c, &say, w, k] { talk(c, say, [this, &c, w, k] { openMap(c, w); pick_ = k; }); });
             return;
         }
-        if (in.pressed(kA)) { play(c, SCheck); const int n = nodeOf(world_, pick_); if (p_.at != world_ && !(p_.seen >> world_ & 1)) { const int w = world_; travel(c, w, [this, &c, w] { openMap(c, w); }); } else travel(c, world_, [this, &c, n] { launch(c, n); }); }
+        if (in.pressed(kA)) { play(c, SCheck); const int n = nodeOf(world_, pick_); if (p_.at != world_ && !p_.saw(arriveBit(world_))) { const int w = world_; travel(c, w, [this, &c, w] { openMap(c, w); }); } else travel(c, world_, [this, &c, n] { launch(c, n); }); }
     }
     static void medalDots(Screen& s, int x, int y, int bits) {
         for (int i = 0; i < 3; ++i) {
@@ -308,16 +322,17 @@ private:
         const int sx = 120 + static_cast<int>(std::cos(a) * 74), sy = 92 + static_cast<int>(std::sin(a) * 20);
         if (world_ == p_.at && std::sin(a) > -.2f) craft(s, static_cast<float>(sx), static_cast<float>(sy), 0, .46f, .5f, t_, std::sin(a) > 0);
         centered(s, 10, kWorldNote[world_], kSky);
-        bigCentered(s, 22, world_ == 5 && !p_.isCleared(16) ? "？？？" : world_ == 5 ? "エコー" : kWorldName[world_], kWhite, kInk, 2);
+        bigCentered(s, 22, world_ == 5 && !p_.isCleared(bossOf(5)) ? "？？？" : world_ == 5 ? "エコー" : kWorldName[world_], kWhite, kInk, 2);
         if (t_ / 20 % 2) {
             if (world_ > 0) s.text(8, 88, "←", kGold, kInk);
-            if (world_ < 5 && p_.worldOpen(world_ + 1)) s.text(224, 88, "→", kGold, kInk);
+            if (world_ < kWorlds - 1 && p_.worldOpen(world_ + 1)) s.text(224, 88, "→", kGold, kInk);
         }
-        panel(s, 8, 150, 224, 16 + nodesIn(world_) * 22);
+        const int step = nodesIn(world_) > 3 ? 18 : 22, top = nodesIn(world_) > 3 ? 144 : 148;
+        panel(s, 8, top, 224, 16 + nodesIn(world_) * step);
         for (int k = 0; k < nodesIn(world_); ++k) {
-            const int n = nodeOf(world_, k), y = 160 + k * 22;
+            const int n = nodeOf(world_, k), y = top + 11 + k * step;
             const bool open = p_.nodeOpen(world_, k), boss = isBossNode(n);
-            if (k == pick_) { s.blendRect(12, y - 5, 216, 19, hex(0x5870D0), 8); leafIcon(s, 15, y - 1, world_ < 5 ? kLeafColor[world_] : kWhite); }
+            if (k == pick_) { s.blendRect(12, y - 5, 216, 19, hex(0x5870D0), 8); leafIcon(s, 15, y - 1, leafTint(world_)); }
             s.text(30, y, !open ? "- - - - -" : levelAt(n).name, !open ? hex(0x606090) : boss ? kPink : kWhite, kInk);
             if (p_.isCleared(n)) s.text(172, y, "★", kGold, kInk);
             if (open && !boss) medalDots(s, 192, y + 4, p_.medals[static_cast<size_t>(n)]);
@@ -331,11 +346,14 @@ private:
         s.text(12, 272, p_.sp ? "B メニュー (スキルが おぼえられる!)" : "B メニュー (スキル・おみせ・じゅう)", p_.sp ? kGold : kSky, kInk);
     }
 
+    static Color leafTint(int w) { return w < 5 ? kLeafColor[w] : w < kFirstPart ? kWhite : kSeedColor[w - kFirstPart]; }
+
     // ------------------------------------------------------------ メニュー
     int tab_ = 0, row_ = 0;
     std::string note_;
     int noteT_ = 0;
     void say(const char* text) { note_ = text; noteT_ = 150; }
+    int seedShown() const { int n = 0; while (n < 3 && p_.seed(n + 1)) ++n; return t_ / 400 % (n + 1); }
     int rows() const { return tab_ == 0 ? kSkills : tab_ == 1 ? 1 + kGears : tab_ == 2 ? kGuns : tab_ == 3 ? kGears : 1; }
     void updateMenu(Console& c) {
         auto& in = c.input();
@@ -348,7 +366,7 @@ private:
         auto buy = [&](int cost) { if (p_.seeds < cost) { say("たねが たりないっす……"); play(c, SNo); return false; } p_.seeds -= cost; play(c, SMedal); say("まいどありっす!"); return true; };
         if (tab_ == 0) {
             int& r = p_.skill[static_cast<size_t>(row_)];
-            if (r >= kSkillInfo[row_].max) { say("もう さいだいっす!"); play(c, SNo); }
+            if (r >= p_.skillMax(row_)) { say("もう さいだいっす!"); play(c, SNo); }
             else if (!p_.sp) { say("SPが たりないっす。 レベルを あげるっす!"); play(c, SNo); }
             else { ++r; --p_.sp; play(c, SLevel); say("つよく なったっす!"); save(c); }
         } else if (tab_ == 1) {
@@ -382,8 +400,8 @@ private:
         const char* desc = "";
         int gun = 0;  // したに くわしく だす 銃
         auto line = [&](int i, std::string_view name, Color col) {
-            const int y = 46 + i * 19;
-            if (i == row_) { s.blendRect(9, y - 5, 222, 18, hex(0x5870D0), 8); leafIcon(s, 11, y - 1, kLeafColor[0]); }
+            const int step = rows() > 10 ? 15 : rows() > 8 ? 16 : 19, y = 46 + i * step;
+            if (i == row_) { s.blendRect(9, y - 4, 222, std::min(17, step), hex(0x5870D0), 8); leafIcon(s, 11, y - 1, kLeafColor[0]); }
             s.text(26, y, name, col, kInk);
             return y;
         };
@@ -392,7 +410,7 @@ private:
             s.fillRect(84, 28, 150, 12, hex(0x2A2A60)); s.text(68, 30, "レベル・メダルで ふえる", hex(0xA0A8D8), kInk);
             for (int i = 0; i < kSkills; ++i) {
                 const int y = line(i, kSkillInfo[i].name, kWhite);
-                for (int k = 0; k < kSkillInfo[i].max; ++k) { const bool on = k < p_.skill[static_cast<size_t>(i)]; s.roundRect(152 + k * 14, y - 1, 11, 10, on ? kGold : hex(0x20204C), on ? hex(0xA06818) : hex(0x7070A0)); }
+                for (int k = 0; k < p_.skillMax(i); ++k) { const bool on = k < p_.skill[static_cast<size_t>(i)]; const int gap = p_.second() ? 11 : 14; s.roundRect(152 + k * gap, y - 1, gap - 3, 10, on ? kGold : hex(0x20204C), on ? hex(0xA06818) : hex(0x7070A0)); }
             }
             desc = kSkillInfo[row_].desc;
         } else if (tab_ == 1) {
@@ -433,12 +451,14 @@ private:
             std::snprintf(time, sizeof time, "%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60);
             const std::pair<const char*, std::string> facts[] = {
                 {"レベル", num(p_.level)}, {"つぎまで", p_.level >= kMaxLevel ? "MAX" : num(p_.xpNext() - p_.xp)}, {"こうげき", num(p_.atk())}, {"まもり", num(p_.guard())},
-                {"たおした てき", num(p_.beaten)}, {"たちあがった", num(p_.kos) + "かい"}, {"メダル", num(p_.medalCount()) + "/33"}, {"とんだ じかん", time}};
+                {"たおした てき", num(p_.beaten)}, {"たちあがった", num(p_.kos) + "かい"}, {"メダル", num(p_.medalCount()) + "/" + num(p_.medalMax())}, {"とんだ じかん", time}};
             for (int i = 0; i < 8; ++i) { s.text(16, 34 + i * 15, facts[i].first, hex(0xA0A8D8), kInk); s.text(112, 34 + i * 15, facts[i].second, kWhite, kInk); }
             for (int i = 0; i < 5; ++i) { const bool on = p_.leaves >> i & 1; leafIcon(s, 16 + i * 20, 160, kLeafColor[i], on); }
             s.text(120, 161, "ほしのは", kWhite, kInk);
             s.blendRect(9, 184, 222, 18, hex(0x5870D0), 8); centered(s, 189, "A セーブして タイトルへ", kGold);
-            desc = p_.medalCount() == 33 ? "パラス: ……ぜんぶ、 きろく しました。" : p_.kos == 0 ? "まだ いちども たおれてないっす! すごいっす!" : "なんどだって たちあがる! きろくしてるっす!";
+            if (p_.second()) for (int i = 0; i < 4; ++i) if (p_.seed(i)) { disc(s, 124 + i * 27, 176, 5, kInk); disc(s, 124 + i * 27, 176, 4, kSeedColor[i]); s.fillRect(123 + i * 27, 173, 2, 3, kWhite); }
+            if (p_.seed(0)) s.text(16, 172, "ほしの たね", kWhite, kInk);
+            desc = p_.seed(0) && t_ / 200 % 2 ? kSeedInfo[seedShown()].desc : p_.medalCount() == p_.medalMax() ? "パラス: ……ぜんぶ、 きろく しました。" : p_.kos == 0 ? "まだ いちども たおれてないっす! すごいっす!" : "なんどだって たちあがる! きろくしてるっす!";
         }
         if (gun) {  // 銃の え と せいのう
             const auto& u = kGunInfo[gun];
@@ -470,14 +490,14 @@ private:
     std::function<void()> tripEnd_;
     // from から りりくして to へ とうちゃくする (-1 なら その ぶんは なし)
     void startTrip(Console& c, int from, int to, bool echo, std::function<void()> end) {
-        trip_ = Voyage{from, to, echo}; tripEnd_ = std::move(end); mode_ = Mode::Trip;
-        if (!echo) c.audio().playMusic(&sound::flight);
+        trip_ = Voyage{from, to, echo || p_.saw(kSecondBit)}; tripEnd_ = std::move(end); mode_ = Mode::Trip;
+        if (!echo || p_.saw(kSecondBit)) c.audio().playMusic(&sound::flight);
     }
     // ちずから ほかの ほしへ。はじめての ほしなら いんせきの なかを とぶ
     void travel(Console& c, int to, std::function<void()> end) {
         const int from = p_.at;
         if (from == to) { go(std::move(end)); return; }
-        if (to == from + 1 && !(p_.seen >> to & 1)) { go([this, &c, from] { startTrip(c, from, -1, false, [this, &c, from] { startFlight(c, from); }); }); return; }
+        if (!p_.saw(arriveBit(to))) { go([this, &c, from, to] { startTrip(c, from, -1, false, [this, &c, to] { startFlight(c, to - 1); }); }); return; }
         go([this, &c, from, to, end] { startTrip(c, from, to, false, [this, &c, to, end] { p_.at = to; save(c); end(); }); });
     }
     void updateTrip(Console& c) {
@@ -493,7 +513,7 @@ private:
             const int w = trip_.to;
             s.blendRect(0, 44, kScreenW, 46, hex(0x101030), 9);
             centered(s, 50, kWorldNote[w], kSky);
-            bigCentered(s, 64, w == 5 && p_.isCleared(16) ? "エコー" : kWorldName[w], kWhite, kInk, 2);
+            bigCentered(s, 64, w == 5 && p_.isCleared(bossOf(5)) ? "エコー" : kWorldName[w], kWhite, kInk, 2);
         }
     }
     void startFlight(Console& c, int from) {
@@ -531,12 +551,12 @@ private:
         if (fly_.pulse > 0) { ring(s, 56, static_cast<float>(sy), static_cast<float>(58 - fly_.pulse * 3), kSky, 3); ring(s, 56, static_cast<float>(sy), static_cast<float>(50 - fly_.pulse * 3), kWhite); }
         if (fly_.inv % 8 < 4) craft(s, static_cast<float>(56 + sh), static_cast<float>(sy), std::clamp(-fly_.vy * .12f, -.3f, .3f), .46f, fly_.vy < 0 ? 1.2f : .5f, fly_.t);
         // むせん
-        const auto& lines = kFlightTalk[flyWorld_];
+        const auto& lines = flightTalk(flyWorld_);
         const size_t i = static_cast<size_t>(fly_.t / (Flight::kLength / 4));
         s.fillRect(0, 256, kScreenW, 32, kPanel); s.hline(0, 256, kScreenW, hex(0x5868B8));
         if (i < lines.size()) {
             const char who = lines[i][0];
-            if (who == 'U') s.blit(spr("paulo", t_ / 10 % 2), 4, 262); else s.text(5, 268, "レイ", kSky);
+            if (who == 'U') s.blit(spr("paulo", t_ / 10 % 2), 4, 262); else if (who == 'E') s.text(3, 268, "エコー", kWhite); else s.text(5, 268, "レイ", kSky);
             int y = 262;
             for (const auto& l : wrapText(lines[i] + 2, kFlightFrame.cols)) { s.text(40, y, l, kWhite, kInk); y += 12; }
         }
@@ -551,10 +571,10 @@ private:
     int pauseRow_ = 0, startT_ = 0;
     float light_ = 60;
     void launch(Console& c, int node) {
-        const int w = node / 3;
-        if (isBossNode(node) && !(p_.seen >> (6 + w) & 1)) {
-            p_.seen |= 1 << (6 + w);
-            talk(c, kBefore[w], [this, &c, node] { launch(c, node); });
+        const int w = worldOf(node);
+        if (isBossNode(node) && !p_.saw(beforeBit(w))) {
+            p_.mark(beforeBit(w));
+            talk(c, beforeOf(w), [this, &c, node] { launch(c, node); });
             return;
         }
         stage_ = std::make_unique<Stage>(node, p_, c.frame() * 2654435761u + 11u);
@@ -563,14 +583,14 @@ private:
     }
     void leave(Console& c, bool cleared) {
         Stage& g = *stage_;
-        const int node = g.node, w = node / 3;
+        const int node = g.node, w = worldOf(node);
         const int before = p_.medalCount();
         const auto keep = p_.medals;
         const bool first = !p_.isCleared(node);
         p_ = g.p;
         p_.medals = keep;
         if (cleared) {
-            p_.cleared |= 1 << node;
+            p_.cleared |= int64_t{1} << node;
             p_.medals[static_cast<size_t>(node)] |= g.medalsGot;
             p_.sp += p_.medalCount() / 3 - before / 3;
             if (g.isBoss() && w < 5) { p_.leaves |= 1 << w; if (first) p_.leaf = w; }
@@ -580,7 +600,7 @@ private:
             save(c);
             go([this, &c, w] {
                 stage_.reset(); world_ = w;
-                talk(c, kAfter[w], [this, &c, w] { if (w < 5) startTrip(c, w, -1, false, [this, &c, w] { startFlight(c, w); }); else { p_.at = 0; p_.ended = 1; save(c); startCredits(c); } });
+                talk(c, afterOf(w), [this, &c, w] { if (w != 5 && w != kWorlds - 1) startTrip(c, w, -1, false, [this, &c, w] { startFlight(c, w); }); else { p_.at = 0; p_.ended = w == 5 ? 1 : 2; save(c); startCredits(c); } });
             });
             return;
         }
@@ -612,8 +632,8 @@ private:
         const int was = g.phase;
         g.step(held, press);
         if (g.phase != was && (g.phase == Stage::Goal || g.phase == Stage::BossDown)) c.audio().playMusic(&sound::clear);
-        uint32_t done = 0;
-        for (int id : g.sounds) if (!(done >> id & 1)) { done |= 1u << id; play(c, id); }
+        uint64_t done = 0;
+        for (int id : g.sounds) if (!(done >> id & 1)) { done |= uint64_t{1} << id; play(c, id); }
         const float base = g.blackout > 0 ? 34.f : g.isBoss() ? 92.f : 58.f;
         if (g.pl.pulse == 13) light_ = std::max(light_, base + 90);
         if (g.pl.dawn > 0) light_ = 260;
@@ -661,12 +681,25 @@ private:
         if (q.asleep > 0) for (int i = 0; i < 3; ++i) s.text(x + 8 + i * 7, y - 26 - i * 8 - g.time / 8 % 4, "z", kWhite, kInk);
     }
 
+    // エコー: レイの すこし まえの すがた
+    void drawEcho(Screen& s, const Stage& g, int cx, int cy) const {
+        const Player* e = g.echo();
+        if (!e || g.phase == Stage::Ko) return;
+        const int x = static_cast<int>(e->x) - cx, y = static_cast<int>(e->y) - cy;
+        if (std::fabs(e->x - g.pl.x) + std::fabs(e->y - g.pl.y) < 7 && g.echoPulse == 0) { stand(s, spr("mini", g.time / 28 % 2, 1), x - g.pl.dir * 17, y, g.pl.dir < 0, 1); return; }
+        const bool air = !e->ground;
+        const int f = air ? (e->flapT > 0 ? 1 : 0) : g.time / 7 % 2;
+        stand(s, spr("mini", f, 1), x, y - (std::fabs(e->vx) > .3f && !air ? g.time / 5 % 2 : 0), e->dir < 0, 1);
+        if (g.echoPulse > 0) { const float r = static_cast<float>(g.pulseRadius(g.echoBig)) * (1.f - static_cast<float>(g.echoPulse * g.echoPulse) / 230.f); ring(s, static_cast<float>(x), static_cast<float>(y - 10), r, hex(0xE8F0FF), 2); }
+    }
+
     void drawBoss(Screen& s, const Stage& g, int cx, int cy) const {
         const Boss& b = g.boss;
-        static constexpr const char* names[] = {"styx", "charon", "orthros", "cerberus", "nyx", "ray"};
+        static constexpr const char* names[] = {"styx", "charon", "orthros", "cerberus", "nyx", "ray", "acheron", "talos", "thanatos", "erebus"};
+        if (b.hidden) return;
         const int jx = b.warn || b.dying ? (g.time % 4 < 2 ? 1 : -1) : 0;
         const int x = static_cast<int>(b.x) - cx + jx, y = static_cast<int>(b.y) - cy;
-        int tint = 5;
+        int tint = b.kind > 5 ? 0 : 5;
         if (b.flash > 0 && g.time % 4 < 2) tint = 3; else if (b.warn && g.time % 8 < 4) tint = 4;
         if (b.kind == 5) {
             int f = 0;
@@ -685,8 +718,19 @@ private:
             s.blit(spr("ray", f, tint), x - 18, y - 30, {.flipX = b.dir < 0});
             if (b.state == 1) ring(s, static_cast<float>(x), static_cast<float>(y - 10), b.t < 26 ? 52.f : 52.f * std::min(1.f, static_cast<float>(b.t - 24) / 8), b.t < 26 ? kPink : kWhite, b.t < 26 ? 1 : 4);
         } else {
-            const Sprite& sp = spr(names[b.kind], 0, tint);
-            s.blit(sp, x - sp.w / 2, y - static_cast<int>(b.hh) - sp.h / 2, {.flipX = b.dir > 0});
+            int f = 0;
+            if (b.kind == 7) f = b.stun > 0 || b.dying ? 3 : b.state == 1 ? (b.t < 34 ? 3 : 2) : b.state == 2 && b.t % 40 < 24 ? 2 : b.state == 3 ? 2 : (b.state == 0 || b.state == 4) && b.t / 14 % 2 ? 1 : 0;
+            const Sprite& sp = spr(names[b.kind], f, tint);
+            if (b.kind == 7) stand(s, sp, x, y, b.dir > 0, 1);
+            else s.blit(sp, x - sp.w / 2, y - static_cast<int>(b.hh) - sp.h / 2, {.flipX = b.dir > 0});
+            if (b.kind == 9) {  // め: とじた たて → ひらく
+                const int ey = y - static_cast<int>(b.hh) - 2, open = b.stun > 0 ? 9 : b.rewound ? 7 : 3;
+                for (int i = -open; i <= open; ++i) { const int w = static_cast<int>(12 * std::sqrt(1.f - static_cast<float>(i * i) / static_cast<float>((open + 1) * (open + 1)))); s.hline(x - w, ey + i, w * 2, b.stun > 0 ? hex(0xE8C8FF) : hex(0x9858F0)); }
+                const int look = std::clamp((static_cast<int>(g.pl.x) - static_cast<int>(b.x)) / 24, -5, 5);
+                disc(s, x + look, ey, std::min(4, open), kInk); s.fillRect(x + look - 2, ey - 2, 2, 2, kWhite);
+                if (g.blackout > 0 && b.state > 5) for (int i = 0; i < 3; ++i) ring(s, static_cast<float>(x), static_cast<float>(ey), static_cast<float>(wrap(-b.t * 2 + i * 30, 90)) + 8, hex(0xC090FF));
+            }
+            if (b.stun > 0) for (int i = 0; i < 3; ++i) { const float a = static_cast<float>(g.time) * .1f + static_cast<float>(i) * 2.1f; const int sx = x + static_cast<int>(std::cos(a) * 20), sy = y - static_cast<int>(b.hh) * 2 - 12 + static_cast<int>(std::sin(a) * 5); disc(s, sx, sy, 3, kGold); disc(s, sx, sy, 1, kWhite); }
         }
         if (b.warn) s.bigText(x - 8, y - static_cast<int>(b.hh) * 2 - 30, "!", hex(0xFF5050), kWhite, 2);
     }
@@ -697,8 +741,9 @@ private:
         if (g.shake > 0) { cx += g.time % 4 < 2 ? 1 : -1; cy += g.time % 6 < 3 ? 1 : -1; }
         cx = std::max(0, cx); cy = std::max(0, cy);
         const int color = std::clamp(static_cast<int>(g.maxX / g.width() * 20), 0, 16);
-        const int world = g.node == 16 && g.phase == Stage::BossDown ? 0 : g.world;
-        background(s, world, g.flags, g.camX, g.camY - (g.height() - kViewH), g.time, g.flags & kFade ? color : g.node == 16 ? (g.boss.on ? 0 : 16) : 0);
+        const int world = g.node == bossOf(5) && g.phase == Stage::BossDown ? 0 : g.world;
+        const int dawn = g.world == 9 && g.phase == Stage::BossDown ? std::min(12, g.phaseT / 8) : 0;
+        background(s, world, g.flags, g.camX, g.camY - (g.height() - kViewH), g.time, g.flags & kFade ? color : g.node == bossOf(5) ? (g.boss.on ? 0 : 16) : dawn);
         for (const auto& c : g.checks) {  // ちゅうけいの めばえ
             const int x = static_cast<int>(c.x) - cx, y = static_cast<int>(c.y) - cy;
             const bool on = c.id <= g.checkpoint;
@@ -721,9 +766,24 @@ private:
             static constexpr int spin[] = {3, 4, 5, 4};
             s.blit(spr("items", spin[g.time / 9 % 4]), x - 9, y - 10);
         }
+        for (const auto& d : g.doors) {  // ワープの とびら
+            static const Color hue[] = {hex(0x60E0FF), hex(0xFF90D0), hex(0xFFD860)};
+            const Color col = hue[g.doorKind[static_cast<size_t>(d.id / 2)] % 3];
+            const int x = static_cast<int>(d.x) - cx, y = static_cast<int>(d.y) - cy;
+            if (x < -30 || x > 270 || y < -50 || y > 310) continue;
+            for (int j = -19; j <= 19; ++j) { const int w = static_cast<int>(12 * std::sqrt(1.f - static_cast<float>(j * j) / 400.f)); s.hline(x - w, y - 18 + j, w * 2 + 1, col); s.hline(x - w + 2, y - 18 + j, std::max(0, w * 2 - 3), mix(hex(0x101038), col, (j + 40 - g.time / 3 % 8) % 8 < 2 ? 7 : 2)); }
+            for (int i = 0; i < 4; ++i) { const float a = static_cast<float>(g.time) * .07f + static_cast<float>(i) * 1.57f; s.fillRect(x + static_cast<int>(std::cos(a) * 7) - 1, y - 18 + static_cast<int>(std::sin(a) * 12) - 1, 2, 2, kWhite); }
+            // くみの めじるし
+            const int m = g.doorKind[static_cast<size_t>(d.id / 2)]; disc(s, x, y - 42, 5, kInk); if (m == 0) disc(s, x, y - 42, 3, col); else if (m == 1) s.fillRect(x - 3, y - 45, 6, 6, col); else for (int j = 0; j < 6; ++j) s.hline(x - j / 2, y - 45 + j, j / 2 * 2 + 1, col);
+        }
+        if (g.foot.t > 0) {  // こだまの あしば
+            const int x = static_cast<int>(g.foot.x) - cx, y = static_cast<int>(g.foot.y) - cy;
+            if (g.foot.t > 50 || g.foot.t % 8 < 5) { s.blendRect(x - 22, y, 44, 6, hex(0xD0E8FF), 11); s.hline(x - 22, y, 44, kWhite); for (int i = 0; i < 5; ++i) s.fillRect(x - 18 + i * 9, y + 7 + (g.time / 5 + i) % 5, 2, 2, hex(0xB0D8FF)); }
+        }
         for (const auto& e : g.ents) drawEnt(s, g, e, cx, cy);
         if (g.boss.on) drawBoss(s, g, cx, cy);
         for (const auto& d : g.drops) if (d.t < 560 || d.t % 6 < 3) s.blit(spr("items", d.kind), static_cast<int>(d.x) - cx - 9, static_cast<int>(d.y) - cy - 11);
+        drawEcho(s, g, cx, cy);
         drawRay(s, g, cx, cy);
         if (g.phase == Stage::Play || g.phase == Stage::Goal) {  // パウロが ついてくる
             pauloX_ += (g.pl.x - static_cast<float>(g.pl.dir) * 24 - pauloX_) * .07f; pauloY_ += (g.pl.y - 34 - pauloY_) * .07f;
@@ -739,6 +799,12 @@ private:
                 for (int x = 0; x < kScreenW; ++x) { const int w = y + static_cast<int>(std::sin(static_cast<float>(x) * .09f + static_cast<float>(g.time) * .07f) * 3); s.vline(x, w, 3, hex(0xFFE070)); s.vline(x, w + 3, 4, hex(0xFF9838)); s.vline(x, w + 7, std::max(0, kViewH - w), hex(0xE84820)); }
             } else if (g.time % 40 < 20) s.text(96, kViewH - 12, "▼ " + num((y - kViewH) / 16 + 1) + "m", kPink, kInk);
         }
+        if ((g.flags & kChase) && g.darkX > g.camX - 30) {  // せまる よる
+            const int edge = static_cast<int>(g.darkX) - cx;
+            for (int y = 0; y < kViewH; y += 2) { const int w = edge + static_cast<int>(std::sin(static_cast<float>(y) * .07f + static_cast<float>(g.time) * .11f) * 7 + std::sin(static_cast<float>(y) * .19f - static_cast<float>(g.time) * .07f) * 5); if (w > 0) s.fillRect(0, y, w, 2, hex(0x0A0418)); if (w > -14) { s.fillRect(w, y, 3, 2, hex(0x8048E0)); s.blendRect(w + 3, y, 12, 2, hex(0x5028A0), 7); } }
+            for (int i = 0; i < 5; ++i) { const int ex = edge - 26 - i * 23 % 60, ey = 40 + i * 47 % 190; if (ex > 4 && (g.time / 6 + i * 7) % 24) { s.fillRect(ex, ey, 4, 5, hex(0xC090FF)); s.fillRect(ex + 8, ey, 4, 5, hex(0xC090FF)); } }
+        }
+        if (g.warpT > 0) s.blendRect(0, 0, kScreenW, kViewH, hex(0xE0F4FF), std::min(15, g.warpT));
         if (g.pl.dawn > 0) for (int i = 0; i < 18; ++i) { const int x = wrap(i * 47 + g.pl.dawn * 3, 250), y = wrap(i * 61 - g.pl.dawn * 9, 256); for (int k = 0; k < 9; ++k) s.fillRect(x + k, y - k * 2, 2, 2, mix(kWhite, kLeafColor[4], k * 2)); }
         if (g.flags & kDark || g.blackout > 0) darkness(s, g, cx, cy);
         if (g.pl.asleep > 0) s.blendRect(0, 0, kScreenW, kViewH, hex(0x301850), 7);
@@ -758,14 +824,18 @@ private:
     static void drawEnt(Screen& s, const Stage& g, const Ent& e, int cx, int cy) {
         const int x = static_cast<int>(std::lround(e.x)) - cx, y = static_cast<int>(std::lround(e.y)) - cy;
         if (x < -70 || x > 310 || y < -70 || y > 340 || e.dead) return;
-        static constexpr const char* names[kEnemies] = {"porun", "pyonta", "hanemushi", "togeuni", "houdai", "tobiuo", "kodama", "tatemushi", "hidane", "koumori"};
+        static constexpr const char* names[kEnemies] = {"porun", "pyonta", "hanemushi", "togeuni", "houdai", "tobiuo", "kodama", "tatemushi", "hidane", "koumori", "hanahoki", "kaminari", "tsumuji", "kagebozu"};
         if (e.kind < kEnemies) {
             int f = e.t / 9 % 2;
             if (e.kind == Pyonta) f = e.vy < 0 ? 1 : 0;
             if (e.kind == Hanemushi || e.kind == Koumori) f = e.t / 5 % 2;
             if (e.kind == Koumori && e.state == 0) f = 1;
             if (e.kind == Houdai) f = e.state > 88 && e.state < 100;
-            const int tint = e.frozen > 0 ? 2 : e.flash > 0 && e.flash % 4 < 2 ? 3 : e.kind == Houdai && e.state > 66 && e.state < 90 && e.t % 6 < 3 ? 4 : e.kind != Kodama && g.world == 5 ? 1 : 0;
+            if (e.kind == Hanahoki) f = e.state > 84 && e.state < 112;
+            if (e.kind == Kaminari) f = e.state && e.t % 6 < 3;
+            if (e.kind == Tsumuji) f = e.state == 0 ? 0 : e.t / 3 % 2;
+            if (e.kind == Kagebozu && e.state == 1) { if (e.t % 210 < 58) return; if (e.t % 4 < 2) return; }
+            const int tint = e.frozen > 0 ? 2 : e.flash > 0 && e.flash % 4 < 2 ? 3 : ((e.kind == Houdai && e.state > 66 && e.state < 90) || (e.kind == Kaminari && e.state) || (e.kind == Tsumuji && e.state > 0 && e.state < 34)) && e.t % 6 < 3 ? 4 : e.kind != Kodama && g.world == 5 ? 1 : 0;
             const Sprite& sp = spr(names[e.kind], f, tint);
             stand(s, sp, x, y, e.dir < 0, 1);
             if (e.frozen > 0) { s.rect(x - 9, y - 17, 18, 17, hex(0xC0F0FF)); s.blendRect(x - 9, y - 17, 18, 17, hex(0x90D8FF), 5); s.fillRect(x - 7, y - 15, 2, 5, kWhite); }
@@ -810,6 +880,10 @@ private:
                 if (b.t < 40) { s.fillRect(x - 10, y - 3 - b.t % 4, 20, 3, hex(0xFF8030)); if (b.t % 8 < 4) s.text(x - 4, y - 18, "!", hex(0xFFE060), kInk); }
                 else for (int i = -11; i <= 11; ++i) { const int hh = 92 - i * i / 2 + static_cast<int>(hash2(i, t / 2) % 12); s.vline(x + i, y - hh, hh, std::abs(i) < 4 ? hex(0xFFF0A0) : std::abs(i) < 8 ? hex(0xFFA030) : hex(0xF05020)); }
                 break;
+            case Bolt: for (int i = 0; i < 9; ++i) { const int z = static_cast<int>(hash2(i, t / 3) % 7) - 3; s.fillRect(x + z - 2, y - i * 5, 5, 6, i < 3 ? kWhite : hex(0xFFE860)); } break;
+            case Petal: { const int w = std::abs((b.t / 5) % 4 - 2) + 1; s.fillRect(x - w - 1, y - 3, w * 2 + 2, 6, hex(0xD04080)); s.fillRect(x - w, y - 2, w * 2, 4, hex(0xFFA8CC)); s.fillRect(x - 1, y - 1, 2, 2, kWhite); break; }
+            case Blade: { const float a = std::atan2(b.vy, b.vx); for (int i = -10; i <= 10; ++i) { const float q = a + static_cast<float>(i) * .13f; const int px = x + static_cast<int>(std::cos(q) * 11 - std::cos(a) * 5), py = y + static_cast<int>(std::sin(q) * 11 - std::sin(a) * 5), w = 3 - std::abs(i) / 4; s.fillRect(px - w, py - w, w * 2 + 1, w * 2 + 1, hex(0x5030A0)); s.fillRect(px, py, std::max(1, w), std::max(1, w), hex(0xF0E0FF)); } break; }
+            case Rock: disc(s, x, y, 9, kInk); disc(s, x, y, 8, hex(0x8898A8)); disc(s, x - 2, y - 2, 5, hex(0xB8C8D0)); disc(s, x + 3, y + 3, 2, hex(0x586878)); if (b.t % 16 < 8) ring(s, static_cast<float>(x), static_cast<float>(y), 11, kSky); break;
             case SunShot: s.blendRect(x - 7, y - 7, 14, 14, kGold, 5); orb(5, hex(0xFFB020), hex(0xFFE880), kWhite); break;
             case Frost: s.hline(x - 5, y, 11, hex(0xC0F0FF)); s.vline(x, y - 5, 11, hex(0xC0F0FF)); for (int i = -3; i <= 3; ++i) { s.pset(x + i, y + i, kWhite); s.pset(x + i, y - i, kWhite); } break;
             case Harpe: { const int d = b.vx > 0 ? 1 : -1; for (int i = -5; i <= 5; ++i) { const int bend = i * i / 6; s.fillRect(x + d * (3 - bend) - 1, y + i, 3, 1, std::abs(i) < 3 ? kWhite : hex(0xFFD65A)); } s.hline(d > 0 ? x - 9 : x + 2, y, 8, hex(0xFFE9A0)); break; }
@@ -837,6 +911,8 @@ private:
         if (!g.isBoss()) add(g.goal.x, g.goal.y - 28, 54);
         for (const auto& c : g.checks) add(c.x, c.y - 22, c.id <= g.checkpoint ? 50.f : 22.f);
         for (const auto& m : g.medals) if (!(g.medalsGot >> m.id & 1)) add(m.x, m.y, 17);
+        if (const Player* e = g.echo()) add(e->x, e->y - 10, g.echoPulse > 0 ? 70.f : 26.f);
+        for (const auto& d : g.doors) add(d.x, d.y - 18, 30);
         for (const auto& b : g.bullets) add(b.x, b.y, b.kind == Beam || b.kind == Pillar ? 30.f : 15.f);
         for (int y = 0; y < kViewH; y += 2) for (int x = 0; x < kScreenW; x += 2) {
             float best = 9;
@@ -869,16 +945,19 @@ private:
         if (g.radioT > 0 && !g.boss.on && !result_) {
             const auto& list = levelAt(g.node).radio;
             if (g.radio >= 0 && g.radio < static_cast<int>(list.size())) {
-                const auto lines = wrapText(list[static_cast<size_t>(g.radio)], kRadioFrame.cols);
+                std::string_view say = list[static_cast<size_t>(g.radio)];
+                const bool echo = say.starts_with("E:");  // エコーの むせん
+                if (echo) say.remove_prefix(2);
+                const auto lines = wrapText(say, kRadioFrame.cols);
                 const int hh = 10 + static_cast<int>(lines.size()) * 11, off = std::max(0, g.radioT - 262) * 6;
-                s.blendRect(3, 3 - off, 234, hh, hex(0x181840), 12); s.rect(3, 3 - off, 234, hh, hex(0xFFA848));
-                s.blit(spr("paulo", g.time / 8 % 2), 6, 4 - off);
+                s.blendRect(3, 3 - off, 234, hh, hex(0x181840), 12); s.rect(3, 3 - off, 234, hh, echo ? kWhite : hex(0xFFA848));
+                if (echo) s.blit(spr("mini", g.time / 12 % 2, 1), 6, 5 - off); else s.blit(spr("paulo", g.time / 8 % 2), 6, 4 - off);
                 for (size_t i = 0; i < lines.size(); ++i) if (8 - off + static_cast<int>(i) * 11 > -8) s.text(31, 8 - off + static_cast<int>(i) * 11, lines[i], kWhite, kInk);
             }
         }
         if (startT_ > 20) {
             s.fillRect(0, 92, kScreenW, 40, kInk); s.hline(0, 94, kScreenW, kGold); s.hline(0, 129, kScreenW, kGold);
-            centered(s, 99, g.world == 5 && !p.isCleared(16) ? "？？？" : kWorldName[g.world], kSky);
+            centered(s, 99, g.world == 5 && !p.isCleared(bossOf(5)) ? "？？？" : kWorldName[g.world], kSky);
             const char* name = levelAt(g.node).name;
             const int scale = Screen::textWidth(name) * 2 <= 232 ? 2 : 1;
             bigCentered(s, scale == 2 ? 110 : 114, name, kWhite, kInk, scale);
@@ -886,7 +965,7 @@ private:
         if (g.levelUpT > 0) { const int y = 70 - std::min(10, 150 - g.levelUpT); bigCentered(s, y, "LEVEL UP!", g.time % 8 < 4 ? kGold : kWhite, kInk, 2); centered(s, y + 20, "HPぜんかい  SP+1", kWhite); }
         if (g.phase == Stage::Ko) { s.blendRect(0, 0, kScreenW, kViewH, kInk, std::min(12, g.phaseT / 4)); if (g.phaseT > 24) { centered(s, 112, "なんどだって たちあがる!", kGold); centered(s, 130, "たちあがり きろく No." + num(p.kos), kSky); } }
         if (g.phase == Stage::Goal && !result_) bigCentered(s, 70, "ゴール!", kGold, kInk, 3);
-        if (g.phase == Stage::BossDown && !result_) { bigCentered(s, 70, "WIN!", kGold, kInk, 3); if (g.world < 5) leafIcon(s, 115, 110 - g.phaseT / 8, kLeafColor[g.world]); }
+        if (g.phase == Stage::BossDown && !result_) { bigCentered(s, 70, "WIN!", kGold, kInk, 3); if (g.world != 5) { if (g.world < 5) leafIcon(s, 115, 110 - g.phaseT / 8, kLeafColor[g.world]); else { disc(s, 120, 112 - g.phaseT / 8, 8, kInk); disc(s, 120, 112 - g.phaseT / 8, 7, leafTint(g.world)); disc(s, 118, 110 - g.phaseT / 8, 2, kWhite); } } }
     }
 
     void drawPause(Screen& s, const Stage& g) const {
@@ -913,6 +992,7 @@ private:
         s.text(44, 134, "たおれた", kSky, kInk); s.text(112, 134, num(g.kos) + "かい", kWhite, kInk);
         if (!g.isBoss()) { s.text(44, 152, "メダル", kSky, kInk); medalDots(s, 112, 156, g.medalsGot); }
         else if (g.world < 5) { leafIcon(s, 44, 151, kLeafColor[g.world]); s.text(60, 152, kLeafName[g.world], kGold, kInk); }
+        else if (g.world >= kFirstPart) { disc(s, 49, 156, 5, leafTint(g.world)); s.text(60, 152, kSeedInfo[g.world - kFirstPart].name, kGold, kInk); }
         const char* praise = g.kos ? "たおれても たつ! かっこいいっす!" : !g.isBoss() && g.medalsGot == 7 ? "メダル コンプリートっす!!" : "さすが せんぱいっす!";
         centered(s, 172, praise, hex(0xFFB868));
         if (t_ / 20 % 2) centered(s, 190, "A つぎへ", kWhite);
@@ -920,8 +1000,9 @@ private:
 
     // ------------------------------------------------------------ エンディング
     int creditT_ = 0;
+    const std::vector<const char*>& credits() const { return p_.ended > 1 ? kCredits2 : kCredits; }
     void startCredits(Console& c) { mode_ = Mode::Credits; creditT_ = 0; c.audio().playMusic(&sound::ending); }
-    int creditEnd() const { return static_cast<int>(kCredits.size()) * 40 + 500; }
+    int creditEnd() const { return static_cast<int>(credits().size()) * 40 + 500; }
     void updateCredits(Console& c) {
         ++creditT_;
         if (c.input().held(kA)) creditT_ += 2;
@@ -937,11 +1018,11 @@ private:
         stand(s, spr("paulo", t_ / 14 % 2), 90, 224 + static_cast<int>(std::sin(static_cast<float>(t_) * .07f) * 4));
         s.blit(spr("ray", walk[(t_ / 7 + 2) % 4], creditT_ < 700 ? 1 : 5), 48, 212);
         const bool over = creditT_ > creditEnd() - 160;
-        if (!over) for (size_t i = 0; i < kCredits.size(); ++i) { const int y = 210 + static_cast<int>(i) * 20 - creditT_ / 2; if (y > -10 && y < 200) centered(s, y, kCredits[i], i == 0 || kCredits[i][0] == '-' ? kGold : kWhite); }
+        if (!over) for (size_t i = 0; i < credits().size(); ++i) { const int y = 210 + static_cast<int>(i) * 20 - creditT_ / 2; if (y > -10 && y < 200) centered(s, y, credits()[i], i == 0 || credits()[i][0] == '-' ? kGold : kWhite); }
         else {
             bigCentered(s, 60, "THE END", kGold, kInk, 3);
-            centered(s, 104, "きろくメダル " + num(p_.medalCount()) + " / 33", kWhite);
-            centered(s, 122, p_.medalCount() == 33 ? "パラス「……きろく しました。」" : "のこりの メダルも さがしてみよう", kSky);
+            centered(s, 104, "きろくメダル " + num(p_.medalCount()) + " / " + num(p_.ended > 1 ? 66 : 33), kWhite);
+            centered(s, 122, p_.medalCount() == (p_.ended > 1 ? 66 : 33) ? "パラス「……きろく しました。」" : p_.ended == 1 ? "…… おはなしは まだ つづく。 「つづきから」" : "のこりの メダルも さがしてみよう", kSky);
             if (creditT_ > creditEnd() && t_ / 20 % 2) centered(s, 160, "A タイトルへ", kWhite);
         }
     }

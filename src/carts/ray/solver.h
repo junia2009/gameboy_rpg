@@ -23,6 +23,7 @@ inline Found solve(int node, const Profile& p, int target, int limit = 30000) {
     first.god = true;
     bool lifts = false;
     std::erase_if(first.ents, [](const Ent& e) { return e.kind < kEnemies || e.kind == Fog; });
+    const bool chase = target < 0 && first.flags & kChase;
     for (const auto& e : first.ents) lifts |= e.kind == LiftH || e.kind == LiftV;
     first.medalsGot = 0;
     float gx = first.goal.x, gy = first.goal.y;
@@ -49,7 +50,7 @@ inline Found solve(int node, const Profile& p, int target, int limit = 30000) {
             for (int i = 0; i < 9 && !bad; ++i) {
                 s.step(a.held, i == 0 && a.tap ? a.held & (kA | kR) : 0);
                 const int tx = static_cast<int>(s.pl.x) / kT, ty = static_cast<int>(s.pl.y - 2) / kT;
-                bad = s.pl.y > s.height() + 10 || s.at(tx, ty) == '^' || s.at(tx, ty) == 'L' || s.pl.y > s.lavaY;
+                bad = s.pl.y > s.height() + 10 || s.at(tx, ty) == '^' || s.at(tx, ty) == 'L' || s.pl.y > s.lavaY || (chase && s.pl.x < s.darkX);
                 if (target < 0 ? s.phase == Stage::Goal : (s.medalsGot >> target & 1)) { out.ok = true; out.frames = s.time; return out; }
             }
             if (bad || s.phase != Stage::Play) continue;
@@ -57,6 +58,7 @@ inline Found solve(int node, const Profile& p, int target, int limit = 30000) {
             if (d < best) { best = d; out.bestX = s.pl.x / kT; out.bestY = s.pl.y / kT; }
             uint64_t key = static_cast<uint64_t>(s.pl.x / 7) << 40 ^ static_cast<uint64_t>(s.pl.y / 7 + 64) << 20 ^ static_cast<uint64_t>(s.pl.flapsLeft) << 8 ^ static_cast<uint64_t>(s.pl.vy + 8) << 4 ^ (s.pl.ground ? 1u : 0u);
             if (lifts || tall) key ^= static_cast<uint64_t>(s.time / 45 % 8) << 12;
+            if (s.beats) key ^= static_cast<uint64_t>(s.time / 24 % 8) << 12;
             if (!seen.insert(key).second) continue;
             State next{std::move(s), 0};
             next.score = static_cast<float>(next.s.time) * .55f + d;

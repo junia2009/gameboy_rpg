@@ -256,6 +256,74 @@ sheet.append(('guns', [toy(p, c, 24, 14, 74, .172, 6, cy=0, bias={1: 1.5, 3: 1.4
 sheet.append(('gunsBig', [toy(p, c, 64, 30, 74, .066, 6, cy=0, bias={1: 1.2}, glow=(3,)) for p, c in GUNS]))
 
 
+# ================================================================ 第2部
+# なかま・であう ひと (かおは faces の つづきに ならべる)
+CHLORIS = {'Lethe_a': (255, 172, 204), 'Lethe_b': (255, 240, 236), 'pupil': (40, 150, 90), 'ribbon': (90, 200, 110), 'drop': (255, 216, 90), 'beak': (255, 180, 70)}
+DAIDALOS = {'Sol_a': (150, 164, 160), 'Sol_b': (70, 96, 116), 'Sol_lid': (130, 144, 142), 'pupil': (60, 90, 130), 'scarf': (196, 120, 60), 'brass': (224, 170, 80), 'lens': (150, 255, 220)}
+faces.append(face('lethebird', .85, CHLORIS))
+faces.append(face('sol', 1.4, DAIDALOS))
+faces.append(craft('thanatos', 44, 44, R('x', 34) @ R('y', -34) @ side, pad=2))
+faces.append(craft('acheron', 44, 44, R('x', 34) @ R('y', -34) @ side, pad=2))
+faces.append(craft('erebus', 44, 44, R('x', 34) @ R('y', -34) @ side, pad=2))
+sheet.append(('chloris', bird('lethebird', yaw=-32, w=40, h=38, frames=[dict(), dict(sq=.96)], colors=CHLORIS)))
+sheet.append(('daidalos', bird('sol', yaw=-32, w=40, h=38, frames=[dict(), dict(sq=.96)], colors=DAIDALOS)))
+sheet.append(('mini', bird('ray', px=3.3 / 17, w=22, h=22, frames=[dict(), dict(sq=.95, leaf=8)], colors=RAY)))
+
+# ボス
+sheet.append(('acheron', [craft('acheron', 108, 62, R('x', 34) @ R('y', -30) @ side)]))
+sheet.append(('thanatos', [craft('thanatos', 104, 72, R('x', 34) @ R('y', -30) @ side)]))
+sheet.append(('erebus', [craft('erebus', 44, 118, R('x', 5) @ R('y', -20))]))
+sheet.append(('gate', [craft('gate', 84, 124, R('x', 10) @ R('y', -20))]))
+
+
+def talos(f):  # せいどうの きょじん。f: 0=たち 1=あるき 2=うでを あげる 3=ひざを つく
+    y = -.55 if f == 3 else 0
+    st = {1: .45}.get(f, 0)
+    P = [box((0, 2.5 + y, 0), (.95, .8, .62), 0), box((0, 1.72 + y, 0), (.7, .25, .5), 4), ball((0, 2.65 + y, .55), (.42, .42, .22), 3),
+         box((0, 3.62 + y, .05), (.55, .42, .5), 0), box((0, 3.62 + y, .5), (.4, .13, .1), 2), ball((.02, 3.62 + y, .6), (.15, .12, .08), 3), cone((0, 3.95 + y, 0), (0, 4.5 + y, -.25), .3, .05, 1), box((0, 3.98 + y, 0), (.6, .08, .55), 1)]
+    for d in (-1, 1):
+        P += [ball((d * 1.12, 3.05 + y, 0), .42, 1)]
+        if f == 2: P += [cone((d * 1.2, 3.1, 0), (d * 1.45, 4.1, .1), .25, .28, 4), ball((d * 1.5, 4.45, .1), .45, 0)]
+        else: P += [cone((d * 1.2, 2.9 + y, 0), (d * 1.38, 1.9 + y, .15 + d * st), .25, .28, 4), ball((d * 1.4, 1.55 + y, .2 + d * st), .45, 0)]
+        P += [cone((d * .5, 1.6 + y, 0), (d * .55, .7, (.35 if f == 3 else 0) - d * st), .28, .3, 4), box((d * .55, .32, .12 - d * st), (.38, .32, .55), 0), ball((d * .55, .3, -.45 - d * st), .13, 3)]
+    return P
+
+
+BRONZE = [(196, 128, 62), (244, 196, 96), INK, (120, 244, 255), (128, 82, 60)]
+sheet.append(('talos', [toy(talos(f), BRONZE, 72, 78, -34, .066, 6, bias={2: 1.3, 3: 1.6}, glow=(3,)) for f in range(4)]))
+
+
+def hanahoki(k):  # たねを ふく はな
+    P = [cone((0, 0, 0), (0, .9, 0), .16, .13, 3), ball((-.45, .25, .1), (.5, .14, .3), 3), ball((.45, .25, .1), (.5, .14, .3), 3), ball((0, 1.45, .1), (.62, .62, .5), 4), *eyes(1.6, .52, .24, .2), ball((0, 1.22, .55), (.16 + k * .12, .1 + k * .16, .12), 2)]
+    for i in range(7):
+        t = np.radians(i * 360 / 7 + 90); P.append(ball((np.cos(t) * .85, 1.45 + np.sin(t) * .85, -.1), (.4, .4, .2), 0))
+    return P
+
+
+def kaminari(k):  # かみなりぐも
+    return [ball((0, 1.3, 0), (.85, .62, .7), 0), ball((-.75, 1.1, 0), (.52, .42, .5), 0), ball((.75, 1.1, 0), (.52, .42, .5), 0), ball((.2, 1.75, -.1), (.5, .4, .4), 0), *eyes(1.25, .62, .3, .22),
+            cone((-.15, .7, .2), (.12, .4, .2), .14, .1, 3), cone((.12, .45, .2), (-.12 + k * .3, .0, .2), .13, .02, 3)]
+
+
+def tsumuji(a):  # こま
+    P = [cone((0, 0, 0), (0, .85, 0), .05, .95, 0), cone((0, .85, 0), (0, 1.2, 0), .97, .9, 1), cone((0, 1.2, 0), (0, 1.6, 0), .88, .3, 0), cone((0, 1.6, 0), (0, 2.1, 0), .13, .13, 5), ball((-.3, 1.0, .85), (.2, .24, .12), 1), ball((.3, 1.0, .85), (.2, .24, .12), 1), ball((-.27, 1.0, .95), (.1, .15, .08), 2), ball((.33, 1.0, .95), (.1, .15, .08), 2)]
+    for i in range(4):
+        t = np.radians(i * 90 + a); P.append(ball((np.cos(t) * .75, 1.28, np.sin(t) * .75), (.2, .12, .2), 3))
+    return P
+
+
+def kagebozu(k):  # よるの かげ
+    return [ball((0, 1.3, 0), (.8, .85, .7), 0), *[cone((x, .9, 0), (x * 1.25 + k * .14, .1 + abs(x) * .3, 0), .32, .03, 0) for x in (-.55, 0, .55)], cone((-.4, 1.9, 0), (-.7, 2.6, 0), .24, .02, 0), cone((.4, 1.9, 0), (.7, 2.6, 0), .24, .02, 0),
+            ball((-.3, 1.35, .62), (.2, .26, .12), 3), ball((.32, 1.35, .62), (.2, .26, .12), 3), ball((-.27, 1.33, .73), (.07, .16, .06), 1), ball((.35, 1.33, .73), (.07, .16, .06), 1)]
+
+
+for n, fn, fr, col, k in [
+    ('hanahoki', hanahoki, (0, 1), [(255, 130, 176), WHITE, INK, (74, 176, 96), (255, 220, 110)], dict(w=24, h=24, yaw=26)),
+    ('kaminari', kaminari, (0, 1), [(112, 122, 164), WHITE, INK, (255, 230, 80)], dict(w=26, yaw=20, glow=(3,))),
+    ('tsumuji', tsumuji, (0, 45), [(224, 76, 72), WHITE, INK, (255, 210, 80), (255, 255, 255), IRON], dict(w=20, yaw=14)),
+    ('kagebozu', kagebozu, (0, 1), [(58, 40, 104), WHITE, INK, (190, 130, 255)], dict(w=22, h=22, yaw=26, glow=(3,)))]: sheet.append((n, [toy(fn(f), col, **k) for f in fr]))
+
+
 def encode(name, frames):
     h, w = frames[0].shape[:2]
     q = lambda c: tuple(int(v) >> 3 << 3 for v in c[:3])
@@ -297,7 +365,7 @@ print(len(txt), 'bytes')
 if len(sys.argv) > 2:
     from PIL import Image
     W, x, y, rh = 520, 0, 0, 0
-    im = Image.new('RGBA', (W, 900), (150, 200, 240, 255))
+    im = Image.new('RGBA', (W, 1600), (150, 200, 240, 255))
     for n, fs in sheet:
         for f in fs:
             i = Image.fromarray(f)

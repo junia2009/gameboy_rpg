@@ -10,7 +10,8 @@ namespace uri::ray {
 struct Cast { char id; int face; const char* name; const char* body; };
 inline constexpr Cast kCast[] = {
     {'R', 0, "レイ", "ray"}, {'U', 1, "パウロ", "paulo"}, {'M', 2, "ミモザ", "mimosa"}, {'S', 3, "ソル", "sol"}, {'H', 4, "ハデス", "hades"},
-    {'L', 5, "レテ", "lethebird"}, {'N', 6, "ニュクス", "nyxbird"}, {'P', 7, "パラス", "pallas"}, {'Y', 8, "ヒュプノス", "faces"}, {'E', 0, "エコー", "ray"}};
+    {'L', 5, "レテ", "lethebird"}, {'N', 6, "ニュクス", "nyxbird"}, {'P', 7, "パラス", "pallas"}, {'Y', 8, "ヒュプノス", "faces"}, {'E', 0, "エコー", "ray"},
+    {'C', 9, "クローリス", "chloris"}, {'D', 10, "ダイダロス", "daidalos"}, {'T', 11, "タナトス", "faces"}, {'A', 12, "アケロン", "faces"}, {'B', 13, "エレボス", "faces"}};
 inline const Cast* castOf(char id) {
     for (const auto& c : kCast) if (c.id == id) return &c;
     return nullptr;
@@ -36,7 +37,7 @@ inline const Script kOpening = {
     "U:ほ、ほんものの パラスせんぱいの こえ……! きろく! きろくっす!",
     "R:いくぞ パウロ。 まずは…… かえろう。 アイギスに。"};
 
-inline const Script kArrive[kWorlds] = {
+inline const Script kArrive[6] = {
     {"M:おや、 レイ。 かえってきたのかい。 また おおきく なったねえ。", "R:もう のびてないよ、 ばあちゃん。",
      "M:ふふ。 わたしには いつまでも ヒナだよ。 ……おかの むこうで きみょうな ものを みたんだよ。",
      "M:まっしろな ふねでねえ。 10ねんまえに みた あの こわい ふねに、 そっくりだったよ。",
@@ -67,7 +68,7 @@ inline const Script kArrive[kWorlds] = {
      "E:……ようこそ。 レイせんぱい。", "U:!? いまの こえ、 せんぱい……? でも、 しゃべりかたが パウロみたいっす……。",
      "E:ここでは だれも としを とりません。 だれも いなくなりません。 どうぞ、 ずっと。", "R:……いくぞ。 パウロ。"}};
 
-inline const Script kBefore[kWorlds] = {
+inline const Script kBefore[6] = {
     {"@0", "U:せんぱい、 まえっす! あの おおきな ふね…… ステュクスっすよ!?", "R:いろが ない。 ……こだまか。",
      "-:「ガキ…… つぶして…… つぶして…… つぶして……」", "R:おなじことしか いえないんだな。 ほんものは もっと うるさかった。",
      "U:あかく ひかったら こうげきの あいずっす! しずんだ ところを ふむっす!"},
@@ -88,7 +89,7 @@ inline const Script kBefore[kWorlds] = {
      "R:パラスも おなじ くらい おぼえてる。 でも あいつは、 おれを ひきとめなかった。", "R:きろくは、 とめるために あるんじゃない。 つづきを とぶために あるんだ。",
      "E:……わかりません。 わからない きろくは、 けします。"}};
 
-inline const Script kAfter[kWorlds] = {
+inline const Script kAfter[6] = {
     {"!", "-:しろい ふねは ひかりの つぶに なって、 1まいの はっぱを のこした。", "-:「ひだまりのは」を てにいれた!",
      "U:さいしょの ほしのはっす! ひまわりの においが するっす!", "P:その はは レイに ちからを かします。 R で つかえます。", "R:Rで、 か。 ……パラス、 その せつめいは だれむけだ?", "P:きろくの ためです。",
      "M:いって おいで、 レイ。 ごはんは とっておくからね。", "U:つぎの はんのうは うみの ほし ネレイスっす!"},
@@ -115,7 +116,7 @@ inline const Script kAfter[kWorlds] = {
      "E:は、はい。", "P:この ひとは、 すぐに むちゃを します。 しょうとつかいすうを かぞえて ください。", "R:おい。", "E:……はい! きろく、 します!"}};
 
 // ほしで SELECT を おすと きける (クリアするほど ふえる)
-inline const std::vector<Script> kChat[kWorlds] = {
+inline const std::vector<Script> kChat[6] = {
     {{"M:ひまわりの たねは パウロちゃんの おみせで つかえるよ。 むだづかいは だめだよ。", "U:ミモザさん、 おとくいさまっす!"},
      {"M:さいきんは こしが いたくてねえ。 とおくの はたけは ソルに まかせてるよ。", "R:……こんど おれも てつだう。", "M:おや。 あめが ふるかねえ。"},
      {"M:レイ。 せかいが どんなに ひろくても、 かえる ばしょは ちゃんと あるからね。", "R:……うん。"}},
