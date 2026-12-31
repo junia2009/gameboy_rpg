@@ -35,6 +35,8 @@ Stage::Stage(int n, const Profile& profile, uint32_t seed) : node(n), world(worl
     parse(lv);
     pl.hp = p.maxHp();
     pl.en = p.maxEn();
+    if (p.wears(BubbleHelm)) pl.bubble = kLongBubble;
+    pauloX = pl.x - 20; pauloY = pl.y - 34;
     spawnAll();
     camera(true);
     if (p.second()) trail.assign(kTrail, pl);
@@ -129,7 +131,7 @@ void Stage::spawnAll() {
 }
 
 void Stage::spawnBoss() {
-    static constexpr int hps[kWorlds] = {100, 230, 380, 600, 760, 1000, 1500, 2100, 2700, 3000};
+    static constexpr int hps[kWorlds] = {100, 240, 440, 720, 940, 1250, 1900, 2700, 3500, 4000};
     static constexpr float hw[kWorlds] = {34, 40, 32, 40, 30, 9, 38, 24, 38, 17}, hh[kWorlds] = {15, 17, 14, 26, 22, 22, 16, 34, 20, 54};
     boss = {};
     boss.on = true;
@@ -151,6 +153,7 @@ void Stage::burst(float x, float y, int n, int color, float power, int size) {
 }
 
 void Stage::gainXp(int n) {
+    if (p.setOn() == 1) n = n * 13 / 10;
     xpGot += n;
     const int ups = p.gain(n);
     if (ups) { levelUps += ups; levelUpT = 150; pl.hp = p.maxHp(); pl.en = p.maxEn(); snd(SLevel); burst(pl.x, pl.y - 10, 24, 0, 3); }
@@ -181,7 +184,12 @@ void Stage::step(uint16_t held, uint16_t pressed) {
     } else {
         if (phase != Play) { ++phaseT; held = pressed = 0; }
         if (phase == Play) gimmicks(pressed);
+        downHeld_ = held & kDown;
         player(held, pressed);
+        pauloX += (pl.x - static_cast<float>(pl.dir) * 24 - pauloX) * .07f; pauloY += (pl.y - 34 - pauloY) * .07f;
+        if (std::fabs(pauloX - pl.x) > 200 || std::fabs(pauloY - pl.y) > 260) { pauloX = pl.x - 20; pauloY = pl.y - 34; }
+        if (phase == Play) helpers();
+        if (stop > 0) --stop;
         enemies();
         if (boss.on) bossStep();
         shots();
@@ -228,10 +236,13 @@ void Stage::player(uint16_t held, uint16_t pressed) {
     if (q.pulse > 0) --q.pulse;
     if (q.bubble > 0) --q.bubble;
     if (q.dawn > 0) --q.dawn;
-    if (q.barrier > 0) --q.barrier;
-    if (p.gear == 7 && time % 150 == 0 && q.hp > 0 && q.hp < p.maxHp()) q.hp = std::min(p.maxHp(), q.hp + std::max(1, p.maxHp() / 60));
+    if (q.shield > 0 && --q.shield == 0) { snd(SCheck); burst(q.x, q.y - 10, 10, 1, 2); }
+    if (q.sunWait > 0) --q.sunWait;
+    if (q.sun > 0) { --q.sun; if (time % 3 == 0) burst(q.x, q.y - 10, 1, 2, 1.6f, 3); }
+    if (q.tapT > 0) --q.tapT;
+    if (p.wears(FlowerCrown) && time % 150 == 0 && q.hp > 0 && q.hp < p.maxHp()) q.hp = std::min(p.maxHp(), q.hp + std::max(1, p.maxHp() / 60));
     if (q.flapT > 0) --q.flapT;
-    q.en = std::min(p.maxEn(), q.en + .028f + .008f * static_cast<float>(p.skill[EnUp]));
+    q.en = std::min(p.maxEn(), q.en + (.028f + .0009f * static_cast<float>(p.level)) * (p.wears(ScaleCape) ? 1.6f : 1.f));
 
     // ねむけ
     if (q.asleep > 0) {
@@ -245,19 +256,27 @@ void Stage::player(uint16_t held, uint16_t pressed) {
     if (q.swim != wasSwim) { snd(SSplash); burst(q.x, q.y - 12, 8, 1, 2); }
 
     const char under = at(tileOf(q.x), tileOf(q.y + 1));
-    const bool ice = q.ground && (flags & kIce) && under == '#';
-    const bool boots = p.gear == 4;
+    const bool ice = !p.wears(SnowShoes) && q.ground && (flags & kIce) && under == '#';
+    const bool boots = p.wears(Boots);
     int want = held & kRight ? 1 : held & kLeft ? -1 : 0;
     if (want && want == q.dir) q.run = std::min(60, q.run + 1); else q.run = want ? 0 : std::max(0, q.run - 4);
     if (want) q.dir = want;
 
+    // エアダッシュ: くうちゅうで おなじ むきを 2かい
+    if (pressed & (kLeft | kRight)) {
+        const int d = pressed & kRight ? 1 : -1;
+        if (p.tr(AirDash) && !q.ground && !q.swim && !q.airDashed && q.dash == 0 && q.tapT > 0 && q.tapDir == d) {
+            q.dash = 12; q.dir = d; q.airDashed = true; q.kick = false; q.tapT = 0; snd(SDash);
+            sunrise();
+        } else { q.tapDir = d; q.tapT = 13; }
+    }
     if (q.dash > 0) {
         --q.dash;
         q.vx = static_cast<float>(q.dir) * 5.2f; q.vy = 0; q.inv = std::max(q.inv, 8);
         if (time % 2 == 0) burst(q.x - static_cast<float>(q.dir) * 8, q.y - 10, 2, 2, 1.2f, 3);
         if (q.dash == 0) q.vx *= .4f;
     } else {
-        float top = (q.run > 30 ? 2.3f : 1.65f) + (boots ? .35f : 0);
+        float top = (q.run > 30 ? 2.3f : 1.65f) + (boots || p.wears(DaedalusShoes) ? .35f : 0);
         if (q.swim) top *= .82f;
         const float accel = ice ? .045f : q.ground ? .14f : .11f, brake = ice ? .022f : q.ground ? .22f : .07f;
         if (want) q.vx = approach(q.vx, static_cast<float>(want) * top, (q.vx * static_cast<float>(want) < 0 && !ice) ? .26f : accel);
@@ -266,6 +285,8 @@ void Stage::player(uint16_t held, uint16_t pressed) {
 
     // ジャンプ・はばたき
     if (pressed & kA) q.buffer = 7; else if (q.buffer > 0) --q.buffer;
+    if (q.ground || q.swim) { q.airDashed = false; q.combo = 0; }
+    if (q.swim) q.kick = false;
     if (q.ground) { q.coyote = 6; q.flapsLeft = p.flaps(); } else if (q.coyote > 0) --q.coyote;
     const bool moon = flags & kMoon;
     if (q.buffer > 0 && q.dash == 0) {
@@ -275,7 +296,12 @@ void Stage::player(uint16_t held, uint16_t pressed) {
         } else if (q.coyote > 0) {
             q.vy = -5.0f - (boots ? .45f : 0); q.buffer = q.coyote = 0; q.ground = false; q.riding = -1; snd(SJump);
             burst(q.x, q.y, 4, 3, 1.f);
+        } else if (p.tr(Kick) && (held & kDown) && (pressed & kA)) {  // りゅうせいキック
+            q.buffer = 0;
+            if (!q.kick) { q.kick = true; q.vy = 7; q.vx *= .4f; snd(SDash); burst(q.x, q.y - 14, 8, 2, 2, 3); sunrise(); }
         } else if (q.flapsLeft > 0 && (pressed & kA)) {
+            q.kick = false;
+            if (p.tr(Ghost)) q.inv = std::max(q.inv, 8 + 8 * p.tr(Ghost));
             --q.flapsLeft; q.vy = std::min(q.vy, -2.9f); q.buffer = 0; q.flapT = 16; snd(SFlap);
             burst(q.x, q.y - 4, 3, 3, 1.f);
         }
@@ -284,9 +310,10 @@ void Stage::player(uint16_t held, uint16_t pressed) {
         float g = q.vy < 0 && (held & kA) ? .20f : .32f;
         float fall = 4.6f;
         if (moon) { g *= .62f; fall = 3.0f; }
-        if (q.vy > 0 && (p.gear == 5 || p.seed(0)) && (held & kA)) fall = p.gear == 5 ? 1.5f : 1.9f;
+        if (q.vy > 0 && (p.wears(Sandals) || p.seed(0)) && (held & kA)) fall = p.wears(Sandals) ? 1.5f : 1.9f;
         if (q.swim) { g = .075f; fall = held & kDown ? 2.2f : 1.15f; }
         q.vy = std::min(fall, q.vy + g);
+        if (q.kick) { q.vy = 7; if (time % 2 == 0) burst(q.x, q.y - 16, 1, 2, 1, 3); }
         const char air = at(tileOf(q.x), tileOf(q.y - 9));
         if (air == '|' && !(held & kDown)) {  // ふきあげる かぜ (↓で おりられる)
             q.vy = std::max(-3.3f, std::min(q.vy, 2.4f) - .62f); q.flapsLeft = p.flaps(); q.ground = false; q.riding = -1;
@@ -380,7 +407,17 @@ void Stage::movePlayer() {
             const float top = e.y - z.h;
             if (std::fabs(q.x - e.x) < z.w / 2 + 4 && q.y <= top + 5 && ny >= top - 3 && top < land) { land = top; q.riding = static_cast<int>(i); }
         }
-        if (land < 1e8f) {
+        bool springy = false;
+        if (land < 1e8f && foot.t > 0 && land == foot.y && p.tr(Spring) && !downHeld_ && !q.kick && q.vy > .3f) springy = true;
+        if (land < 1e8f && q.kick) {  // キック: レンガは つきぬける
+            bool broke = false;
+            const int ty = tileOf(land + 1);
+            for (int tx = tileOf(q.x - kPw + 1); tx <= tileOf(q.x + kPw - 1.01f); ++tx) if (at(tx, ty) == 'B') { smash(tx, ty); broke = true; }
+            q.kick = false; q.y = land; kickLand();
+            if (broke) q.vy = -2;
+        }
+        if (springy) { q.y = land; q.vy = -7.f; q.flapsLeft = p.flaps(); q.airDashed = false; snd(SSpring); burst(q.x, q.y, 8, 1, 2); }
+        else if (land < 1e8f) {
             q.y = land; q.ground = true;
             const char c = at(tileOf(q.x), tileOf(q.y + 1));
             if (c == 'S' && q.vy > .3f) { q.vy = -7.4f; q.ground = false; q.flapsLeft = p.flaps(); snd(SSpring); burst(q.x, q.y, 8, 0, 2); }
@@ -407,7 +444,7 @@ void Stage::bump(int tx, int ty) {
     else if (c == 'B') smash(tx, ty);
     else snd(SBump);
     // うえに いる てきも おどろく
-    for (auto& e : ents) if (e.kind < kEnemies && !e.dead && std::fabs(e.x - x) < 14 && std::fabs(e.y - y) < 4) damageEnemy(e, p.atk());
+    for (auto& e : ents) if (e.kind < kEnemies && !e.dead && std::fabs(e.x - x) < 14 && std::fabs(e.y - y) < 4) damageEnemy(e, atk());
 }
 
 void Stage::smash(int tx, int ty) {
@@ -419,7 +456,7 @@ void Stage::smash(int tx, int ty) {
 
 void Stage::touchTiles() {
     Player& q = pl;
-    const float pull = p.skill[Magnet] ? 10.f + 14.f * static_cast<float>(p.skill[Magnet]) : 0.f;
+    const float pull = p.tr(Treasure) ? 10.f + 20.f * static_cast<float>(p.tr(Treasure)) : 0.f;
     const int reach = 1 + static_cast<int>(pull) / kT;
     for (int ty = tileOf(q.y - kPh) - reach; ty <= tileOf(q.y) + reach; ++ty) for (int tx = tileOf(q.x) - reach - 1; tx <= tileOf(q.x) + reach + 1; ++tx) {
         const char c = at(tx, ty);
@@ -437,6 +474,7 @@ void Stage::touchTiles() {
         checkpoint = c.id; snd(SCheck); burst(c.x, c.y - 26, 16, 5, 2.4f);
         const int heal = std::min(p.maxHp() - q.hp, p.maxHp() / 3);
         if (heal > 0) { q.hp += heal; pop(q.x, q.y - 26, heal, 2); }
+        if (p.wears(BubbleHelm)) q.bubble = kLongBubble;
     }
     if (!isBoss() && std::fabs(goal.x - q.x) < 14 && std::fabs(goal.y - q.y) < 44) {
         phase = Goal; phaseT = 0; snd(SGoal); burst(goal.x, goal.y - 30, 40, 5, 3.4f);
@@ -454,10 +492,10 @@ void Stage::touchTiles() {
             if (c == 'L' && q.y > static_cast<float>(ty * kT + 5)) lava = true;
         }
     }
-    if (spike) hurt(p.maxHp() / 6 + world, q.x + static_cast<float>(q.dir));
+    if (spike) hurt((p.maxHp() / 6 + world) / (p.wears(SnowShoes) ? 2 : 1), q.x + static_cast<float>(q.dir));
     if (lava && !god) {
-        hurt(p.maxHp() / 5 + world, q.x);
-        q.vy = -7.2f; q.flapsLeft = p.flaps(); q.hurt = 0;
+        hurt((p.maxHp() / 5 + world) / (p.wears(HeatCoat) ? 2 : 1), q.x);
+        q.kick = false; q.vy = -7.2f; q.flapsLeft = p.flaps(); q.hurt = 0;
         snd(SSpring); burst(q.x, q.y, 10, 2, 3, 3);
     }
     if (flags & kRising) {
@@ -483,21 +521,99 @@ void Stage::touchTiles() {
 void Stage::hurt(int dmg, float fromX, bool pit) {
     Player& q = pl;
     if (god || phase != Play) return;
-    if (!pit && (q.inv > 0 || q.dash > 0)) return;
-    if (!pit && q.bubble > 0) { q.bubble = 0; q.inv = 50; snd(SPlink); burst(q.x, q.y - 10, 16, 1, 3); return; }
-    if (!pit && p.gear == 6 && q.barrier == 0) { q.barrier = 900; q.inv = 50; snd(SPlink); burst(q.x, q.y - 10, 16, 1, 3); return; }
+    if (!pit && (q.inv > 0 || q.dash > 0 || q.sun > 0)) return;
+    if (!pit && p.tr(Shield) && q.shield == 0) { q.shield = 1200; shielded(); return; }
+    if (!pit && q.bubble > 0) { q.bubble = 0; shielded(); return; }
     dmg = std::max(1, dmg - p.guard());
     if (p.seed(3)) dmg = std::max(1, dmg * 2 / 3);
+    if (p.wears(StarCoat)) dmg = std::max(1, dmg * 3 / 4);
+
     q.hp -= dmg;
-    q.inv = p.gear == 5 || p.gear == 9 ? 130 : 90; q.hurt = 26; q.charge = 0; q.asleep = 0;
+    q.inv = p.tr(Impact) ? 140 : 90; q.hurt = p.wears(Jacket) ? 12 : 26; q.kick = false; q.charge = 0; q.asleep = 0;
     pop(q.x, q.y - 24, dmg, 1);
     snd(SHurt); shake = 8;
-    if (!pit) { q.vx = q.x < fromX ? -2.2f : 2.2f; q.vy = -2.6f; q.ground = false; q.riding = -1; }
+    if (!pit && !p.wears(Jacket)) { q.vx = q.x < fromX ? -2.2f : 2.2f; q.vy = -2.6f; q.ground = false; q.riding = -1; }
+    if (!pit && p.tr(Impact)) {  // まわりを ふきとばす
+        q.pulse = 14; q.pulseR = 56; snd(SBlast);
+        pulseAt(q.x, q.y - 10, 56, atk() * 2, true, false);
+    }
     if (q.hp <= 0) ko();
+}
+
+// シールドや あわで ふせいだ
+void Stage::shielded() {
+    Player& q = pl;
+    q.inv = 50; snd(SPlink); burst(q.x, q.y - 10, 16, 1, 3);
+    if (!p.tr(Aegis)) return;
+    stop = 150; q.pulse = 14; q.pulseR = 80; snd(SDawn); shake = std::max(shake, 8);
+    pulseAt(q.x, q.y - 10, 80, atk() * 2, true, false);
+}
+
+int Stage::atk() const {
+    float k = 1;
+    const int set = p.setOn();
+    if (set == 0 && !pl.ground) k *= 1.3f;
+    if (set == 4 && pl.hp >= p.maxHp()) k *= 1.4f;
+    return static_cast<int>(static_cast<float>(p.atk()) * k + .5f);
+}
+
+// サンブレイカー: 10びょうに 1かい、3びょうだけ たいように なる
+void Stage::sunrise() {
+    if (!p.tr(SunBreaker) || pl.sunWait > 0) return;
+    pl.sun = 180; pl.sunWait = 600; snd(SDawn); burst(pl.x, pl.y - 10, 24, 0, 3, 3);
+}
+
+void Stage::kickLand() {
+    Player& q = pl;
+    shake = std::max(shake, 5); snd(SBlast);
+    const bool meteor = p.pair(MeteorPulse);
+    const float r = meteor ? static_cast<float>(pulseRadius(true)) : 40.f;
+    q.pulse = 14; q.pulseR = static_cast<int>(r);
+    cause_ = ByPulse;
+    pulseAt(q.x, q.y - 6, r, atk() * (meteor ? 5 : 3) / 2, true, true);
+    cause_ = ByOther;
+}
+
+// from の ちかくの てきへ (いなずま・ばくはつ)
+void Stage::chain(const Ent& from, int left, float reach, int dmg, bool bolt) {
+    const float x = from.x, y = from.y;
+    const Cause was = cause_;
+    cause_ = ByChain;
+    for (auto& e : ents) {
+        if (left <= 0) break;
+        if (e.dead || e.kind >= kEnemies || std::hypot(e.x - x, e.y - y) > reach) continue;
+        --left;
+        if (bolt) sparks.push_back({e.x, e.y - 8, 0, 0, 12, 100, 1});
+        damageEnemy(e, dmg);
+    }
+    cause_ = was;
+}
+void Stage::spill(float x, float y, int n) { while (n-- > 0) drops.push_back({0, x, y, static_cast<float>(rnd(20) - 10) * .1f, -2.6f}); }
+
+// スキルで たちあがる
+bool Stage::standUp() {
+    Player& q = pl;
+    if (p.tr(Rewind) && !rewound_ && past_.size() == kPast) {
+        const Past a = past_[pastAt_];
+        rewound_ = true; ++p.kos;
+        q.x = safeX_ = a.x; q.y = safeY_ = a.y; q.vx = q.vy = 0; q.riding = -1; q.dash = 0; q.asleep = 0;
+        q.hp = std::clamp(a.hp, p.maxHp() / 2, p.maxHp()); q.inv = 150; stop = 90;
+        darkX = std::min(darkX, q.x - 190); lavaY = std::max(lavaY, q.y + 120);
+        std::erase_if(bullets, [](const Bullet& b) { return b.kind < SunShot; });
+        snd(SDawn); warpT = 18; burst(q.x, q.y - 10, 30, 1, 3.5f); camera(true);
+        return true;
+    }
+    if (p.tr(Phoenix) && !phoenix_) {
+        phoenix_ = true; ++p.kos;
+        q.hp = p.maxHp() / 2; q.inv = 180; snd(SLevel); shake = 8; burst(q.x, q.y - 10, 40, 2, 4.f, 3);
+        return true;
+    }
+    return false;
 }
 
 void Stage::ko() {
     Player& q = pl;
+    if (standUp()) return;
     if (p.charm > 0) {  // おまもりの は: その場で たちあがる
         --p.charm; ++p.kos;
         q.hp = p.maxHp() / 2; q.inv = 150; snd(SLevel); burst(q.x, q.y - 10, 30, 5, 3.5f);
@@ -522,7 +638,9 @@ void Stage::restart() {
     pl.x = safeX_ = x; pl.y = safeY_ = y; pl.hp = hpWas; pl.en = p.maxEn(); pl.inv = 90;
     for (int i : crumbling_) { tiles[static_cast<size_t>(i)] = '-'; crumble_[static_cast<size_t>(i)] = 0; }
     crumbling_.clear();
-    blackout = 0; warpReady_ = true; revived_ = false; foot.t = 0; echoPulse = echoWait = 0;
+    blackout = 0; warpReady_ = true; revived_ = phoenix_ = rewound_ = false; past_.clear(); pastAt_ = 0; stop = twinT_ = echoGun_ = 0;
+    if (p.wears(BubbleHelm)) pl.bubble = kLongBubble;
+    foot.t = 0; echoPulse = echoWait = 0;
     if (!trail.empty()) trail.assign(kTrail, pl);
     spawnAll();
     camera(true);
@@ -533,13 +651,18 @@ void Stage::firePulse(bool big) {
     q.cool = big ? 30 : 20; q.pulse = 14; q.pulseR = pulseRadius(big);
     snd(SPulse);
     if (big) shake = 6;
-    pulseAt(q.x, q.y - 10, static_cast<float>(q.pulseR), (p.atk() + p.skill[PulseUp]) * (big ? 5 : 2) / 2, big, true);
+    const int dmg = (atk() + p.tr(Wide) * 2) * (big ? 5 : 2) / 2;
+    cause_ = ByPulse;
+    pulseAt(q.x, q.y - 10, static_cast<float>(q.pulseR), dmg, big, true);
+    cause_ = ByOther;
+    if (big && p.pair(BarrierPulse)) q.inv = std::max(q.inv, 45);
+    if (p.tr(Twin)) { twinT_ = 13; twinBig_ = big; twinR_ = q.pulseR + 8; twinDmg_ = std::max(1, dmg * 2 / 3); }
     if (!trail.empty()) { echoWait = static_cast<int>(kTrail) - 2; echoBig = big; }
     if (big && p.seed(1)) {  // いかずちの たね
         snd(SThunder); shake = 10;
         int n = 0;
-        for (auto& e : ents) if (!e.dead && e.kind < kEnemies && std::fabs(e.x - q.x) < 124 && std::fabs(e.y - q.y) < 130 && n < 4) { ++n; sparks.push_back({e.x, e.y - 8, 0, 0, 12, 100, 1}); damageEnemy(e, p.atk() * 3 / 2); }
-        if (boss.on && !boss.dying && !boss.hidden) { sparks.push_back({boss.x, boss.y - boss.hh, 0, 0, 12, 100, 1}); damageBoss(p.atk(), true); }
+        for (auto& e : ents) if (!e.dead && e.kind < kEnemies && std::fabs(e.x - q.x) < 124 && std::fabs(e.y - q.y) < 130 && n < 4) { ++n; sparks.push_back({e.x, e.y - 8, 0, 0, 12, 100, 1}); damageEnemy(e, atk() * 3 / 2); }
+        if (boss.on && !boss.dying && !boss.hidden) { sparks.push_back({boss.x, boss.y - boss.hh, 0, 0, 12, 100, 1}); damageBoss(atk(), true); }
     }
 }
 
@@ -564,7 +687,8 @@ void Stage::pulseAt(float cx, float cy, float r, int dmg, bool big, bool own) {
         if (boss.on && !boss.dying) { ax = boss.x - b.x; ay = boss.y - boss.hh - b.y; }
         const float n = std::max(1.f, std::sqrt(ax * ax + ay * ay));
         const int gain = b.kind == Crate || b.kind == Rock ? 4 : b.kind == BigShot ? 3 : 2;
-        b.kind = Returned; b.vx = ax / n * 4.6f; b.vy = ay / n * 4.6f; b.t = 0; b.dmg = p.atk() * gain / 2;
+        b.kind = Returned; b.vx = ax / n * 4.6f; b.vy = ay / n * 4.6f; b.t = 0; b.dmg = atk() * gain / 2;
+        if (p.tr(Counter)) { b.dmg *= 2; pl.en = std::min(p.maxEn(), pl.en + 2); }
         snd(SPlink);
     }
     if (boss.on && !boss.dying && std::fabs(boss.x - cx) < boss.hw + r && std::fabs(boss.y - boss.hh - cy) < boss.hh + r * .8f) damageBoss(dmg, !own);
@@ -574,24 +698,67 @@ void Stage::pulseAt(float cx, float cy, float r, int dmg, bool big, bool own) {
 void Stage::fireGun(bool big) {
     Player& q = pl;
     if (!p.gun) return;
-    q.gunCool = kGunInfo[p.gun].cool; q.gunT = 12;
-    const float d = static_cast<float>(q.dir), x = q.x + d * 16, y = q.y - 9;
-    const auto dmg = [&](float k) { return std::max(1, static_cast<int>(static_cast<float>(p.atk()) * k * (big ? 2.5f : 1.f) + .5f)); };
+    q.gunCool = kGunInfo[p.gun].cool * (20 - p.tr(Reload) * 3) / 20; q.gunT = 12;
+    gunShot(q.x, q.y - 9, q.dir, big, 1);
+    if (p.gun >= 2 && q.ground) q.vx -= static_cast<float>(q.dir) * .7f;  // はんどう
+    if (p.tr(Burst) && ++gunCount_ >= 6) {
+        gunCount_ = 0; snd(SRail); shake = std::max(shake, 8);
+        rail(q.x + static_cast<float>(q.dir) * 16, q.y - 9, static_cast<float>(q.dir), atk() * 3, 24);
+    }
+    if (!trail.empty() && p.tr(Duet)) { echoGun_ = static_cast<int>(kTrail) - 2; echoGunBig_ = big; }
+}
+// がめんの はしまで いっしゅんで とどく
+void Stage::rail(float x, float y, float d, int dmg, float half) {
+    shoot(Keraunos, x, y, d, 0, dmg);
+    const float reach = d > 0 ? camX + kViewW + 8 : camX - 8;
+    const auto hit = [&](float ex, float hw) { return d > 0 ? ex + hw > x - 10 && ex - hw < reach : ex - hw < x + 10 && ex + hw > reach; };
+    cause_ = ByGun;
+    for (auto& e : ents) if (!e.dead && e.kind < kEnemies && hit(e.x, 7) && std::fabs(e.y - 8 - y) < half) damageEnemy(e, dmg);
+    cause_ = ByOther;
+    if (boss.on && !boss.dying && hit(boss.x, boss.hw) && std::fabs(boss.y - boss.hh - y) < boss.hh + half - 9) damageBoss(dmg, true);
+}
+void Stage::gunShot(float px, float py, int dir, bool big, float scale) {
+    const float d = static_cast<float>(dir), x = px + d * 16, y = py;
+    if (p.wears(Goggles)) scale *= 1.2f;
+    const auto dmg = [&](float k) { return std::max(1, static_cast<int>(static_cast<float>(atk()) * k * scale * (big ? 2.5f : 1.f) + .5f)); };
     switch (p.gun) {
         case 1: shoot(Harpe, x, y, d * 6, 0, dmg(.5f)); snd(SGun); break;
         case 2: for (int i = -1; i <= 1; ++i) shoot(Triaina, x, y, d * 5.4f, static_cast<float>(i) * 1.1f, dmg(.5f)); snd(SShotgun); break;
         case 3: shoot(Pelion, x, y, d * 8.5f, 0, dmg(.9f)); snd(SRifle); break;
-        case 4: shoot(Ropalon, x, y - 2, d * 3.6f + q.vx * .4f, -1.5f, dmg(1.2f)); snd(SLaunch); break;
+        case 4: shoot(Ropalon, x, y - 2, d * 3.6f + pl.vx * .4f, -1.5f, dmg(1.2f)); snd(SLaunch); break;
         case 5: for (int i = -1; i <= 1; ++i) shoot(Hydra, x, y, d * 2.6f, static_cast<float>(i) * 1.6f, dmg(.5f)); snd(SMissile); break;
-        default: {  // ケラウノス: うった しゅんかんに がめんの はしまで とどく
-            shoot(Keraunos, x, y, d, 0, dmg(1.7f)); snd(SRail); shake = std::max(shake, 6);
-            const float reach = d > 0 ? camX + kViewW + 8 : camX - 8;
-            const auto hit = [&](float ex, float half) { return d > 0 ? ex + half > x - 10 && ex - half < reach : ex - half < x + 10 && ex + half > reach; };
-            for (auto& e : ents) if (!e.dead && e.kind < kEnemies && hit(e.x, 7) && std::fabs(e.y - 8 - y) < 17) damageEnemy(e, dmg(1.7f));
-            if (boss.on && !boss.dying && hit(boss.x, boss.hw) && std::fabs(boss.y - boss.hh - y) < boss.hh + 8) damageBoss(dmg(1.7f), true);
+        default: snd(SRail); shake = std::max(shake, 6); rail(x, y, d, dmg(1.7f), 17);  // ケラウノス
+    }
+}
+// じぶんで うごく スキル: ツインパルス・パウロの えんご・しゅうり・まきもどしの きろく
+void Stage::helpers() {
+    Player& q = pl;
+    if (twinT_ > 0 && --twinT_ == 0) {
+        q.pulse = 14; q.pulseR = twinR_; snd(SPulse);
+        cause_ = ByPulse;
+        pulseAt(q.x, q.y - 10, static_cast<float>(twinR_), twinDmg_, twinBig_, true);
+        cause_ = ByOther;
+    }
+    if (p.tr(Rewind)) {
+        const Past now{q.x, q.y, q.hp};
+        if (past_.size() < kPast) past_.push_back(now); else { past_[pastAt_] = now; pastAt_ = (pastAt_ + 1) % kPast; }
+    }
+    if (p.tr(Drone) && q.hp > 0 && q.hp < p.maxHp() && ++droneT_ >= 600) {
+        droneT_ = 0;
+        const int heal = std::min(p.maxHp() - q.hp, std::max(3, p.maxHp() / 12));
+        q.hp += heal; pop(q.x, q.y - 26, heal, 2); snd(SHeart); pauloShot = 12;
+    }
+    if (pauloShot > 0) --pauloShot;
+    if (p.tr(Support) && ++supportT_ >= (p.tr(Support) > 1 ? 42 : 70)) {
+        float best = 125, tx = 0, ty = 0;
+        for (const auto& e : ents) if (!e.dead && e.kind < kEnemies && !(e.kind == Kagebozu && e.state == 1)) if (const float d = std::hypot(e.x - pauloX, e.y - 8 - pauloY); d < best) { best = d; tx = e.x; ty = e.y - 8; }
+        if (boss.on && !boss.dying && !boss.hidden && boss.t >= 0 && best >= 125) { tx = boss.x; ty = boss.y - boss.hh; best = 0; }
+        if (best < 125) {
+            const float dx = tx - pauloX, dy = ty - pauloY, n = std::max(1.f, std::hypot(dx, dy));
+            supportT_ = 0; pauloShot = 12; snd(SGun);
+            shoot(Seedling, pauloX, pauloY, dx / n * 5, dy / n * 5, std::max(1, atk() * 2 / 5));
         }
     }
-    if (p.gun >= 2 && q.ground) q.vx -= d * .7f;  // はんどう
 }
 // ロパロンの ばくはつ
 void Stage::blast(Bullet& b) {
@@ -604,23 +771,24 @@ void Stage::blast(Bullet& b) {
 void Stage::useLeaf() {
     Player& q = pl;
     static constexpr float cost[5] = {3, 7, 4, 5, 14};
-    if (!(p.leaves >> p.leaf & 1) || q.en < cost[p.leaf] || q.dash > 0) { snd(SNo); return; }
-    q.en -= cost[p.leaf];
+    const float thrift = p.setOn() == 2 ? .5f : 1.f;  // しんかい セット
+    if (!(p.leaves >> p.leaf & 1) || q.en < cost[p.leaf] * thrift || q.dash > 0) { snd(SNo); return; }
+    q.en -= cost[p.leaf] * thrift;
     const float d = static_cast<float>(q.dir);
     switch (p.leaf) {
-        case 0: shoot(SunShot, q.x + d * 10, q.y - 10, d * 4.8f, 0, p.atk() * 6 / 5); snd(SShot); break;
-        case 1: q.bubble = 420; snd(SBubble); burst(q.x, q.y - 10, 12, 1, 2); break;
-        case 2: for (int i = -1; i <= 1; ++i) shoot(Frost, q.x + d * 10, q.y - 10, d * 3.4f, static_cast<float>(i) * .8f, std::max(1, p.atk() / 2)); snd(SFreeze); break;
-        case 3: q.dash = 17; q.vy = 0; snd(SDash); shake = 4; break;
+        case 0: shoot(SunShot, q.x + d * 10, q.y - 10, d * 4.8f, 0, atk() * 6 / 5); snd(SShot); break;
+        case 1: q.bubble = std::max(q.bubble, 420); snd(SBubble); burst(q.x, q.y - 10, 12, 1, 2); break;
+        case 2: for (int i = -1; i <= 1; ++i) shoot(Frost, q.x + d * 10, q.y - 10, d * 3.4f, static_cast<float>(i) * .8f, std::max(1, atk() / 2)); snd(SFreeze); break;
+        case 3: q.dash = 17; q.vy = 0; q.kick = false; snd(SDash); shake = 4; sunrise(); break;
         default:
             q.dawn = 40; snd(SDawn); shake = 14;
             for (auto& e : ents) {
                 if (e.dead || std::fabs(e.x - camX - 120) > 136 || std::fabs(e.y - camY - 128) > 140) continue;
-                if (e.kind < kEnemies) damageEnemy(e, p.atk() * 2);
+                if (e.kind < kEnemies) damageEnemy(e, atk() * 2);
                 if (e.kind == Fog) e.state = 600;
             }
             for (auto& b : bullets) if (b.kind < SunShot) { b.dead = true; burst(b.x, b.y, 2, 0); }
-            if (boss.on) damageBoss(p.atk() * 5 / 2);
+            if (boss.on) damageBoss(atk() * 5 / 2);
     }
 }
 
@@ -639,6 +807,10 @@ void Stage::damageEnemy(Ent& e, int dmg, bool freeze) {
     snd(SStomp);
     burst(e.x, e.y - 8, 12, e.frozen ? 1 : 3, 2.6f, 3);
     static constexpr int worth[kEnemies] = {3, 3, 3, 4, 5, 3, 5, 6, 4, 4, 5, 5, 6, 6};
+    // たおした あとの スキル
+    if (cause_ == ByPulse && p.tr(Storm)) { snd(SThunder); chain(e, 2, 110, atk() * 3 / 2, true); }
+    if (cause_ == ByGun && p.pair(TreasureHunt)) spill(e.x, e.y - 8, 2);
+    if (cause_ != ByChain && p.setOn() == 3) { snd(SBlast); burst(e.x, e.y - 8, 16, 2, 3.4f, 3); chain(e, 9, 46, atk(), false); }
     const int gain = worth[e.kind] * (2 + world * 2) / 2 + world;
     gainXp(gain);
     pop(e.x, e.y - 28, gain, 3);
@@ -663,6 +835,14 @@ void Stage::moveEnt(Ent& e, float hw, float hh, bool& hitWall, bool& ground) {
     else e.y = ny;
 }
 
+int Stage::stompPower() {
+    ++pl.combo;
+    float k = p.wears(IronShoes) ? 1.5f : 1.f;
+    if (p.tr(Combo)) k *= std::min(3.f, .5f + .5f * static_cast<float>(pl.combo));
+    if (pl.kick) k *= 1.6f;
+    return static_cast<int>(static_cast<float>(atk()) * 1.25f * k);
+}
+
 void Stage::enemies() {
     for (size_t i = 0; i < ents.size(); ++i) {
         Ent& e = ents[i];
@@ -681,20 +861,25 @@ void Stage::enemies() {
             bool a, b; moveEnt(e, 7, 14, a, b);
             continue;
         }
-        enemy(e);
+        if (stop == 0 || lift) enemy(e);
         if (e.y > height() + 60 && !lift) e.dead = true;
         if (lift || e.dead || phase != Play) continue;
 
         const Size z = sizeOf(e.kind);
         if (e.kind == Kagebozu && e.state == 1) continue;  // きえている
         if (!overlap(pl.x, pl.y, kPw, kPh - 2, e.x, e.y, z.w / 2, z.h)) continue;
-        if (pl.dash > 0) { damageEnemy(e, p.atk() * 3 / 2); continue; }
-        const bool sharp = e.kind == Togeuni || e.kind == Hidane || e.kind == Kaminari;
+        if (pl.dash > 0) { damageEnemy(e, atk() * 3 / 2); continue; }
+        if (pl.sun > 0) { if (e.flash == 0) damageEnemy(e, atk() * 3 / 2); continue; }
+        const bool sharp = !pl.kick && !p.wears(IronShoes) && (e.kind == Togeuni || e.kind == Hidane || e.kind == Kaminari);
         if (pl.vy > .2f && prevY_ <= e.y - z.h + 8 && !sharp && !pl.asleep) {
-            damageEnemy(e, p.atk() * 5 / 4 + p.skill[StompUp] * 3);
+            const bool kicked = pl.kick;
+            damageEnemy(e, stompPower());
+            if (p.tr(Combo) && pl.combo > 1) spill(e.x, e.y - 12, 1);
+            pl.kick = false; pl.airDashed = false;
+            if (kicked) kickLand();
             pl.vy = -4.1f; pl.flapsLeft = p.flaps(); pl.y = e.y - z.h; pl.inv = std::max(pl.inv, 8);
             if (!e.dead && e.kind != Houdai && e.kind != Hanahoki) e.vx = 0;
-        } else hurt(enemyAtk(), e.x);
+        } else if (stop == 0) hurt(enemyAtk(), e.x);
     }
     std::erase_if(ents, [](const Ent& e) { return e.dead && e.kind == kEnemies; });
 }
@@ -851,7 +1036,7 @@ void Stage::enemy(Ent& e) {
         case Fog: {
             if (e.state > 0) { --e.state; break; }
             const float dx = px - e.x, dy = py - 10 - e.y;
-            if (dx * dx + dy * dy < 52.f * 52.f && pl.asleep == 0 && phase == Play) {
+            if (dx * dx + dy * dy < 52.f * 52.f && pl.asleep == 0 && phase == Play && !p.wears(NightCape)) {
                 pl.sleep += 1.8f;
                 if (pl.sleep >= 240 && !god) { pl.sleep = 0; pl.asleep = 110; snd(SSleep); }
             }
@@ -866,11 +1051,12 @@ void Stage::shots() {
     if (pl.sleep > 0) pl.sleep = std::max(0.f, pl.sleep - .45f);
     for (size_t i = 0; i < bullets.size(); ++i) {
         Bullet& b = bullets[i];
+        if (stop > 0 && b.kind < SunShot) continue;  // じかんが とまっている
         ++b.t;
         if (b.kind == Beam || b.kind == Pillar) {
             const int warn = b.kind == Beam ? 44 : 40, end = warn + 26;
             if (b.t == warn) { snd(b.kind == Beam ? SShot : SDash); shake = 4; }
-            if (b.t > warn && b.t < end && std::fabs(pl.x - b.x) < 11 && phase == Play && (b.kind == Beam || pl.y > b.y - 92) && !(b.kind == Beam && (flags & kStorm) && !isBoss() && sheltered(pl.x, pl.y))) hurt(b.dmg, b.x);
+            if (b.t > warn && b.t < end && std::fabs(pl.x - b.x) < 11 && phase == Play && (b.kind == Beam || pl.y > b.y - 92) && !(b.kind == Beam && (flags & kStorm) && !isBoss() && sheltered(pl.x, pl.y))) hurt(b.dmg / (p.wears(HeatCoat) ? 2 : 1), b.x);
             if (b.t > end) b.dead = true;
             continue;
         }
@@ -904,22 +1090,25 @@ void Stage::shots() {
         if (b.x < -40 || b.x > width() + 40 || b.y < -60 || b.y > height() + 40) b.dead = true;
         if (b.dead) continue;
         if (friendly) {
-            const bool gun = b.kind >= Harpe;
+            const bool gun = b.kind >= Harpe, pierce = gun && b.kind != Seedling && p.tr(Pierce);
+            if (gun) cause_ = ByGun;
             for (auto& e : ents) {
                 const int id = static_cast<int>(&e - ents.data());
                 if (id == b.last) continue;
                 if (e.dead || e.kind >= kEnemies || std::fabs(e.x - b.x) > 13 || std::fabs(e.y - 8 - b.y) > 14) continue;
                 if (b.kind == Ropalon) { blast(b); break; }
-                if (e.kind == Tatemushi && (b.kind == SunShot || b.kind == Harpe || b.kind == Triaina || b.kind == Hydra) && !e.frozen && b.vx * static_cast<float>(e.dir) < 0) snd(SPlink);
+                if (e.kind == Tatemushi && !pierce && (b.kind == SunShot || b.kind == Harpe || b.kind == Triaina || b.kind == Hydra || b.kind == Seedling) && !e.frozen && b.vx * static_cast<float>(e.dir) < 0) snd(SPlink);
                 else damageEnemy(e, b.dmg, b.kind == Frost);
                 burst(b.x, b.y, 5, 0);
-                if (b.kind == Pelion) { b.last = id; continue; }
+                if (b.kind == Pelion || (pierce && b.last < 0)) { b.last = id; continue; }
                 b.dead = true;
                 break;
             }
             if (!b.dead && boss.on && !boss.dying && !boss.hidden && std::fabs(boss.x - b.x) < boss.hw + 4 && std::fabs(boss.y - boss.hh - b.y) < boss.hh + 4) { if (b.kind == Ropalon) { blast(b); continue; } damageBoss(b.dmg, gun); b.dead = true; burst(b.x, b.y, 8, 0); }
+            cause_ = ByOther;
             continue;
         }
+        if (const Player* e = echo(); e && p.tr(Cover) && b.kind != Crate && std::fabs(e->x - b.x) < 14 && std::fabs(e->y - 10 - b.y) < 16) { b.dead = true; snd(SPlink); burst(b.x, b.y, 6, 1); continue; }
         const float r = b.kind == BigShot || b.kind == Crate || b.kind == Rock ? 8.f : b.kind == Blade ? 7.f : b.kind == GroundWave ? 7.f : 4.f;
         if (phase == Play && std::fabs(pl.x - b.x) < kPw - 1 + r && std::fabs(pl.y - 10 - b.y) < 8 + r) {
             if (b.kind == Crate && b.vy == 0) continue;
@@ -932,7 +1121,7 @@ void Stage::shots() {
 }
 
 void Stage::items() {
-    const float pull = 12.f + 14.f * static_cast<float>(p.skill[Magnet]);
+    const float pull = 12.f + 20.f * static_cast<float>(p.tr(Treasure));
     for (auto& d : drops) {
         ++d.t;
         const float dx = pl.x - d.x, dy = pl.y - 10 - d.y, dist = std::sqrt(dx * dx + dy * dy);
@@ -947,7 +1136,7 @@ void Stage::items() {
         }
         if (d.t > 10 && phase == Play && std::fabs(dx) < 13 && std::fabs(dy) < 17) {
             d.dead = true;
-            if (d.kind == 0) { const int n = p.gear == 2 && (seedsGot & 1) ? 2 : 1; p.seeds = std::min(99999, p.seeds + n); seedsGot += 1; snd(SSeed); burst(d.x, d.y, 2, 0, 1.f, 1); }
+            if (d.kind == 0) { seedPart_ += 100 + (p.wears(StrawHat) ? 50 : 0) + p.tr(Treasure) * 25; const int n = seedPart_ / 100; seedPart_ %= 100; p.seeds = std::min(99999, p.seeds + n); seedsGot += n; snd(SSeed); burst(d.x, d.y, 2, 0, 1.f, 1); }
             else if (d.kind == 1) { const int heal = std::max(6, p.maxHp() / 4); pl.hp = std::min(p.maxHp(), pl.hp + heal); pop(pl.x, pl.y - 26, heal, 2); snd(SHeart); }
             else { pl.en = std::min(p.maxEn(), pl.en + 8); snd(SHeart); burst(d.x, d.y, 8, 1); }
         }
@@ -968,6 +1157,7 @@ void Stage::damageBoss(int dmg, bool gun) {
     // 銃は パルスと べつに かぞえる (いっしょに うっても パルスが むだに ならない)
     if (!boss.on || boss.dying || boss.hidden || boss.t < -1 || (gun ? boss.inv > 10 || boss.gunInv > 0 : boss.inv > 0)) return;
     if (boss.stun > 0) dmg *= 2;
+    if (p.wears(RockHelm)) dmg = dmg * 6 / 5;
     if (boss.kind == 9 && !boss.rewound && boss.stun == 0) dmg = std::max(1, dmg * 2 / 3);  // とじた たて
     boss.hp -= dmg; boss.flash = 8; (gun ? boss.gunInv : boss.inv) = gun ? 3 : 10;
     pop(boss.x, boss.y - boss.hh * 2 - 4, dmg, 0);
@@ -999,6 +1189,7 @@ void Stage::bossStep() {
         return;
     }
     if (phase != Play) return;
+    if (stop > 0) return;  // じかんが とまっている
     ++boss.t;
     if (boss.t < 0) return;
     switch (boss.kind) {
@@ -1016,9 +1207,13 @@ void Stage::bossStep() {
     if (boss.stun > 0) --boss.stun;
     if (phase != Play || boss.dying || boss.hidden || boss.stun > 0) return;
     if (std::fabs(pl.x - boss.x) < kPw + boss.hw - 3 && pl.y > boss.y - boss.hh * 2 + 2 && pl.y - kPh < boss.y - 3) {
-        if (pl.dash > 0) { damageBoss(p.atk() * 3 / 2); return; }
+        if (pl.dash > 0) { damageBoss(atk() * 3 / 2); return; }
+        if (pl.sun > 0) { if (boss.inv == 0) { damageBoss(atk() * 3 / 2); boss.inv = std::max(boss.inv, 30); } return; }
         if (pl.vy > .2f && prevY_ <= boss.y - boss.hh * 2 + 12 && !pl.asleep) {
-            damageBoss(p.atk() * 5 / 4 + p.skill[StompUp] * 3);
+            const bool kicked = pl.kick;
+            damageBoss(stompPower());
+            pl.kick = false; pl.airDashed = false;
+            if (kicked) kickLand();
             pl.vy = -4.6f; pl.flapsLeft = p.flaps(); pl.y = boss.y - boss.hh * 2; pl.inv = std::max(pl.inv, 24);
         } else hurt(enemyAtk() + 1, boss.x);
     }
@@ -1314,11 +1509,15 @@ void Stage::gimmicks(uint16_t pressed) {
     if (echoWait > 0 && --echoWait == 0) {
         const Player& e = trail[trailAt_];
         echoPulse = 14;
-        pulseAt(e.x, e.y - 10, static_cast<float>(pulseRadius(echoBig)), std::max(1, (p.atk() + p.skill[PulseUp]) * (echoBig ? 5 : 2) / 5), echoBig, false);
+        if (p.pair(Resonance)) cause_ = ByPulse;
+        pulseAt(e.x, e.y - 10, static_cast<float>(std::min(pulseRadius(echoBig), 100) + p.tr(Voice) * 6), std::max(1, atk() * (echoBig ? 5 : 2) * (2 + p.tr(Voice)) / 10), echoBig, false);
+        cause_ = ByOther;
     }
+    if (echoGun_ > 0 && --echoGun_ == 0 && p.gun) { const Player& e = trail[trailAt_]; gunShot(e.x, e.y - 9, e.dir, echoGunBig_, .6f); }
     if (pressed & kSelect) {  // こだまの あしば
-        if (q.en < 5 || q.asleep > 0) { snd(SNo); return; }
-        q.en -= 5; foot = {q.x, q.y + 3, 260}; q.vy = std::min(q.vy, 0.f);
+        const float cost = 5 - static_cast<float>(p.tr(Step));
+        if (q.en < cost || q.asleep > 0) { snd(SNo); return; }
+        q.en -= cost; foot = {q.x, q.y + 3, 260 + p.tr(Step) * 160}; q.kick = false; q.vy = std::min(q.vy, 0.f);
         snd(SEchoStep); burst(q.x, q.y + 2, 10, 3, 1.6f);
     }
 }

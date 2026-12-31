@@ -7,6 +7,7 @@
 #include "../../core/console.h"
 #include "art.h"
 #include "flight.h"
+#include "icons.h"
 #include "scenery.h"
 #include "sound.h"
 #include "stage.h"
@@ -264,6 +265,11 @@ private:
         c.audio().playMusic(&sound::map);
     }
     bool greet(Console& c) {
+        if (p_.moved) {  // まえの セーブ: スキルと そうびが かわった おしらせ
+            p_.moved = false; save(c);
+            go([this, &c] { talk(c, kMoved, [this, &c] { openMap(c, -1); }); });
+            return true;
+        }
         if (p_.second() && !p_.saw(kSecondBit)) {  // 第2部の はじまり
             p_.mark(kSecondBit); save(c);
             go([this, &c] { world_ = 0; talk(c, kSecond, [this, &c] { startTrip(c, p_.at, -1, true, [this, &c] { startFlight(c, kFirstPart - 1); }); }); });
@@ -343,9 +349,16 @@ private:
         s.blit(spr("items", 0), 104, 233); s.text(120, 240, num(p_.seeds), kWhite, kInk);
         s.blit(spr("items", 3), 172, 234); s.text(192, 240, num(p_.medalCount()), kWhite, kInk);
         s.text(12, 258, world_ == p_.at ? "A しゅっぱつ     SELECT はなす" : "A この ほしへ とぶ", world_ == p_.at ? kSky : kGold, kInk);
-        s.text(12, 272, p_.sp ? "B メニュー (スキルが おぼえられる!)" : "B メニュー (スキル・おみせ・じゅう)", p_.sp ? kGold : kSky, kInk);
+        // メニューの おさそい: おぼえられる スキル → この ほしに あう そうび
+        bool learn = false;
+        for (int n = 0; n < kTree; ++n) learn = learn || (p_.unlocked(n) && p_.tr(n) < kTreeInfo[n].max && p_.sp >= kTreeInfo[n].cost);
+        const int tip = kGearTip[p_.at];
+        const bool gear = !p_.wears(tip) && (p_.owns(tip) || p_.seeds >= kGearInfo[tip].cost);
+        const bool first = learn && (!gear || t_ / 150 % 2);
+        s.text(12, 272, first ? "B メニュー (スキルが おぼえられる!)" : gear ? "B おすすめ: " + std::string(kGearInfo[tip].name) : "B メニュー (スキル・そうび・じゅう)", first || gear ? kGold : kSky, kInk);
     }
 
+    // スキルの せつめいの うらがわ: くみあわせボーナスと セットボーナス
     static Color leafTint(int w) { return w < 5 ? kLeafColor[w] : w < kFirstPart ? kWhite : kSeedColor[w - kFirstPart]; }
 
     // ------------------------------------------------------------ メニュー
@@ -354,30 +367,72 @@ private:
     int noteT_ = 0;
     void say(const char* text) { note_ = text; noteT_ = 150; }
     int seedShown() const { int n = 0; while (n < 3 && p_.seed(n + 1)) ++n; return t_ / 400 % (n + 1); }
-    int rows() const { return tab_ == 0 ? kSkills : tab_ == 1 ? 1 + kGears : tab_ == 2 ? kGuns : tab_ == 3 ? kGears : 1; }
+    // ページ: 0=スキル 1=そうび 2=じゅう 3=おみせ 4=きろく
+    int node_ = 0, gear_ = 0;       // スキルツリーと そうびの カーソル
+    bool forget_ = false;           // おぼえなおしの かくにん
+    int rows() const { return tab_ == 2 ? kGuns : tab_ == 3 ? 3 : 1; }
+    void turnPage(Console& c, int d) { tab_ = (tab_ + d + 5) % 5; row_ = 0; noteT_ = 0; forget_ = false; c.audio().play(sfx::cursor()); }
+    // ツリーの なかを うごく。はしから でると となりの ページ
+    static constexpr int kColOf[6] = {0, 1, 1, 2, 2, 3};
+    void moveTree(Console& c, int dx, int dy) {
+        const int b = node_ / 6, k = node_ % 6, last = p_.second() ? kBranches : kBranches - 1;
+        int col = kColOf[k], lane = k == 2 || k == 4 ? 1 : 0;
+        if (dx) {
+            col += dx;
+            if (col < 0 || col > 3) { turnPage(c, dx); return; }
+        } else if ((col == 1 || col == 2) && lane + dy >= 0 && lane + dy < 2) lane += dy;
+        else { const int to = (b + dy + last) % last; lane = dy > 0 ? 0 : 1; node_ = to * 6 + (col == 0 ? 0 : col == 3 ? 5 : col * 2 - 1 + lane); forget_ = false; c.audio().play(sfx::cursor()); return; }
+        node_ = b * 6 + (col == 0 ? 0 : col == 3 ? 5 : col * 2 - 1 + lane);
+        forget_ = false;
+        c.audio().play(sfx::cursor());
+    }
     void updateMenu(Console& c) {
         auto& in = c.input();
         if (noteT_ > 0) --noteT_;
         if (in.pressed(kB | kStart)) { play(c, SSwitch); save(c); mode_ = Mode::Map; return; }
-        if (in.pressed(kLeft | kRight | kL | kR)) { tab_ = (tab_ + (in.pressed(kRight | kR) ? 1 : 4)) % 5; row_ = 0; noteT_ = 0; c.audio().play(sfx::cursor()); }
-        if (in.repeat(kUp)) { row_ = (row_ + rows() - 1) % rows(); c.audio().play(sfx::cursor()); }
-        if (in.repeat(kDown)) { row_ = (row_ + 1) % rows(); c.audio().play(sfx::cursor()); }
-        if (!in.pressed(kA)) return;
+        if (in.pressed(kL | kR)) { turnPage(c, in.pressed(kR) ? 1 : -1); return; }
+        const int dx = in.pressed(kRight) ? 1 : in.pressed(kLeft) ? -1 : 0, dy = in.repeat(kDown) ? 1 : in.repeat(kUp) ? -1 : 0;
+        if (dx || dy) noteT_ = 0;
+        if (tab_ == 0) { if (dx || dy) { moveTree(c, dx, dx ? 0 : dy); return; } }
+        else if (tab_ == 1) {
+            if (dx) { const int col = gear_ % kSlots + dx; if (col < 0 || col >= kSlots) { turnPage(c, dx); return; } gear_ += dx; c.audio().play(sfx::cursor()); }
+            else if (dy) { gear_ = (gear_ + dy * kSlots + kGear) % kGear; c.audio().play(sfx::cursor()); }
+        } else {
+            if (dx) { turnPage(c, dx); return; }
+            if (dy) { row_ = (row_ + dy + rows()) % rows(); c.audio().play(sfx::cursor()); }
+        }
         auto buy = [&](int cost) { if (p_.seeds < cost) { say("たねが たりないっす……"); play(c, SNo); return false; } p_.seeds -= cost; play(c, SMedal); say("まいどありっす!"); return true; };
-        if (tab_ == 0) {
-            int& r = p_.skill[static_cast<size_t>(row_)];
-            if (r >= p_.skillMax(row_)) { say("もう さいだいっす!"); play(c, SNo); }
-            else if (!p_.sp) { say("SPが たりないっす。 レベルを あげるっす!"); play(c, SNo); }
-            else { ++r; --p_.sp; play(c, SLevel); say("つよく なったっす!"); save(c); }
-        } else if (tab_ == 1) {
-            if (row_ == 0) { if (p_.bento >= 5) { say("おべんとうは 5こまでっす!"); play(c, SNo); } else if (buy(20)) ++p_.bento; }
-            else if (row_ == 1) { if (p_.charm >= 3) { say("おまもりは 3まいまでっす!"); play(c, SNo); } else if (buy(60)) ++p_.charm; }
-            else {
-                const int g = row_ - 1;
-                if (!p_.worldOpen(kGearInfo[g].world)) { say("まだ しいれちゅうっす!"); play(c, SNo); }
-                else if (p_.gears >> g & 1) { say("もう もってるっす!"); play(c, SNo); }
-                else if (buy(kGearInfo[g].cost)) { p_.gears |= 1 << g; p_.gear = g; say("さっそく そうびしたっす!"); }
+        if (in.pressed(kSelect)) {
+            if (tab_ == 0) {
+                if (!p_.spent()) { say("まだ なにも おぼえてないっす!"); play(c, SNo); }
+                else if (!forget_) { forget_ = true; play(c, SSwitch); say("ぜんぶ わすれて SPを もどすっすか? もういちど SELECT で もどすっす"); }
+                else { forget_ = false; p_.respec(); play(c, SDawn); say("SPが ぜんぶ もどったっす! おぼえなおすっす!"); save(c); }
+            } else if (tab_ == 1) {
+                int& up = p_.plus[static_cast<size_t>(gear_)];
+                if (!p_.owns(gear_)) { say("かってから きょうか するっす!"); play(c, SNo); }
+                else if (up >= kMaxPlus) { say("もう さいだいっす!"); play(c, SNo); }
+                else if (buy(p_.upCost(gear_))) { ++up; play(c, SLevel); say("トンテンカン……! つよく なったっす!"); save(c); }
             }
+            return;
+        }
+        if (!in.pressed(kA)) return;
+        forget_ = false;
+        if (tab_ == 0) {
+            const NodeInfo& k = kTreeInfo[node_];
+            if (p_.tree[static_cast<size_t>(node_)] >= k.max) { say("もう さいだいっす!"); play(c, SNo); }
+            else if (!p_.unlocked(node_)) { say("ひだりの スキルを さきに おぼえるっす!"); play(c, SNo); }
+            else if (p_.sp < k.cost) { say("SPが たりないっす。 レベルを あげるっす!"); play(c, SNo); }
+            else {
+                p_.learn(node_); play(c, SLevel); say(k.max > 1 ? "つよく なったっす!" : "あたらしい わざっす!");
+                for (const auto& q : kPairInfo) if ((q.a == node_ || q.b == node_) && p_.tr(q.a) && p_.tr(q.b) && p_.tr(node_) == 1) { say("くみあわせボーナスが ついたっす!!"); play(c, SDawn); }
+                save(c);
+            }
+        } else if (tab_ == 1) {
+            int& on = p_.wear[static_cast<size_t>(gear_ % kSlots)];
+            if (on == gear_) { on = -1; play(c, SSwitch); say("はずしたっす"); }
+            else if (p_.owns(gear_)) { on = gear_; play(c, SCheck); say(p_.setOn() >= 0 ? "セットボーナスが ついたっす!!" : "にあってるっす!"); }
+            else if (!p_.worldOpen(kGearInfo[gear_].world)) { say("まだ しいれちゅうっす!"); play(c, SNo); }
+            else if (buy(kGearInfo[gear_].cost)) { p_.have |= 1 << gear_; on = gear_; say(p_.setOn() >= 0 ? "そろったっす! セットボーナスっす!!" : "さっそく そうびしたっす!"); }
             save(c);
         } else if (tab_ == 2) {  // 銃火器: かう・もちかえる
             if (p_.guns >> row_ & 1) { p_.gun = row_; play(c, SCheck); say(row_ ? "もちかえたっす! B で まえに うてるっす!" : "パルスだけで いくっすね!"); }
@@ -385,46 +440,121 @@ private:
             else if (buy(kGunInfo[row_].cost)) { p_.guns |= 1 << row_; p_.gun = row_; say("さっそく もったっす! B で まえに うてるっす!"); }
             save(c);
         } else if (tab_ == 3) {
-            if (p_.gears >> row_ & 1) { p_.gear = row_; play(c, SCheck); say("にあってるっす!"); save(c); } else { play(c, SNo); say("まだ もってないっす"); }
+            if (row_ == 0) { if (p_.bento >= 5) { say("おべんとうは 5こまでっす!"); play(c, SNo); } else if (buy(20)) ++p_.bento; }
+            else if (row_ == 1) { if (p_.charm >= 3) { say("おまもりは 3まいまでっす!"); play(c, SNo); } else if (buy(60)) ++p_.charm; }
+            else { if (p_.fruit >= Profile::kMaxFruit) { say("もう うりきれっす!"); play(c, SNo); } else if (buy(p_.fruitCost())) { ++p_.fruit; ++p_.sp; say("SPが 1 ふえたっす!"); } }
+            save(c);
         } else { play(c, SCheck); save(c); go([this, &c] { mode_ = Mode::Title; cursor_ = 0; c.audio().playMusic(&sound::title); }); }
+    }
+
+    static Color branchColor(int b) { static const Color col[kBranches] = {hex(0x60B8FF), hex(0xFFA848), hex(0xFF6E50), hex(0x78E090), hex(0xD8D0FF)}; return col[b]; }
+    static int nodeX(int n) { static constexpr int x[6] = {60, 103, 103, 146, 146, 192}; return x[n % 6]; }
+    static int nodeY(int n) { static constexpr int y[6] = {17, 8, 26, 8, 26, 17}; return 40 + n / 6 * 34 + y[n % 6] - 8; }
+    void drawTree(Screen& s) {
+        s.text(12, 27, "SP " + num(p_.sp), p_.sp ? kGold : kGray, kInk);
+        for (int b = 0; b < kBranches; ++b) {
+            const bool shut = b == kEchoBranch && !p_.second();
+            const Color col = branchColor(b), off = hex(0x505080);
+            const int top = nodeY(b * 6 + 1) - 8;
+            if (b % 2 == 0) s.blendRect(8, top - 1, 224, 34, hex(0x5870D0), 2);
+            if (shut) { s.text(12, nodeY(b * 6) - 3, "？？？", kGray, kInk); s.text(70, nodeY(b * 6) - 3, "- - - - - - -", off, kInk); continue; }
+            s.text(10, nodeY(b * 6) - 3, kBranchName[b], col, kInk);
+            const auto link = [&](int from, int to) {
+                const int a = b * 6 + from, z = b * 6 + to, x0 = nodeX(a) + 8, x1 = nodeX(z) - 8, y0 = nodeY(a), y1 = nodeY(z), xm = (x0 + x1) / 2;
+                const Color c = p_.tr(a) ? col : off;
+                s.fillRect(x0, y0, xm - x0, 2, c); s.fillRect(xm, std::min(y0, y1), 2, std::abs(y1 - y0) + 2, c); s.fillRect(xm, y1, x1 - xm, 2, c);
+            };
+            // まだの せんを さきに かいて、つながった せんを うえに かさねる
+            static constexpr int links[6][2] = {{0, 1}, {0, 2}, {1, 3}, {2, 4}, {3, 5}, {4, 5}};
+            for (int lit = 0; lit < 2; ++lit) for (const auto& l : links) if ((p_.tr(b * 6 + l[0]) > 0) == (lit == 1)) link(l[0], l[1]);
+            for (int k = 0; k < 6; ++k) {
+                const int n = b * 6 + k, x = nodeX(n), y = nodeY(n), have = p_.tr(n), max = kTreeInfo[n].max;
+                const bool open = p_.unlocked(n), can = open && have < max && p_.sp >= kTreeInfo[n].cost;
+                const Color edge = have ? kWhite : can && t_ / 16 % 2 ? kGold : open ? col : off;
+                s.roundRect(x - 8, y - 7, 17, 15, have ? mix(col, kInk, 5) : hex(0x1C1C44), edge);
+                skillIcon(s, n, x - 4, y - 4, have ? kWhite : open ? mix(col, kInk, 3) : hex(0x7474A4));
+                if (max > 1) for (int i = 0; i < max; ++i) s.fillRect(x + 11, y + 4 - i * 5, 3, 3, i < have ? kGold : hex(0x606090));
+                if (n == node_) for (int i = 0; i < 2; ++i) { const int g = 1 + i - (t_ / 12 % 2), xx = x - 9 - g, yy = y - 8 - g, w = 19 + g * 2, h = 17 + g * 2; s.rect(xx, yy, w, h, i ? kInk : kGold); }
+            }
+        }
+        const NodeInfo& k = kTreeInfo[node_];
+        const int have = p_.tr(node_);
+        panel(s, 4, 212, 232, 58, branchColor(node_ / 6));
+        s.text(12, 219, k.name, kGold, kInk);
+        const std::string state = have >= k.max ? "おぼえた" : (k.max > 1 ? num(have) + "/" + num(k.max) + "  " : "") + "SP" + num(k.cost);
+        s.text(228 - Screen::textWidth(state), 219, state, have >= k.max ? hex(0x80F090) : p_.sp >= k.cost && p_.unlocked(node_) ? kGold : kPink, kInk);
+        std::string text = k.desc;
+        Color col = kWhite;
+        for (const auto& q : kPairInfo) if ((q.a == node_ || q.b == node_) && t_ / 170 % 2 && (p_.second() || q.b != Voice)) { text = pairText(q, node_); col = hex(0x90F0B8); }
+        if (noteT_ > 0) { text = note_; col = kGold; }
+        int y = 236;
+        for (const auto& l : wrapText(text, kWideFrame.cols)) { s.text(12, y, l, col, kInk); y += 14; }
+        s.text(8, 276, "A おぼえる  SELECT おぼえなおす  B もどる", kSky, kInk);
+    }
+    static int gearX(int g) { return 92 + g % kSlots * 52; }
+    static int gearY(int g) { return 66 + g / kSlots * 29; }
+    void drawGear(Screen& s) {
+        s.blit(spr("items", 0), 10, 23); s.text(28, 29, num(p_.seeds), kGold, kInk);
+        const std::string sum = "こうげき" + num(p_.atk()) + " まもり" + num(p_.guard()) + " HP" + num(p_.maxHp());
+        s.text(228 - Screen::textWidth(sum), 29, sum, hex(0xC8CCE8), kInk);
+        for (int k = 0; k < kSlots; ++k) s.text(gearX(k) + 7 - Screen::textWidth(kSlotName[k]) / 2, 45, kSlotName[k], hex(0xA0A8D8), kInk);
+        const int full = p_.setOn(), tip = kGearTip[p_.at];
+        for (int r = 0; r < kSets; ++r) {
+            const int y = gearY(r * kSlots);
+            const bool open = p_.worldOpen(kGearInfo[r * kSlots].world) || p_.worldOpen(kGearInfo[r * kSlots + 1].world);
+            if (r == full) s.blendRect(8, y - 9, 224, 28, kGold, 5); else if (r % 2 == 0) s.blendRect(8, y - 9, 224, 28, hex(0x5870D0), 2);
+            s.text(12, y, open ? kSetInfo[r].name : "？？？", r == full ? kGold : open ? kWhite : kGray, kInk);
+        }
+        for (int g = 0; g < kGear; ++g) {
+            const int x = gearX(g), y = gearY(g);
+            const bool have = p_.owns(g), open = have || p_.worldOpen(kGearInfo[g].world);
+            s.roundRect(x - 4, y - 7, 22, 17, p_.wears(g) ? hex(0x5868D0) : hex(0x1C1C44), p_.wears(g) ? kGold : have ? kWhite : hex(0x505080));
+            gearIcon(s, g, x, y - 4, open);
+            if (!have && open) { const std::string q = num(kGearInfo[g].cost); s.text(x + 7 - Screen::textWidth(q) / 2, y + 11, q, p_.seeds >= kGearInfo[g].cost ? kGold : kPink, kInk); }
+            if (p_.wears(g)) s.text(x + 20, y - 7, "E", kGold, kInk);
+            if (have) for (int i = 0; i < kMaxPlus; ++i) s.fillRect(x + i * 6, y + 12, 4, 3, i < p_.plus[static_cast<size_t>(g)] ? kGold : hex(0x606090));
+            if (g == tip && !p_.wears(g) && open && t_ / 20 % 3) s.text(x + 20, y - 7, "!", kPink, kInk);
+            if (g == gear_) for (int i = 0; i < 2; ++i) { const int k = 1 + i - (t_ / 12 % 2); s.rect(x - 5 - k, y - 8 - k, 24 + k * 2, 19 + k * 2, i ? kInk : kGold); }
+        }
+        const GearInfo& u = kGearInfo[gear_];
+        const bool have = p_.owns(gear_), open = have || p_.worldOpen(u.world);
+        panel(s, 4, 212, 232, 58, hex(0xFFA848));
+        const int up = p_.plus[static_cast<size_t>(gear_)];
+        s.text(12, 219, open ? std::string(u.name) + (up ? "+" + num(up) : "") : "？？？", kGold, kInk);
+        std::string text = open ? u.desc : "ほしを すすむと みせに ならぶ";
+        Color col = kWhite;
+        if (open) {
+            const std::string q = kStatName[gear_ % kSlots] + std::string("+") + num(p_.gearStat(gear_));
+            s.text(228 - Screen::textWidth(q), 219, q, hex(0x80F090), kInk);
+            if (t_ / 170 % 3 == 2) { text = setText(gear_ / kSlots); col = p_.setOn() == gear_ / kSlots ? kGold : hex(0x90F0B8); }
+            else if (gear_ == tip && t_ / 170 % 3 == 1) { text = "いまの ほしに おすすめっす!"; col = hex(0xFFB868); }
+        }
+        if (noteT_ > 0) { text = note_; col = kGold; }
+        int y = 236;
+        for (const auto& l : wrapText(text, kWideFrame.cols)) { s.text(12, y, l, col, kInk); y += 14; }
+        const std::string help = !have ? "A かう  B もどる" : std::string(p_.wears(gear_) ? "A はずす" : "A つける") + (up < kMaxPlus ? "  SELECT きょうか(" + num(p_.upCost(gear_)) + ")" : "  きょうか さいだい");
+        s.text(8, 276, help, kSky, kInk);
     }
     void drawMenu(Screen& s) {
         starfield(s, static_cast<float>(t_) * .4f, t_);
-        static constexpr const char* tabs[] = {"スキル", "おみせ", "じゅう", "そうび", "きろく"};
+        static constexpr const char* tabs[] = {"スキル", "そうび", "じゅう", "おみせ", "きろく"};
         for (int i = 0; i < 5; ++i) {
             const bool on = i == tab_;
             s.roundRect(4 + i * 47, on ? 4 : 7, 45, 20, on ? hex(0x5898FF) : hex(0x30306C), kInk);
             s.text(4 + i * 47 + (45 - Screen::textWidth(tabs[i])) / 2, on ? 10 : 12, tabs[i], on ? kWhite : kGray, kInk);
         }
         panel(s, 4, 22, 232, 186);
+        if (tab_ == 0) { drawTree(s); return; }
+        if (tab_ == 1) { drawGear(s); return; }
         const char* desc = "";
         int gun = 0;  // したに くわしく だす 銃
         auto line = [&](int i, std::string_view name, Color col) {
-            const int step = rows() > 10 ? 15 : rows() > 8 ? 16 : 19, y = 46 + i * step;
-            if (i == row_) { s.blendRect(9, y - 4, 222, std::min(17, step), hex(0x5870D0), 8); leafIcon(s, 11, y - 1, kLeafColor[0]); }
+            const int step = tab_ == 3 ? 30 : 19, y = (tab_ == 3 ? 60 : 46) + i * step;
+            if (i == row_) { s.blendRect(9, y - 4, 222, 17, hex(0x5870D0), 8); leafIcon(s, 11, y - 1, kLeafColor[0]); }
             s.text(26, y, name, col, kInk);
             return y;
         };
-        if (tab_ == 0) {
-            s.text(12, 30, "SP " + num(p_.sp), p_.sp ? kGold : kGray, kInk); s.text(84, 30, "レベルアップと メダルで もらえる", hex(0xA0A8D8), kInk);
-            s.fillRect(84, 28, 150, 12, hex(0x2A2A60)); s.text(68, 30, "レベル・メダルで ふえる", hex(0xA0A8D8), kInk);
-            for (int i = 0; i < kSkills; ++i) {
-                const int y = line(i, kSkillInfo[i].name, kWhite);
-                for (int k = 0; k < p_.skillMax(i); ++k) { const bool on = k < p_.skill[static_cast<size_t>(i)]; const int gap = p_.second() ? 11 : 14; s.roundRect(152 + k * gap, y - 1, gap - 3, 10, on ? kGold : hex(0x20204C), on ? hex(0xA06818) : hex(0x7070A0)); }
-            }
-            desc = kSkillInfo[row_].desc;
-        } else if (tab_ == 1) {
-            s.blit(spr("items", 0), 10, 24); s.text(28, 30, num(p_.seeds), kGold, kInk);
-            auto price = [&](int y, int cost, const char* mark) { if (mark) s.text(230 - Screen::textWidth(mark), y, mark, kGray, kInk); else { const std::string q = num(cost); s.text(230 - Screen::textWidth(q), y, q, p_.seeds >= cost ? kGold : kPink, kInk); } };
-            price(line(0, "おべんとう ×" + num(p_.bento), kWhite), 20, nullptr);
-            price(line(1, "おまもりのは ×" + num(p_.charm), kWhite), 60, nullptr);
-            for (int g = 1; g < kGears; ++g) {
-                const bool open = p_.worldOpen(kGearInfo[g].world), have = p_.gears >> g & 1;
-                price(line(g + 1, open ? kGearInfo[g].name : "？？？", have ? kGray : kWhite), kGearInfo[g].cost, have ? "もってる" : open ? nullptr : "みてい");
-            }
-            desc = row_ == 0 ? "HPを はんぶん かいふく。 ステージちゅうに START で たべる" : row_ == 1 ? "たおれても いちどだけ その場で たちあがる" : p_.worldOpen(kGearInfo[row_ - 1].world) ? kGearInfo[row_ - 1].desc : "ほしを すすむと みせに ならぶ";
-            if (row_ == 1) desc = "たおれても いちどだけ そのばで たちあがる";
-        } else if (tab_ == 2) {
+        if (tab_ == 2) {
             s.blit(spr("items", 0), 10, 24); s.text(28, 30, num(p_.seeds), kGold, kInk); s.text(84, 30, "B で まえに うつ じゅう", hex(0xA0A8D8), kInk);
             for (int g = 0; g < kGuns; ++g) {
                 const auto& u = kGunInfo[g];
@@ -437,13 +567,14 @@ private:
             desc = p_.worldOpen(kGunInfo[row_].world) || p_.guns >> row_ & 1 ? kGunInfo[row_].desc : "ほしを すすむと みせに ならぶ";
             gun = row_ && (p_.worldOpen(kGunInfo[row_].world) || p_.guns >> row_ & 1) ? row_ : 0;
         } else if (tab_ == 3) {
-            s.text(12, 30, "ひとつだけ みに つけられる", hex(0xA0A8D8), kInk);
-            for (int g = 0; g < kGears; ++g) {
-                const bool have = p_.gears >> g & 1;
-                const int y = line(g, have ? kGearInfo[g].name : "- - - - -", have ? kWhite : hex(0x606090));
-                if (p_.gear == g) s.text(206, y, "E", kGold, kInk);
-            }
-            desc = p_.gears >> row_ & 1 ? kGearInfo[row_].desc : "おみせで かえるっす";
+            s.blit(spr("items", 0), 10, 24); s.text(28, 30, num(p_.seeds), kGold, kInk);
+            auto price = [&](int y, int cost) { const std::string q = num(cost); s.text(230 - Screen::textWidth(q), y, q, p_.seeds >= cost ? kGold : kPink, kInk); };
+            price(line(0, "おべんとう ×" + num(p_.bento), kWhite), 20);
+            price(line(1, "おまもりのは ×" + num(p_.charm), kWhite), 60);
+            const int y = line(2, "スキルの み", p_.fruit < Profile::kMaxFruit ? kWhite : kGray);
+            if (p_.fruit < Profile::kMaxFruit) price(y, p_.fruitCost()); else s.text(182, y, "うりきれ", kGray, kInk);
+            stand(s, spr("ray", t_ / 28 % 2), 92, 200); stand(s, spr("paulo", t_ / 14 % 2), 146, 190 + static_cast<int>(std::sin(static_cast<float>(t_) * .07f) * 4), true);
+            desc = row_ == 0 ? "HPを はんぶん かいふく。 ステージちゅうに START で たべる" : row_ == 1 ? "たおれても いちどだけ そのばで たちあがる" : "たべると SPが 1 ふえる。 かうたびに たかくなる";
         } else {
             stand(s, spr("ray", 15 + t_ / 20 % 2), 200, 92);
             char time[24];
@@ -657,12 +788,19 @@ private:
         else if (!q.ground) { mid = true; f = q.flapT > 8 ? 7 : q.flapT > 0 ? 8 : q.vy < -.5f ? 6 : 9; }
         else if (std::fabs(q.vx) > .3f) { static constexpr int walk[] = {2, 3, 4, 5}; f = walk[q.anim / (std::fabs(q.vx) > 1.9f ? 4 : 6) % 4]; }
         else f = q.anim / 28 % 2;
-        if (q.inv > 0 && q.hurt <= 10 && q.dash == 0 && g.time % 6 < 3 && g.phase == Stage::Play) return;
+        const bool blink = q.inv > 0 && q.hurt <= 10 && q.dash == 0 && q.sun == 0 && g.time % 6 < 3 && g.phase == Stage::Play;  // からだだけ てんめつ
+        const float fx = static_cast<float>(x), fy = static_cast<float>(y - 10);
+        if (q.sun > 0 && (q.sun > 40 || g.time % 8 < 5)) {  // サンブレイカー
+            disc(s, x, y - 10, 19 + g.time / 4 % 3, hex(0xF07028)); disc(s, x, y - 10, 16, hex(0xFFC040)); disc(s, x, y - 10, 12, hex(0xFFF0A0));
+            for (int i = 0; i < 8; ++i) { const float a = static_cast<float>(i) * .785f + static_cast<float>(g.time) * .08f; s.fillRect(x + static_cast<int>(std::cos(a) * 26) - 1, y - 11 + static_cast<int>(std::sin(a) * 26), 3, 3, hex(0xFFC040)); }
+        }
+        if (g.p.tr(Shield) && q.shield == 0) for (int i = 0; i < 6; ++i) { const float a = static_cast<float>(i) * 1.047f + static_cast<float>(g.time) * .04f; s.fillRect(x + static_cast<int>(std::cos(a) * 20) - 1, y - 11 + static_cast<int>(std::sin(a) * 20), 2, 2, hex(0xA0F0B0)); }
+        if (q.kick) for (int i = 1; i < 5; ++i) s.fillRect(x - 6 + i, y - 18 - i * 7, 12 - i * 2, 7, i < 3 ? hex(0xFFB040) : hex(0xF07030));
         const Sprite& sp = spr("ray", f);
         const int yy = mid ? y - 9 : y;
-        if (mid) s.blit(sp, x - 18, yy - 19, {.flipX = q.dir < 0});
+        if (blink) {} else if (mid) s.blit(sp, x - 18, yy - 19, {.flipX = q.dir < 0});
         else stand(s, sp, x, y, q.dir < 0, 2);
-        if (g.p.gun && g.phase == Stage::Play && q.asleep == 0 && q.dash == 0 && q.hurt <= 10) {  // 手にした 銃 (うつと さがる)
+        if (!blink && g.p.gun && g.phase == Stage::Play && q.asleep == 0 && q.dash == 0 && q.hurt <= 10) {  // 手にした 銃 (うつと さがる)
             const Sprite& gun = spr("guns", g.p.gun - 1);
             const int kick = q.gunT > 8 ? 3 : q.gunT > 4 ? 1 : 0, gx = x + q.dir * (12 - kick), gy = y - 8 + (f == 3 || f == 5 || f == 1 ? 1 : 0);
             s.blit(gun, gx - gun.w / 2, gy - gun.h / 2, {.flipX = q.dir < 0});
@@ -670,7 +808,7 @@ private:
         }
         if (q.charge > 12) {
             const float r = 22.f - static_cast<float>(g.time % 16);
-            ring(s, static_cast<float>(x), static_cast<float>(y - 10), std::max(4.f, r), q.charge >= g.chargeTime() ? kGold : kSky);
+            ring(s, fx, fy, std::max(4.f, r), q.charge >= g.chargeTime() ? kGold : kSky);
         }
         if (q.bubble > 0 && (q.bubble > 80 || g.time % 8 < 5)) { ring(s, static_cast<float>(x), static_cast<float>(y - 11), 19 + std::sin(static_cast<float>(g.time) * .1f), hex(0x90E8FF), 2); s.fillRect(x - 11, y - 23, 4, 3, kWhite); }
         if (q.pulse > 0) {
@@ -690,7 +828,7 @@ private:
         const bool air = !e->ground;
         const int f = air ? (e->flapT > 0 ? 1 : 0) : g.time / 7 % 2;
         stand(s, spr("mini", f, 1), x, y - (std::fabs(e->vx) > .3f && !air ? g.time / 5 % 2 : 0), e->dir < 0, 1);
-        if (g.echoPulse > 0) { const float r = static_cast<float>(g.pulseRadius(g.echoBig)) * (1.f - static_cast<float>(g.echoPulse * g.echoPulse) / 230.f); ring(s, static_cast<float>(x), static_cast<float>(y - 10), r, hex(0xE8F0FF), 2); }
+        if (g.echoPulse > 0) { const float r = static_cast<float>(std::min(g.pulseRadius(g.echoBig), 100) + g.p.tr(Voice) * 6) * (1.f - static_cast<float>(g.echoPulse * g.echoPulse) / 230.f); ring(s, static_cast<float>(x), static_cast<float>(y - 10), r, hex(0xE8F0FF), 2); }
     }
 
     void drawBoss(Screen& s, const Stage& g, int cx, int cy) const {
@@ -786,9 +924,8 @@ private:
         drawEcho(s, g, cx, cy);
         drawRay(s, g, cx, cy);
         if (g.phase == Stage::Play || g.phase == Stage::Goal) {  // パウロが ついてくる
-            pauloX_ += (g.pl.x - static_cast<float>(g.pl.dir) * 24 - pauloX_) * .07f; pauloY_ += (g.pl.y - 34 - pauloY_) * .07f;
-            if (std::fabs(pauloX_ - g.pl.x) > 200 || std::fabs(pauloY_ - g.pl.y) > 260) { pauloX_ = g.pl.x - 20; pauloY_ = g.pl.y - 34; }
-            s.blit(spr("paulo", g.time / 14 % 2), static_cast<int>(pauloX_) - cx - 10, static_cast<int>(pauloY_ + std::sin(static_cast<float>(g.time) * .07f) * 3) - cy - 10, {.flipX = g.pl.dir < 0});
+            s.blit(spr("paulo", g.time / 14 % 2), static_cast<int>(g.pauloX) - cx - 10, static_cast<int>(g.pauloY + std::sin(static_cast<float>(g.time) * .07f) * 3) - cy - 10, {.flipX = g.pl.dir < 0});
+            if (g.pauloShot > 6) ring(s, g.pauloX - static_cast<float>(cx), g.pauloY - static_cast<float>(cy), static_cast<float>(20 - g.pauloShot), hex(0xFFC860), 2);
         }
         for (const auto& b : g.bullets) drawShot(s, g, b, cx, cy);
         static const Color sparkle[] = {hex(0xFFE070), hex(0x90E8FF), hex(0xFF8838), hex(0xF0F0FF), hex(0xC09870), hex(0x80F090)};
@@ -804,6 +941,7 @@ private:
             for (int y = 0; y < kViewH; y += 2) { const int w = edge + static_cast<int>(std::sin(static_cast<float>(y) * .07f + static_cast<float>(g.time) * .11f) * 7 + std::sin(static_cast<float>(y) * .19f - static_cast<float>(g.time) * .07f) * 5); if (w > 0) s.fillRect(0, y, w, 2, hex(0x0A0418)); if (w > -14) { s.fillRect(w, y, 3, 2, hex(0x8048E0)); s.blendRect(w + 3, y, 12, 2, hex(0x5028A0), 7); } }
             for (int i = 0; i < 5; ++i) { const int ex = edge - 26 - i * 23 % 60, ey = 40 + i * 47 % 190; if (ex > 4 && (g.time / 6 + i * 7) % 24) { s.fillRect(ex, ey, 4, 5, hex(0xC090FF)); s.fillRect(ex + 8, ey, 4, 5, hex(0xC090FF)); } }
         }
+        if (g.stop > 0) { s.blendRect(0, 0, kScreenW, kViewH, hex(0x6890E0), g.stop > 20 || g.time % 6 < 3 ? 4 : 1); }
         if (g.warpT > 0) s.blendRect(0, 0, kScreenW, kViewH, hex(0xE0F4FF), std::min(15, g.warpT));
         if (g.pl.dawn > 0) for (int i = 0; i < 18; ++i) { const int x = wrap(i * 47 + g.pl.dawn * 3, 250), y = wrap(i * 61 - g.pl.dawn * 9, 256); for (int k = 0; k < 9; ++k) s.fillRect(x + k, y - k * 2, 2, 2, mix(kWhite, kLeafColor[4], k * 2)); }
         if (g.flags & kDark || g.blackout > 0) darkness(s, g, cx, cy);
@@ -819,7 +957,6 @@ private:
         if (paused_) drawPause(s, g);
         if (result_) drawResult(s, g);
     }
-    mutable float pauloX_ = 0, pauloY_ = 0;
 
     static void drawEnt(Screen& s, const Stage& g, const Ent& e, int cx, int cy) {
         const int x = static_cast<int>(std::lround(e.x)) - cx, y = static_cast<int>(std::lround(e.y)) - cy;
@@ -899,13 +1036,14 @@ private:
                 s.fillRect(lo, y - w / 2, n, std::max(1, w), b.t < 5 ? kWhite : hex(0xBEFAFF));
                 for (int i = 0; i + 8 <= n; i += 8) { const auto z = [&](int k) { return static_cast<int>(hash2(k, b.t / 3) % 17) - 8; }; const int y0 = y + z(i / 8), y1 = y + z(i / 8 + 1); for (int k = 0; k < 8; ++k) s.fillRect(lo + i + k, y0 + (y1 - y0) * k / 8, 2, 2, b.t % 4 < 2 ? hex(0xFFF0A0) : hex(0xBEFAFF)); }
                 break; }
+            case Seedling: disc(s, x, y, 3, kInk); disc(s, x, y, 2, hex(0xFFB848)); s.pset(x, y - 1, kWhite); break;
             case Returned: ring(s, static_cast<float>(x), static_cast<float>(y), 8, kSky); orb(6, hex(0x40B0FF), hex(0xC0F0FF), kWhite); break;
         }
     }
 
     void darkness(Screen& s, const Stage& g, int cx, int cy) const {
         struct Light { float x, y, r; };
-        std::vector<Light> lights{{g.pl.x - static_cast<float>(cx), g.pl.y - 10 - static_cast<float>(cy), light_}};
+        std::vector<Light> lights{{g.pl.x - static_cast<float>(cx), g.pl.y - 10 - static_cast<float>(cy), light_ * (g.p.wears(NightCape) ? 1.6f : 1.f)}};
         auto add = [&](float x, float y, float r) { x -= static_cast<float>(cx); y -= static_cast<float>(cy); if (x > -r && x < 240 + r && y > -r && y < 256 + r && lights.size() < 14) lights.push_back({x, y, r}); };
         if (g.boss.on) add(g.boss.x, g.boss.y - g.boss.hh, g.blackout > 0 ? 26.f : 56.f);
         if (!g.isBoss()) add(g.goal.x, g.goal.y - 28, 54);

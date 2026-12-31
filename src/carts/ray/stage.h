@@ -27,7 +27,7 @@ enum Kind : uint8_t { Porun, Pyonta, Hanemushi, Togeuni, Houdai, Tobiuo, Kodama,
                       Hanahoki, Kaminari, Tsumuji, Kagebozu, kEnemies,
                       LiftH = 20, LiftV, Press, Fog };
 enum Shot : uint8_t { Pellet, BigShot, GroundWave, DarkShot, Crate, FallStar, Beam, Pillar, Bolt, Petal, Blade, Rock, SunShot, Frost, Returned,
-                      Harpe, Triaina, Pelion, Ropalon, Hydra, Keraunos };  // SunShot から うしろは レイの たま
+                      Harpe, Triaina, Pelion, Ropalon, Hydra, Keraunos, Seedling };  // SunShot から うしろは レイの たま
 enum Snd { SJump, SFlap, SStomp, SPulse, SCharge, SHit, SHurt, SSeed, SMedal, SHeart, SBreak, SSpring, SShot, SDash, SBubble, SDawn,
            SLevel, SCheck, SGoal, SKo, SBoss, SBossHit, SBossDown, SBump, SSplash, SFreeze, SSleep, SPlink, SRadio, SSwitch, SNo, SWarn, SGun, SShotgun, SRifle, SLaunch, SBlast, SMissile, SRail, SBeat, SWarp, SGust, SThunder, SEchoStep, kSnds };
 
@@ -47,7 +47,11 @@ struct Player {
     bool ground = false, swim = false;
     int coyote = 0, buffer = 0, flapsLeft = 0, flapT = 0, run = 0, anim = 0;
     int inv = 0, hurt = 0, pulse = 0, pulseR = 0, cool = 0, charge = 0;
-    int bubble = 0, dash = 0, dawn = 0, asleep = 0, barrier = 0;
+    int bubble = 0, dash = 0, dawn = 0, asleep = 0;
+    int shield = 0;                         // シールドが もどるまで (0 = はっている)
+    int sun = 0, sunWait = 0;               // サンブレイカー: のこり と つぎまで
+    int combo = 0, tapDir = 0, tapT = 0;    // れんぞくふみつけ・エアダッシュの 2かいおし
+    bool kick = false, airDashed = false;
     int gunCool = 0, gunT = 0;
     float sleep = 0, en = 20;
     int hp = 20;
@@ -92,6 +96,7 @@ public:
     std::vector<int> doorKind;             // くみごとの いろ
     int warpT = 0;                         // とびらを とおった しるし (えんしゅつ)
     static constexpr int kBeat = 96;       // リズムブロックが いれかわる ながさ
+    int stop = 0;                          // てきの じかんが とまっている のこり (イージス)
     int beatT = 0;                         // さいごに いれかわった とき
     bool beats = false;
     // エコー: レイの すこし まえの うごきを なぞり、パルスも まねる
@@ -126,12 +131,18 @@ public:
     bool isBoss() const { return isBossNode(node); }
     bool useBento();
     bool finished() const { return (phase == Goal || phase == BossDown) && phaseT > 150; }
-    int pulseRadius(bool big) const { return (big ? 50 : 30) + p.skill[PulseUp] * 4; }
-    int chargeTime() const { return 48 - p.skill[ChargeUp] * 8; }
+    int pulseRadius(bool big) const { return big && p.tr(Overload) ? 150 : (big ? 50 : 30) + p.tr(Wide) * 6; }
+    int chargeTime() const { return 48 - p.tr(Quick) * 12; }
+    int atk() const;                       // そうびの セットこうかも いれた こうげき
+    float pauloX = 0, pauloY = 0;          // ついてくる パウロ
+    int pauloShot = 0;                     // うった しるし
     float width() const { return static_cast<float>(w * kT); }
     float height() const { return static_cast<float>(h * kT); }
     struct Size { float w, h; };
     static Size sizeOf(Kind k);
+
+    void shootAt(Shot k, float x, float y) { shoot(k, x, y, 0, 0); }  // テスト用
+    void gainForTest(int n) { gainXp(n); }
 
 private:
     uint32_t rng_ = 1;
@@ -141,8 +152,17 @@ private:
     std::vector<int> crumbling_;
     float safeX_ = 0, safeY_ = 0, startX_ = 0, startY_ = 0;
     float prevY_ = 0;
+    bool downHeld_ = false;
+    static constexpr int kLongBubble = 36000;  // あわの ヘルメット: こわれるまで
     size_t trailAt_ = 0;
-    bool warpReady_ = true, revived_ = false;
+    bool warpReady_ = true, revived_ = false, phoenix_ = false, rewound_ = false;
+    struct Past { float x, y; int hp; };
+    static constexpr size_t kPast = 180;
+    std::vector<Past> past_;               // まきもどし: 3びょうぶんの いばしょ
+    size_t pastAt_ = 0;
+    int twinT_ = 0, twinR_ = 0, twinDmg_ = 0; bool twinBig_ = false;
+    int gunCount_ = 0, supportT_ = 0, droneT_ = 0, seedPart_ = 0, echoGun_ = 0; bool echoGunBig_ = false;
+    enum Cause { ByOther, ByPulse, ByGun, ByChain } cause_ = ByOther;  // なにで たおしたか
 
     int rnd(int n) { rng_ = rng_ * 1664525u + 1013904223u; return static_cast<int>((rng_ >> 12) % static_cast<uint32_t>(n)); }
     void set(int tx, int ty, char c) { if (tx >= 0 && ty >= 0 && tx < w && ty < h) tiles[static_cast<size_t>(ty * w + tx)] = c; }
@@ -157,6 +177,15 @@ private:
     void player(uint16_t held, uint16_t pressed);
     void useLeaf();
     void fireGun(bool big);
+    void gunShot(float px, float py, int dir, bool big, float scale);
+    void rail(float x, float y, float d, int dmg, float half);
+    void helpers();
+    void chain(const Ent& from, int left, float reach, int dmg, bool bolt);
+    void spill(float x, float y, int n);
+    void kickLand();
+    void shielded();
+    void sunrise();
+    bool standUp();
     void blast(Bullet& b);
     void movePlayer();
     bool blocked(float x, float y, float hw, float hh) const;
@@ -169,6 +198,7 @@ private:
     void pulseAt(float cx, float cy, float r, int dmg, bool big, bool own);
     void gimmicks(uint16_t pressed);
     void bolt(float x, float y) { shoot(Bolt, x, y, 0, 4.4f); }
+    int stompPower();
     void enemies();
     void enemy(Ent& e);
     void moveEnt(Ent& e, float hw, float hh, bool& hitWall, bool& ground);

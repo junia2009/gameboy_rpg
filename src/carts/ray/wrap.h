@@ -14,6 +14,7 @@ inline constexpr Frame kNarrFrame{26, 3};   // じのぶん
 inline constexpr Frame kFlightFrame{24, 2}; // そらの たびの むせん
 inline constexpr Frame kRadioFrame{25, 3};  // ステージの むせん
 inline constexpr Frame kDescFrame{24, 3};   // メニューの せつめい
+inline constexpr Frame kWideFrame{27, 2};   // スキルと そうびの せつめい
 inline constexpr Frame kGunFrame{26, 2};    // 銃の せつめい
 
 // くうはくで おりかえす。「R で」のような ボタンの なまえは つぎの ことばと はなさない
