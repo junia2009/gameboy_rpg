@@ -375,7 +375,7 @@ void tricks(Context& ctx) {
 
 void run(Context& ctx) { texts(ctx); saving(ctx); guns(ctx); music(ctx); tricks(ctx); reachable(ctx, 0, kOldNodes); screens(ctx); }
 void runGuns(Context& ctx) { gunShots(ctx); }
-void runCampaign(Context& ctx) { 
+void runCampaign(Context& ctx) {
     oldSave(ctx);
     campaign(ctx, false);
     flow(ctx, 0, kFirstPart);
