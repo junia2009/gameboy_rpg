@@ -96,7 +96,9 @@ public:
     std::vector<int> doorKind;             // くみごとの いろ
     int warpT = 0;                         // とびらを とおった しるし (えんしゅつ)
     static constexpr int kBeat = 96;       // リズムブロックが いれかわる ながさ
-    int stop = 0;                          // てきの じかんが とまっている のこり (イージス)
+    bool guarded() const { return (p.tr(Shield) || p.tr(Aegis)) && pl.shield == 0; }  // たてを はっている
+    int guardT = 0;                        // たてで ふせいだ しるし
+    int stop = 0;                          // てきの じかんが とまっている のこり (アイギスの たて)
     int beatT = 0;                         // さいごに いれかわった とき
     bool beats = false;
     // エコー: レイの すこし まえの うごきを なぞり、パルスも まねる

@@ -774,6 +774,18 @@ private:
         }
     }
 
+    // アイギスの たて: ろっかくの もようの たて。r = はばの はんぶん、t = こさ
+    static void aegis(Screen& s, int cx, int cy, int r, int t) {
+        const int top = -r, low = r * 5 / 4;
+        for (int j = top; j <= low; ++j) {
+            const float k = j < 0 ? 1.f : std::sqrt(std::max(0.f, 1.f - static_cast<float>(j * j) / static_cast<float>(low * low)));
+            const int w = static_cast<int>(static_cast<float>(r) * k), x0 = cx - w, n = w * 2 + 1;
+            const bool rim = j < top + 2 || w < 3;
+            s.blendRect(x0, cy + j, n, 1, rim ? kGold : hex(0x58D098), rim ? 15 : t);
+            if (!rim) { s.fillRect(x0, cy + j, 2, 1, kGold); s.fillRect(x0 + n - 2, cy + j, 2, 1, kGold); s.blendRect(x0 + 3, cy + j, 2, 1, kWhite, 10); }
+        }
+        leafIcon(s, cx - 5, cy - r + 4, hex(0x90F0B0));
+    }
     void drawRay(Screen& s, const Stage& g, int cx, int cy) const {
         const Player& q = g.pl;
         const int x = static_cast<int>(std::lround(q.x)) - cx, y = static_cast<int>(std::lround(q.y)) - cy;
@@ -794,7 +806,8 @@ private:
             disc(s, x, y - 10, 19 + g.time / 4 % 3, hex(0xF07028)); disc(s, x, y - 10, 16, hex(0xFFC040)); disc(s, x, y - 10, 12, hex(0xFFF0A0));
             for (int i = 0; i < 8; ++i) { const float a = static_cast<float>(i) * .785f + static_cast<float>(g.time) * .08f; s.fillRect(x + static_cast<int>(std::cos(a) * 26) - 1, y - 11 + static_cast<int>(std::sin(a) * 26), 3, 3, hex(0xFFC040)); }
         }
-        if (g.p.tr(Shield) && q.shield == 0) for (int i = 0; i < 6; ++i) { const float a = static_cast<float>(i) * 1.047f + static_cast<float>(g.time) * .04f; s.fillRect(x + static_cast<int>(std::cos(a) * 20) - 1, y - 11 + static_cast<int>(std::sin(a) * 20), 2, 2, hex(0xA0F0B0)); }
+        if (g.p.tr(Aegis) && g.guarded()) aegis(s, x, y - 11, 15, 7);  // せなかの アイギスの たて
+        else if (g.guarded()) for (int i = 0; i < 6; ++i) { const float a = static_cast<float>(i) * 1.047f + static_cast<float>(g.time) * .04f; s.fillRect(x + static_cast<int>(std::cos(a) * 20) - 1, y - 11 + static_cast<int>(std::sin(a) * 20), 2, 2, hex(0xA0F0B0)); }
         if (q.kick) for (int i = 1; i < 5; ++i) s.fillRect(x - 6 + i, y - 18 - i * 7, 12 - i * 2, 7, i < 3 ? hex(0xFFB040) : hex(0xF07030));
         const Sprite& sp = spr("ray", f);
         const int yy = mid ? y - 9 : y;
@@ -806,6 +819,7 @@ private:
             s.blit(gun, gx - gun.w / 2, gy - gun.h / 2, {.flipX = q.dir < 0});
             if (q.gunT > 9) { disc(s, gx + q.dir * 14, gy - 1, 4, kGunColor[g.p.gun]); disc(s, gx + q.dir * 14, gy - 1, 2, kWhite); }
         }
+        if (g.guardT > 0) aegis(s, x, y - 11, 14 + (26 - g.guardT) / 2, std::min(14, g.guardT / 2 + 2));  // ふせいだ しゅんかん
         if (q.charge > 12) {
             const float r = 22.f - static_cast<float>(g.time % 16);
             ring(s, fx, fy, std::max(4.f, r), q.charge >= g.chargeTime() ? kGold : kSky);

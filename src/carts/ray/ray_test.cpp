@@ -302,7 +302,7 @@ void menus(Context& ctx) {
     if (!ctx.bootCart("HOVER DODGE 2")) return;
     ctx.play({{kA, 2, 90, nullptr}, {kB, 2, 40, "tree_full"}, {kB, 2, 20, nullptr}, {kUp, 2, 4, nullptr}, {kA, 2, 170, "move_shield"}, {kRight, 30, 0, nullptr}, {kA, 18, 3, nullptr}, {kDown | kA, 2, 5, "move_kick"}, {0, 0, 9, "move_kick2"}, {0, 0, 30, "move_sun"}, {kB, 60, 5, "move_overload"}, {0, 0, 14, "move_twin"}});
     for (int i = 0; i < 6; ++i) ctx.play({{kB, 2, 26, nullptr}});
-    ctx.play({{kB, 2, 3, "move_burst"}});
+    ctx.play({{kB, 2, 3, "move_burst"}, {0, 0, 200, "move_aegis"}});
     ctx.console.setPower(false);
     ctx.play({{0, 0, 4, nullptr}});
 }
@@ -435,6 +435,7 @@ void growth(Context& ctx) {
     {   Stage a = arena({SunBreaker, AirDash}); a.pl.sun = 100; put(a, Togeuni, 4); const int hp = a.pl.hp; run(a, 3); want(a.pl.hp == hp && lost(a, 0) > 0, "sun breaker"); }
     {   Stage a = arena({Combo}); put(a, Porun, 0); a.pl.y -= 60; a.pl.ground = false; int first = 0; for (int i = 0; i < 200 && a.pl.combo < 3; ++i) { a.step(0, 0); a.ents[0].x = a.pl.x; if (a.pl.combo == 1 && !first) first = lost(a, 0); } want(a.pl.combo == 3 && lost(a, 0) > first * 4, "combo"); }
     {   Stage a = arena({Shield, Aegis}); const int hp = a.pl.hp; hitMe(a); want(a.pl.hp == hp && a.pl.shield > 0 && a.stop > 0, "shield + aegis"); a.stop = 0; hitMe(a); want(a.pl.hp < hp, "shield is spent"); }
+    {   Stage a = arena({Aegis}); const int hp = a.pl.hp; hitMe(a); want(a.pl.hp == hp && a.stop > 0, "aegis alone"); run(a, 730); want(a.guarded(), "aegis comes back"); }
     {   Stage a = arena({Aegis, Shield}); hitMe(a); put(a, Porun, 90); const float x = a.ents[0].x; run(a, 40); want(std::fabs(a.ents[0].x - x) < 1, "time stop"); }
     {   Stage a = arena({Phoenix}); a.pl.hp = 1; hitMe(a); want(a.phase == Stage::Play && a.pl.hp > 5, "phoenix"); a.pl.hp = 1; hitMe(a); a.pl.hp = 1; hitMe(a); want(a.phase == Stage::Ko, "phoenix once"); /* 2かいめは つきかげの たね */ }
     {   Stage a = arena({Rewind}); run(a, 190); const float x = a.pl.x; run(a, 60, kRight); a.pl.hp = 1; hitMe(a); want(a.phase == Stage::Play && std::fabs(a.pl.x - x) < 8, "rewind"); }

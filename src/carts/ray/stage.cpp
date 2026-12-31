@@ -178,6 +178,7 @@ void Stage::step(uint16_t held, uint16_t pressed) {
     if (shake > 0) --shake;
     if (blackout > 0) --blackout;
     if (warpT > 0) --warpT;
+    if (guardT > 0) --guardT;
 
     if (phase == Ko) {
         if (++phaseT > 80) restart();
@@ -522,7 +523,7 @@ void Stage::hurt(int dmg, float fromX, bool pit) {
     Player& q = pl;
     if (god || phase != Play) return;
     if (!pit && (q.inv > 0 || q.dash > 0 || q.sun > 0)) return;
-    if (!pit && p.tr(Shield) && q.shield == 0) { q.shield = 1200; shielded(); return; }
+    if (!pit && guarded()) { q.shield = p.tr(Aegis) ? 720 : 1200; guardT = 26; shielded(); return; }
     if (!pit && q.bubble > 0) { q.bubble = 0; shielded(); return; }
     dmg = std::max(1, dmg - p.guard());
     if (p.seed(3)) dmg = std::max(1, dmg * 2 / 3);
@@ -545,8 +546,8 @@ void Stage::shielded() {
     Player& q = pl;
     q.inv = 50; snd(SPlink); burst(q.x, q.y - 10, 16, 1, 3);
     if (!p.tr(Aegis)) return;
-    stop = 150; q.pulse = 14; q.pulseR = 80; snd(SDawn); shake = std::max(shake, 8);
-    pulseAt(q.x, q.y - 10, 80, atk() * 2, true, false);
+    stop = 150; q.pulse = 14; q.pulseR = 130; snd(SDawn); shake = std::max(shake, 12);
+    pulseAt(q.x, q.y - 10, 130, atk() * 3, true, false);
 }
 
 int Stage::atk() const {
