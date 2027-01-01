@@ -155,6 +155,7 @@ void tile(Screen& s,const Sprite& sp,int n,int x,int y,int z){
 }
 }
 void Game::draw(Console& c,Screen& s){
+    if(preview){preview->draw(c,s);return;}
     s.clear(ink);
     auto num=[](int i){return to_string(i);};
     auto money=num(coins)+" G";
@@ -162,29 +163,80 @@ void Game::draw(Console& c,Screen& s){
         s.roundRect(6,y-6,228,21,ink,sea);mid(s,y,text,color);
     };
     auto hint=[&](string text){band(269,flash?msg:text,flash?gold:ice);};
-    if(page==Story||page==Camp||page==Map){
+    if(page==Story||page==Letter||page==Ending){
+        int n=count();
+        bool intro=page==Story,end=page==Ending;
+        int a=intro?0:end?3:std::min(3,n/3);
+        landscape(s,a,t,158);
+        if(intro&&line==0){
+            s.fillRect(0,0,240,159,sea);
+            for(int x:{12,86,160}){
+                s.roundRect(x,26,68,65,ink,rocky);
+                s.blit(beast(x/10,0,true,false),x+4,35);
+                s.fillRect(x+18,78,32,4,gold);
+            }
+            s.fillRect(0,94,240,65,rocky);
+            for(int j=0;j<5;j++)s.hline(0,96+j*13,240,ink);
+        }
+        if(intro&&line>=2){
+            for(int x=88;x<223;x+=31){
+                int y=142-(x/31%2)*5;
+                oval(s,x,y,6,4,ink);for(int k=-1;k<=1;k++)oval(s,x+k*4,y-6,1,2,ink);
+            }
+            if(line==3)bone(s,181,115);
+        }
+        if(!intro){
+            if(!end&&n>1){
+                int guide=n==3?4:n==6?8:12;
+                s.blit(beast(guide,t,false,false),101,77+int(std::sin(t*.05f)*6),{.flipX=true,.scale=2});
+                for(int j=0;j<6;j++)spark(s,125+j*17,62+int(7*std::sin(t*.06f+j)),3+j%3,gold);
+            }else s.blit(beast(0,t,false,quality[0]==100,moon[0]),107,83,{.flipX=true,.scale=2});
+            if(end)for(int j=0;j<3;j++)s.blit(beast(1+4*j,t,false,true),30+j*62,55);
+        }
+        int bx=intro&&line==0?178-std::min(84,t/2):int((intro?80:62)+6*std::sin(t*.04f));
+        s.blit(beast(0,t,false,false),bx,119,{.flipX=intro&&line<2});
+        s.blit(art::uribo(t/14%2),25,126,{.scale=2});
+        if(intro&&line==1)mid(s,80,"ママ？",cream,2);
+        if(!intro)mid(s,29,end?"16しゅの あしおと":n==1?"ママ！":"むこうに だれか いる！",gold,2);
+        const char* lines[][3]={
+            {"へいてんごの はくぶつかん","コツ、コツ。だれか いるの？","ケースの うらから、ちいさな こえ。"},
+            {"まいごの コハク","「ママを しらない？ ずっと よんでも","  おかの したから おとが するだけ」"},
+            {"ウリ","「この おおきな あしあと…","  ここで とぎれてる。したを ほろう！」"},
+            {"おじいちゃんの てちょう","ほねを 6つ あつめて つなごう。","ひかりを あてると いのちが もどる。"},
+            {"コハク","「この おと！ ママの あしおとだ！」","おやこの うしろに べつの あしあとが…"},
+            {"しおさいの がけ","あしあとは がけで とぎれた。","なみの おくで はばたく おとが する。"},
+            {"こおりの たに","がけの とりが きたへ とんだ。","こおりの したから へんじが きこえる。"},
+            {"ほしの いせき","こおりが とけて みちが あらわれた。","ほしの かたちの とびらが ひらく。"},
+            {"ウリ","「きこえる？ みんなの あしおと！」","もう この はくぶつかんは しずかじゃない。"}};
+        int k=intro?line:end?8:n==1?4:4+n/3;
+        mid(s,175,lines[k][0],gold);
+        mid(s,200,lines[k][1]);mid(s,218,lines[k][2]);
+        if(!intro&&!end)mid(s,241,n==1?"あと 2しゅで がけへ":"あたらしい ちそうに いけるよ！",ice);
+        hint(practice?(intro?"おさらい  A つぎへ   START もどる":"A キャンプへ"):intro?(line==3?"A ママの ほねを さがす":"A つぎへ    START スキップ"):end?"A キャンプへ":"A ほごく    B キャンプ");
+        return;
+    }
+    if(page==Camp||page==Map){
         int a=page==Map?site:page==Camp&&count()?pet/4:0;
         landscape(s,a,t,141);
-        int hero=page==Map?4*a:page==Story?0:level[pet]?pet:0;
-        bool fossil=page==Map?count()<site*3:page==Story?line!=2:!count();
+        int hero=page==Map?4*a:level[pet]?pet:0;
+        bool fossil=page==Map?count()<site*3:!count();
         s.blit(beast(hero,t,fossil,quality[hero]==100,moon[hero]),80,65,{.scale=2});
         s.blit(art::uribo(t/16%2),32,114,{.scale=2});
         if(page==Map){
             band(14,"ちそう "+num(site+1)+" / 4",ice);
             mid(s,167,string("← ")+sites[site]+" →",gold,2);
             mid(s,199,"はっけん  "+num(count(site*4,4))+" / 4");
-            mid(s,226,count()<site*3?num(site*3)+"しゅるいで かいほう":"この ちそうを ほってみよう",ice);
+            mid(s,226,count()<site*3?num(site*3)+"しゅるいで かいほう":!count()?"ママの ほねを さがそう！":"この ちそうを ほってみよう",ice);
+            if(count()>=site*3&&count()){
+                const char* seams[]={"こはくで おかね","かいで たんちを かいふく","こおりで ドリルを かいふく","ほしで ひぐれを おくらせる"};
+                mid(s,244,seams[site],gold);
+            }
             hint("A はっくつ    B もどる");return;
         }
         mid(s,11,"LOST WORLD",gold,2);mid(s,35,"うりぼう ロストワールド");
-        if(page==Story){
-            const char* lines[][2]={{"おじいちゃんの はくぶつかん。","さいごの おきゃくさんが かえった。"},
-                {"だれも いない はずなのに…","コトン。ほねの おくで おとが した。"},
-                {"「ぼくの なかまを さがして！」","ウリは ブラシを にぎりしめた。"}};
-            mid(s,174,lines[line][0],gold);mid(s,201,lines[line][1]);
-            hint("A つぎへ    START スキップ");return;
-        }
-        mid(s,155,"ずかん "+num(count())+"/16       "+money,ice);
+        int n=count();
+        string goal=n==16?"16/16  かんせい！":n>=9?"あと "+num(16-n)+"しゅで ぜんいん":!n?"ママの ほねを さがす":"あと "+num(3-n%3)+"しゅで つぎの ちそう";
+        mid(s,155,goal+"    "+money,ice);
         string items[]={active?"ちょうさの つづき":"はっくつに いく","はくぶつかん","ほごくで そだてる","どうぐや"};
         for(int j=0;j<4;j++){
             int y=174+j*21;
@@ -192,31 +244,111 @@ void Game::draw(Console& c,Screen& s){
             mid(s,y+5,items[j],j==menu?gold:cream);
             if(j==menu)art::drawArrow(s,44,y+6,0,gold);
         }
-        hint("↑↓ えらぶ   A けってい   B おわる");return;
+        hint("A けってい  SELECT おさらい  B おわる");return;
+    }
+    if(page==Guide||page==Dusk||page==Unearthed){
+        if(page==Unearthed){
+            landscape(s,id/4,t,157);
+            s.blit(beast(id,0,true,false),30,43,{.scale=3});
+            band(13,"6つの ほねを はっけん！",gold);
+            mid(s,179,num(day)+"にちめ    ほぞんど "+num(intact())+"%",ice);
+            mid(s,204,day==1?"ひが くれるまえに はっけん！ +"+num(bonus())+" G":"ぶじに ほねを もちかえった！");
+            mid(s,232,!count()?"コハクの ママかな？":"どんな すがただろう？",gold);
+            hint("A ほねを つなぎに いく");return;
+        }
+        if(page==Dusk){
+            landscape(s,3,t,143);s.blit(art::uribo(0),88,77,{.scale=4});
+            mid(s,24,"ひが くれた",gold,2);
+            mid(s,165,"ここまで ほった ぶんは のこるよ。");
+            mid(s,188,"あしたは ドリルと たんちも かいふく。");
+            mid(s,211,"ブラシなら いまも つかえるよ。",ice);
+            hint("A あしたへ   B つづける");return;
+        }
+        const char* help[][4]={{"すうじを よむ","うえは たて、ひだりは よこ。","すうじは ほねが うまった マスの かず。","0の れつは ほらなくて いいよ。"},
+            {"ほねを たどる","★は ほね！ となりにも つづくよ。","Bで ブラシにして Aで とりだそう。","つながった ★は まとめて とれるよ。"},
+            {"ひぐれまでに","ハンマーと ドリルで ひが しずむ。","1にちで あつめると ボーナス！","LかRで ほねの ばしょが すこし みえる。"}};
+        mid(s,20,help[book][0],gold,2);
+        for(int j=0;j<5;j++){
+            int x=45+j*31;
+            s.fillRect(x,91,29,29,rocky);
+            if(j==1||j==2)spark(s,x+14,105,10,gold);
+            if(!book)mid(s,72,j==1||j==2?"1":"0",ice,1,x+14);
+        }
+        mid(s,101,"2",ice,1,30);
+        if(book==1)s.rect(74,89,64,33,ice);
+        if(book==2)s.rect(43,89,157,33,gold);
+        for(int j=1;j<=3;j++)mid(s,136+25*j,help[book][j]);
+        mid(s,239,num(book+1)+" / 3",gold);
+        hint("A つぎへ   B もどる");return;
     }
     if(page==Dig){
         const char* tools[]={"ブラシ","ハンマー","ドリル"};
-        mid(s,9,string(sites[id/4])+"   "+num(found())+"/6   "+num(intact())+"%",gold);
-        for(int j=0;j<48;j++){
-            int x=9+j%8*28,y=31+j/8*28,d=rock[j];
-            Color clay=mix(rocky,gold,2*d);
-            s.fillRect(x,y,26,26,d?clay:sea);
-            if(d){
-                s.hline(x,y,26,mix(clay,cream,7));s.fillRect(x,y+23,26,3,rocky);
-                for(int k=0;k<6;k++)s.hline(x+3+(k*13+j*7)%18,y+4+(j*3+k*7)%16,3,rocky);
-                if(hidden[j]&&d==1)spark(s,x+13,y+12,9,gold);
-                else if(signal(j))s.text(x+9,y+6,"?",cream,ink);
-                for(int k=0;k<d;k++)s.fillRect(x+3+k*4,y+20,3,2,cream);
-            }else if(hidden[j])bone(s,x+13,y+13);
-            if(j==cell||(tool==1&&near(cell,j)==1)||(tool==2&&cell/8==j/8)){
-                s.rect(x-1,y-1,28,28,j==cell?ice:gold);
-                if(j==cell)s.rect(x,y,26,26,ice);
+        Color soil[]={rocky,hex(0x825144),hex(0x3b617e),hex(0x5e456d)};
+        Color top[]={gold,hex(0xff9866),ice,hex(0xe293ec)};
+        int a=id/4;
+        s.gradientV(0,0,240,27,day==1?sea:rocky,ink);
+        bone(s,14,11);mid(s,7,num(found())+"/6",cream,1,40);
+        mid(s,7,num(intact())+"%",ice,1,82);
+        spark(s,112,11,7,gold);
+        for(int i=0;i<daylight();i++)s.fillRect(123+i*4,8,3,7,i<sun?(sun<5?red:gold):sea);
+        mid(s,7,num(sun),cream,1,220);
+        int dx=impact>9&&lastTool?impact%3-1:0;
+        for(int k=0;k<14;k++){
+            int v=k<8?k:k-8,m=missing(k>=8,v);
+            int x=k<8?42+26*v:14,y=k<8?31:57+26*v;
+            bool sel=k<8?v==cell%8:v==cell/8;
+            if(sel)s.roundRect(x-10,y-10,21,21,sea,ice);
+            mid(s,y-4,num(m),m?gold:jade,1,x);
+        }
+        for(int i=0;i<48;i++){
+            int x=30+i%8*26+dx,y=45+i/8*26,d=rock[i];
+            bool fossil=hidden[i]&&d<=1,area=covers(i,cell,tool);
+            Color c1=mix(soil[a],top[a],d*2);
+            if(!d)s.fillRect(x,y,24,24,sea);
+            else{
+                s.fillRect(x,y,24,24,c1);
+                s.hline(x,y,24,mix(c1,cream,6));s.fillRect(x,y+21,24,3,soil[a]);
+                for(int k=0;k<6;k++)s.hline(x+2+(13*k+i*7)%19,y+3+(k*7+i*5)%15,2+k%3,soil[a]);
+                if(!fossil)for(int k=0;k<d;k++)s.fillRect(x+3+k*4,y+18,3,2,cream);
+            }
+            if(seam(i)){
+                for(int dy=-6;dy<=6;dy++){
+                    int w=6-std::abs(dy);
+                    s.hline(x+12-w,y+10+dy,2*w+1,dy<0?cream:ice);
+                }
+            }else if(d>1&&(!missing(0,i%8)||!missing(1,i/8)))s.blendRect(x,y,24,24,ink,9);
+            if(fossil||(!lesson&&reveal&&hidden[i])){
+                for(int k:{1,-1,8,-8}){
+                    int q=i+k;
+                    if(q>=0&&q<48&&near(i,q)==1&&hidden[q]==hidden[i]){
+                        if(k==1||k==-1)s.fillRect(x+(k==1?12:-1),y+10,14,4,d?gold:cream);
+                        else s.fillRect(x+10,y+(k==8?12:-1),4,14,d?gold:cream);
+                    }
+                }
+                if(d==1){spark(s,x+12,y+11,9+t/12%2,gold);spark(s,x+12,y+11,4,cream);}
+                else if(!d){if(!left(hidden[i]))s.rect(x,y,24,24,jade);bone(s,x+12,y+11);}
+                else s.rect(x+6,y+5,12,11,ice);
+            }
+            if(area){
+                Color edge=tool&&fossil&&d?red:i==cell?ice:gold;
+                s.rect(x-1,y-1,26,26,edge);
+                if(i==cell){s.rect(x,y,24,24,edge);s.rect(x+1,y+1,22,22,ink);}
+            }
+            if(impact&&covers(i,strike,lastTool))for(int j=0;j<5;j++){
+                int u=13-impact;
+                s.fillRect(x+11+(j-2)*u,y+6-2*u+u*u/6,3,3,j%2?top[a]:cream);
             }
         }
-        mid(s,207,string(tools[tool])+(tool==2?" x"+num(bursts):"")+"    B もちかえ",ice);
-        mid(s,226,"？の ますか となりに ほね");
-        mid(s,242,"★ は ブラシで そっと ほろう",gold);
-        hint("A ほる    START キャンプ");return;
+        if(lesson){
+            mid(s,211,lesson==1?"1   Aで ハンマーを ふろう":lesson==2?"2   Aで ブラシを つかおう":"3   すうじは のこりの ほねマス",gold);
+            mid(s,231,lesson==1?"きいろの わくを まとめて けずるよ":lesson==2?"つながった ★を まとめて とれるよ":"0の れつに ほねは ないよ！");
+            band(268,lesson==3?"A じぶんで ほる    SELECT ヒント":"A やってみる",ice);return;
+        }
+        mid(s,210,string("B ")+tools[tool]+(tool==2?" x"+num(bursts):"")+"     L/R たんち "+num(pings),ice);
+        mid(s,228,risk()?"★が こわれる！ ブラシに かえよう":!sun?"ひぐれ！ ブラシか Aで あしたへ":
+            seam(cell)?mineral():tool==0?"★を やさしく とりだす":tool==1?"じゅうじに 1だん けずる":"よこ いちれつを 1だん けずる",risk()?red:gold);
+        mid(s,245,practice?"おさらい   START おわる":"SELECT あそびかた   START もどる");
+        hint(reveal?"あおい わくに ほねが あるよ！":!sun&&tool?"A あしたへ   B もちかえ":"A ほる   ↑↓←→ いどう");return;
     }
     if(page==Fit){
         auto sp=beast(id,0,true,false,false,true);
@@ -232,16 +364,6 @@ void Game::draw(Console& c,Screen& s){
         mid(s,222,"みほんと おなじに！ みどりは せいかい",ice);
         mid(s,241,pick<0?"Aで ひとつ えらぼう":"いれかえる ばしょで A",gold);
         hint("B とりけし   START キャンプ");return;
-    }
-    if(page==Ending){
-        landscape(s,3,t,146);
-        for(int i=0;i<4;i++)s.blit(beast(4*i+(t/160)%4,t,false,true),60*i,108);
-        s.blit(art::uribo(t/14%2),101,73,{.scale=2});
-        mid(s,25,"LOST WORLD",gold,2);
-        mid(s,171,"16しゅるいの あしおとが ひびく。");
-        mid(s,194,"おじいちゃん、きこえる？");
-        mid(s,217,"はくぶつかんは きょうも まんいんだよ。",gold);
-        hint("A キャンプへ");return;
     }
     if(page==Light){
         landscape(s,light?3:0,t,141);
@@ -266,7 +388,7 @@ void Game::draw(Console& c,Screen& s){
         band(12,visits[id]==1?"いのちが めざめた！":"なかまが そだった！",gold);
         mid(s,191,names[id],cream,2);mid(s,222,"ほぞんど "+num(intact())+"%    "+msg,gold);
         mid(s,243,count()==16?"ぜんしゅ ふくげん！ おめでとう！":intact()==100?"きんいろの もよう！":facts[id],ice);
-        hint(count()==16&&visits[id]==1?"A つぎへ":"A ほごくへ   B キャンプ");return;
+        hint(visits[id]==1&&(count()==1||count()==3||count()==6||count()==9||count()==16)?"A つぎへ":"A ほごくへ   B キャンプ");return;
     }
     if(page==Hall){
         mid(s,10,"はくぶつかん",gold,2);
@@ -316,7 +438,7 @@ void Game::draw(Console& c,Screen& s){
         mid(s,230,"←→ なかま   A たべさせる");
         hint("START さんぽ   B キャンプ");
     }
-    (void)c;
+
 }
 namespace {
 struct Cart final:Cartridge {
