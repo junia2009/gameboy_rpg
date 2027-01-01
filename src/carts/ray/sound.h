@@ -79,10 +79,17 @@ inline const Song echoBoss{158, true, {  // レイの テーマの うらがえ�
     "v8 q5 o2 l8 [a a >a <a a >a <a >a <]1 [f f >f <f f >f <f >f <]1 [c c >c <c c >c <c >c <]1 [g g >g <g g >g <g >g <]1 [a a >a <a a >a <a >a <]1 [d d >d <d d >d <d >d <]1 [g g >g <g g >g <g >g <]1 [e e >e <e e >e <e >e <]1",
     "v5 l8 [k h s h k k s h | k h s k k h s s16 s16]4",
     "@0 v3 q4 o4 l8 [r c e r c e r c]1 [r c f r c f r c]1 [r e g r e g r e]1 [r d g r d g r d]1 [r c e r c e r c]1 [r d f r d f r d]1 [r d g r d g r d]1 [r e g+ r e g+ r e]1"}};
-inline const Song flight{148, true, {
-    "@1 v7 q6 o4 l8 g >c d e r g f+ e | d e r c <a4 r4 | a >c d e r a g e | d2 r4 <g4 | g >c d e r g >c <b | a g r e c4 r4 | f a g e d4 g4 | c2 r2",
-    "v8 q5 o2 l8 [c g >c <g]4 [<a >e a e]2 [<g >d g d]2 [c g >c <g]2 [<a >e a e]2 [<f >c f c]1 [<g >d g d]1 [c g >c <g]2",
-    "v4 l8 [k h s h k h s h]7 k h s h s s s s"}};
+// そらの たび: 前作 HOVER DODGE の フェーズ1 (WALLS) の アレンジ。テンポ100・Am F C G・2ぶおんぷの ベース・
+// NEARで うかびあがる 16ぶの アルペジオは もとの まま。さいごに レイの テーマ (ソ ド レ ミ) が かさなる
+inline const Song flight{100, true, {
+    // アルペジオ → うた → うた2 → やまば
+    "@1 v5 q6 l16 o4 a >c e a >c <a e c c e a >c e c <a e | o4 f a >c f a f c <a a >c f a >c <a f c | o5 c e g >c e c <g e e g >c e g e c <g | o4 g b >d g b g d <b b >d g b >d <b g d |"
+    "@2 v7 q7 o5 l8 e4. a >c4 <b a | a4. g f4 c4 | e4. g >c4 <b g | d2. r4 |"
+    "e4. a >c4 d e | c4. <a f4 a4 | g4 >c d e4. r | d4 <b g a4 b4 |"
+    "@1 e a >c e4 d c <b | a4 f a >c4. r | <g >c d e g4 e4 | d4. <b g4 a b",
+    "v8 q7 o2 l2 [a >e | <f >c | c g | <g >d <]2 q5 l8 [[a a a >a <]2 [f f f >f <]2 > [c c c >c <]2 < [g g g >g <]2]2",
+    "v4 l8 [k h h h k h h h]7 k h h h k h s s [k h s h k h s h]7 k h s h s16 s16 s16 s16 s s",
+    "@0 v3 q8 o4 l1 e | f | e | d | q5 l16 [o3 a >c e a >c <a e c c e a >c e c <a e | o3 f a >c f a f c <a a >c f a >c <a f c | o4 c e g >c e c <g e e g >c e g e c <g | o3 g b >d g b g d <b b >d g b >d <b g d]3"}};
 inline const Song talk{88, true, {
     "@1 v4 q7 o5 l8 c4 e4 d c4. | <a4 >c4 <g2 | f4 a >c <b4 g4 | a2 g2",
     "v5 q8 o3 l2 c <a | f g | f g | f g", "v1 l4 [r h r h]4"}};
