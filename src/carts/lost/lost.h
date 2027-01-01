@@ -20,6 +20,9 @@ constexpr const char* facts[]={"こはくを あつめて すをつくる","せ�
  "つきのない よるに ひかる","つのが ほしの ほうをさす","そらの うみを およぐ","さいしょの たねを まいた"};
 enum Page {Story,Camp,Map,Dig,Fit,Hatch,Park,Run,Hall,Shop,Light,Ending,Guide,Dusk,Unearthed,Letter};
 struct Game final:Scene {
+    // Run the opening as an isolated session; the live dig stays in memory.
+    std::shared_ptr<Game> preview;
+    bool practice=false;
     Page page=Story;
     int t=0,line=0,menu=0,site=0,id=0,tool=0,cell=0,pick=-1,slot=0,active=0;
     int damage=0,moves=0,bursts=0,flash=0,age=0,coins=0,upgrade=0,pet=0;
@@ -83,6 +86,7 @@ struct Game final:Scene {
     }
     void say(string s){msg=s;flash=106;}
     void save(Console& c) const{
+        if(practice)return;
         std::ostringstream o;
         o<<seed<<' '<<coins<<' '<<upgrade<<' '<<active<<' '<<id<<' '<<damage<<' '<<moves<<' '<<bursts;
         auto put=[&](auto& arr){for(int x:arr)o<<' '<<x;};
@@ -210,6 +214,11 @@ struct Game final:Scene {
         auto& in=c.input();
         int x=in.repeat(kRight)-in.repeat(kLeft),y=in.repeat(kDown)-in.repeat(kUp);
         bool a=in.pressed(kA),b=in.pressed(kB),st=in.pressed(kStart);
+        if(preview){
+            if(st||(preview->page==Letter&&(a||b)))preview.reset();
+            else preview->update(c);
+            return;
+        }
         if(page==Story){
             if(st){page=Camp;save(c);}
             else if(a&&++line==4){expedition();page=Dig;save(c);}
@@ -258,6 +267,9 @@ struct Game final:Scene {
             return;
         }
         if(page==Camp){
+            if(in.pressed(kSelect)&&!practice){
+                preview=std::make_shared<Game>();preview->practice=true;flash=0;return;
+            }
             if(b){
                 int i=0;for(auto& cart:c.cartridges()){if(cart->title()==title)break;i++;}
                 c.goToMenu(i);return;

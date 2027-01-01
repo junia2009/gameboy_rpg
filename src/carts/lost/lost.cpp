@@ -155,6 +155,7 @@ void tile(Screen& s,const Sprite& sp,int n,int x,int y,int z){
 }
 }
 void Game::draw(Console& c,Screen& s){
+    if(preview){preview->draw(c,s);return;}
     s.clear(ink);
     auto num=[](int i){return to_string(i);};
     auto money=num(coins)+" G";
@@ -211,7 +212,7 @@ void Game::draw(Console& c,Screen& s){
         mid(s,175,lines[k][0],gold);
         mid(s,200,lines[k][1]);mid(s,218,lines[k][2]);
         if(!intro&&!end)mid(s,241,n==1?"あと 2しゅで がけへ":"あたらしい ちそうに いけるよ！",ice);
-        hint(intro?(line==3?"A ママの ほねを さがす":"A つぎへ    START スキップ"):end?"A キャンプへ":"A ほごく    B キャンプ");
+        hint(practice?(intro?"おさらい  A つぎへ   START もどる":"A キャンプへ"):intro?(line==3?"A ママの ほねを さがす":"A つぎへ    START スキップ"):end?"A キャンプへ":"A ほごく    B キャンプ");
         return;
     }
     if(page==Camp||page==Map){
@@ -243,7 +244,7 @@ void Game::draw(Console& c,Screen& s){
             mid(s,y+5,items[j],j==menu?gold:cream);
             if(j==menu)art::drawArrow(s,44,y+6,0,gold);
         }
-        hint("↑↓ えらぶ   A けってい   B おわる");return;
+        hint("A けってい  SELECT おさらい  B おわる");return;
     }
     if(page==Guide||page==Dusk||page==Unearthed){
         if(page==Unearthed){
@@ -346,7 +347,7 @@ void Game::draw(Console& c,Screen& s){
         mid(s,210,string("B ")+tools[tool]+(tool==2?" x"+num(bursts):"")+"     L/R たんち "+num(pings),ice);
         mid(s,228,risk()?"★が こわれる！ ブラシに かえよう":!sun?"ひぐれ！ ブラシか Aで あしたへ":
             seam(cell)?mineral():tool==0?"★を やさしく とりだす":tool==1?"じゅうじに 1だん けずる":"よこ いちれつを 1だん けずる",risk()?red:gold);
-        mid(s,245,"SELECT あそびかた   START もどる");
+        mid(s,245,practice?"おさらい   START おわる":"SELECT あそびかた   START もどる");
         hint(reveal?"あおい わくに ほねが あるよ！":!sun&&tool?"A あしたへ   B もちかえ":"A ほる   ↑↓←→ いどう");return;
     }
     if(page==Fit){
@@ -437,7 +438,7 @@ void Game::draw(Console& c,Screen& s){
         mid(s,230,"←→ なかま   A たべさせる");
         hint("START さんぽ   B キャンプ");
     }
-    (void)c;
+
 }
 namespace {
 struct Cart final:Cartridge {
