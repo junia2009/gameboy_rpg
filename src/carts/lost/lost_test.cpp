@@ -16,6 +16,12 @@ void testLost(test::Context& ctx){
     auto tap=[&](int k){c.input().latch(k);g.update(c);c.input().latch(0);g.update(c);};
     g.enter(c);
     check(g.active==1,"autosaved expedition");
+    string original=ctx.storage[key];
+    tap(kSelect);
+    for(int k=0;k<7;k++)tap(kA);
+    check(g.preview&&g.preview->found()==1,"practice opening and excavation");
+    tap(kStart);
+    check(!g.preview&&g.page==Camp&&g.active==1&&g.found()==0&&original==ctx.storage[key],"practice keeps real dig");
     for(int j=0;j<16;j++){
         g.page=Map;g.site=j/4;tap(kA);
         check(g.page==Dig&&!g.level[g.id],"new fossil");
